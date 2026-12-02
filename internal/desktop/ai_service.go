@@ -2,6 +2,7 @@ package desktop
 
 import (
 	"encoding/json"
+	"strings"
 
 	"github.com/hpcsc/emod/internal/llm/config"
 	"github.com/hpcsc/emod/internal/pipeline"
@@ -35,6 +36,36 @@ func (s *AIService) Settings() string {
 	})
 
 	return string(b)
+}
+
+func (s *AIService) SaveSettings(request string) string {
+	var values settings
+	decoder := json.NewDecoder(strings.NewReader(request))
+	decoder.DisallowUnknownFields()
+	if err := decoder.Decode(&values); err != nil {
+		return pipeline.ErrorJSON("reading the settings to save: " + err.Error())
+	}
+
+	path, err := config.Path()
+	if err != nil {
+		return pipeline.ErrorJSON(err.Error())
+	}
+
+	saved := config.Settings{
+		Provider:   config.Setting{Value: values.Provider.Value},
+		Endpoint:   config.Setting{Value: values.Endpoint.Value},
+		Model:      config.Setting{Value: values.Model.Value},
+		CheapModel: config.Setting{Value: values.CheapModel.Value},
+		Effort:     config.Setting{Value: values.Effort.Value},
+	}.WithVariables(s.getenv)
+	if _, err := config.ResolveSettings(saved, s.getenv); err != nil {
+		return pipeline.ErrorJSON(err.Error())
+	}
+	if err := config.WriteSettings(path, saved); err != nil {
+		return pipeline.ErrorJSON(err.Error())
+	}
+
+	return s.Settings()
 }
 
 type setting struct {

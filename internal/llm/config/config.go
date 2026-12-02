@@ -59,6 +59,27 @@ type Settings struct {
 	Effort     Setting
 }
 
+func (s Settings) WithVariables(getenv func(string) string) Settings {
+	values := map[string]string{
+		keyProvider:   s.Provider.Value,
+		keyEndpoint:   s.Endpoint.Value,
+		keyModel:      s.Model.Value,
+		keyCheapModel: s.CheapModel.Value,
+		keyEffort:     s.Effort.Value,
+	}
+	read := func(key string) Setting {
+		return readSetting(getenv, values, key)
+	}
+
+	return Settings{
+		Provider:   read(keyProvider),
+		Endpoint:   read(keyEndpoint),
+		Model:      read(keyModel),
+		CheapModel: read(keyCheapModel),
+		Effort:     read(keyEffort),
+	}
+}
+
 // Flags carries string overrides supplied on the command line. An empty string
 // means the flag was not provided and the next source in precedence is used.
 type Flags struct {

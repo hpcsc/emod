@@ -217,15 +217,15 @@ message of the configuration, and the file keeps its bytes. After a save, `Resol
 environment gives the settings of the dialog, and the next `Settings` call answers them.
 
 **Acceptance Criteria:**
-- [ ] After a save, `config.Resolve` of the file with the same environment gives the provider, the
+- [x] After a save, `config.Resolve` of the file with the same environment gives the provider, the
   endpoint, the model, the cheap model and the effort of the request.
-- [ ] After a save, `AIService.Settings` answers the saved values with no new service.
-- [ ] A request for a setting that a variable gives does not change the line of that setting in the
+- [x] After a save, `AIService.Settings` answers the saved values with no new service.
+- [x] A request for a setting that a variable gives does not change the line of that setting in the
   file.
-- [ ] An unknown provider, an unknown effort and the `openai` provider with no model answer the error of
+- [x] An unknown provider, an unknown effort and the `openai` provider with no model answer the error of
   the configuration, and the file keeps its bytes.
-- [ ] A save with no API key in the environment writes the file.
-- [ ] A request that is not valid JSON answers the envelope, and the file keeps its bytes.
+- [x] A save with no API key in the environment writes the file.
+- [x] A request that is not valid JSON answers the envelope, and the file keeps its bytes.
 
 **Affected Files/Modules:**
 - `internal/desktop/ai_service.go` — `SaveSettings`

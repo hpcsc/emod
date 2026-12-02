@@ -9,6 +9,8 @@ import (
 	"testing"
 
 	"github.com/hpcsc/emod/internal/desktop"
+	"github.com/hpcsc/emod/internal/llm"
+	"github.com/hpcsc/emod/internal/llm/config"
 	"github.com/stretchr/testify/require"
 )
 
@@ -73,6 +75,164 @@ func TestAIService(t *testing.T) {
 			for _, part := range []string{"sk-", "4417", "9023", "6658"} {
 				require.NotContains(t, answer, part)
 			}
+		})
+	})
+
+	t.Run("save", func(t *testing.T) {
+		t.Run("writes the settings so that Resolve with the same environment gives them, and keeps the other lines", func(t *testing.T) {
+			path := configFileInHome(t, "# my AI settings\nEMOD_AI_PROVIDER=anthropic\nOTHER_TOOL=keep me\n")
+			getenv := environment(map[string]string{"OPENAI_API_KEY": "openai-key"})
+			service := desktop.NewAIService(getenv)
+
+			answer := saveOf(t, service, map[string]string{
+				"provider":    "openai",
+				"endpoint":    "http://localhost:11434/v1",
+				"model":       "llama3.1",
+				"cheap_model": "llama3.2",
+				"effort":      "high",
+			})
+
+			require.Empty(t, answer.Error)
+			cfg, err := config.Resolve(config.Flags{}, getenv, path)
+			require.NoError(t, err)
+			require.Equal(t, config.Config{
+				Provider:     "openai",
+				Model:        "llama3.1",
+				CheapModel:   "llama3.2",
+				Effort:       llm.EffortHigh,
+				Endpoint:     "http://localhost:11434/v1",
+				APIKey:       "openai-key",
+				APIKeySource: "OPENAI_API_KEY",
+			}, cfg)
+			require.Equal(t, "# my AI settings\nEMOD_AI_PROVIDER=openai\nOTHER_TOOL=keep me\nEMOD_AI_ENDPOINT=http://localhost:11434/v1\nEMOD_AI_MODEL=llama3.1\nEMOD_AI_MODEL_CHEAP=llama3.2\nEMOD_AI_EFFORT=high\n", contentOf(t, path))
+		})
+
+		t.Run("answers the saved settings, and the next Settings call of the same service answers them", func(t *testing.T) {
+			configFileInHome(t, "EMOD_AI_MODEL=old-model\nEMOD_AI_EFFORT=low\n")
+			service := desktop.NewAIService(environment(map[string]string{}))
+			require.Equal(t, "old-model", settingsOf(t, service).Model.Value)
+
+			answer := saveOf(t, service, map[string]string{"provider": "anthropic", "model": "new-model", "effort": "xhigh"})
+
+			want := map[string]string{"provider": "anthropic", "endpoint": "", "model": "new-model", "cheap_model": "", "effort": "xhigh"}
+			require.Equal(t, want, valuesOf(answer))
+			require.Equal(t, want, valuesOf(settingsOf(t, service)))
+		})
+
+		t.Run("saves anthropic settings with no API key in the environment", func(t *testing.T) {
+			path := configFileInHome(t, "")
+			service := desktop.NewAIService(environment(map[string]string{}))
+
+			answer := saveOf(t, service, map[string]string{"provider": "anthropic", "model": "claude-model"})
+
+			require.Empty(t, answer.Error)
+			require.Equal(t, "EMOD_AI_PROVIDER=anthropic\nEMOD_AI_MODEL=claude-model\n", contentOf(t, path))
+		})
+
+		t.Run("creates the config file and its folder in the home directory", func(t *testing.T) {
+			home := t.TempDir()
+			t.Setenv("HOME", home)
+			service := desktop.NewAIService(environment(map[string]string{}))
+
+			answer := saveOf(t, service, map[string]string{"provider": "openai", "model": "gpt-test"})
+
+			require.Empty(t, answer.Error)
+			require.Equal(t, "EMOD_AI_PROVIDER=openai\nEMOD_AI_MODEL=gpt-test\n", contentOf(t, filepath.Join(home, ".config", "emod", "config")))
+		})
+
+		t.Run("variables", func(t *testing.T) {
+			t.Run("keeps the line of a setting that a variable gives, whatever the request holds", func(t *testing.T) {
+				path := configFileInHome(t, "EMOD_AI_MODEL=file-model\nEMOD_AI_EFFORT=low\n")
+				service := desktop.NewAIService(environment(map[string]string{"EMOD_AI_MODEL": "env-model"}))
+
+				answer := saveOf(t, service, map[string]string{"provider": "anthropic", "model": "request-model", "effort": "high"})
+
+				require.Empty(t, answer.Error)
+				require.Equal(t, "EMOD_AI_MODEL=file-model\nEMOD_AI_EFFORT=high\nEMOD_AI_PROVIDER=anthropic\n", contentOf(t, path))
+			})
+
+			t.Run("checks the value of the variable and not the value of the request", func(t *testing.T) {
+				original := "EMOD_AI_MODEL=file-model\n"
+				path := configFileInHome(t, original)
+				service := desktop.NewAIService(environment(map[string]string{"EMOD_AI_PROVIDER": "openai"}))
+
+				answer := saveOf(t, service, map[string]string{"provider": "anthropic", "model": ""})
+
+				require.Contains(t, answer.Error, "EMOD_AI_MODEL is required for the openai provider")
+				require.Equal(t, original, contentOf(t, path))
+			})
+		})
+
+		t.Run("refusals", func(t *testing.T) {
+			cases := []struct {
+				name    string
+				values  map[string]string
+				refusal string
+			}{
+				{name: "an unknown provider", values: map[string]string{"provider": "bedrock", "model": "new-model"}, refusal: `EMOD_AI_PROVIDER has an invalid value "bedrock"`},
+				{name: "an unknown effort", values: map[string]string{"provider": "anthropic", "effort": "ultra"}, refusal: `EMOD_AI_EFFORT has an invalid value "ultra"`},
+				{name: "the openai provider with no model", values: map[string]string{"provider": "openai", "endpoint": "http://localhost:11434/v1"}, refusal: "EMOD_AI_MODEL is required for the openai provider"},
+				{name: "no setting and no EMOD_AI_API_KEY", values: map[string]string{}, refusal: "AI is not configured"},
+				{name: "a value that the config file cannot hold", values: map[string]string{"provider": "anthropic", "model": " new-model"}, refusal: "the config file cannot hold a value with spaces around it"},
+			}
+
+			for _, tc := range cases {
+				t.Run("refuses "+tc.name+" with the error of the configuration, and the file keeps its bytes", func(t *testing.T) {
+					original := "# my AI settings\nEMOD_AI_PROVIDER=anthropic\nEMOD_AI_MODEL=old-model\n"
+					path := configFileInHome(t, original)
+					service := desktop.NewAIService(environment(map[string]string{}))
+
+					answer := saveOf(t, service, tc.values)
+
+					require.Contains(t, answer.Error, tc.refusal)
+					require.Equal(t, settingsAnswer{Error: answer.Error}, answer)
+					require.Equal(t, original, contentOf(t, path))
+				})
+			}
+
+			requests := []struct {
+				name    string
+				request string
+			}{
+				{name: "a request that is not valid JSON", request: `{"provider": {"value": "openai"`},
+				{name: "a request with a key that the service does not read", request: `{"provider": {"value": "anthropic"}, "cheapModel": {"value": "new-model"}}`},
+			}
+
+			for _, tc := range requests {
+				t.Run("answers the error envelope for "+tc.name+", and the file keeps its bytes", func(t *testing.T) {
+					original := "EMOD_AI_PROVIDER=anthropic\nEMOD_AI_MODEL_CHEAP=old-model\n"
+					path := configFileInHome(t, original)
+					service := desktop.NewAIService(environment(map[string]string{}))
+
+					var answer settingsAnswer
+					require.NoError(t, json.Unmarshal([]byte(service.SaveSettings(tc.request)), &answer))
+
+					require.Contains(t, answer.Error, "reading the settings to save")
+					require.Equal(t, original, contentOf(t, path))
+				})
+			}
+
+			t.Run("answers the error envelope for a config file that the configuration refuses, and the file keeps its bytes", func(t *testing.T) {
+				original := "EMOD_AI_API_KEY=sk-in-the-file-3381\n"
+				path := configFileInHome(t, original)
+				service := desktop.NewAIService(environment(map[string]string{}))
+
+				answer := saveOf(t, service, map[string]string{"provider": "anthropic", "model": "new-model"})
+
+				require.Contains(t, answer.Error, "holds EMOD_AI_API_KEY")
+				require.NotContains(t, answer.Error, "3381")
+				require.Equal(t, original, contentOf(t, path))
+			})
+
+			t.Run("answers the error envelope without a home directory", func(t *testing.T) {
+				t.Chdir(t.TempDir())
+				t.Setenv("HOME", "")
+				service := desktop.NewAIService(environment(map[string]string{}))
+
+				answer := saveOf(t, service, map[string]string{"provider": "openai", "model": "gpt-test"})
+
+				require.Contains(t, answer.Error, "home directory")
+			})
 		})
 	})
 
@@ -146,4 +306,39 @@ func settingsOf(t *testing.T, service *desktop.AIService) settingsAnswer {
 	require.NoError(t, json.Unmarshal([]byte(service.Settings()), &answer))
 
 	return answer
+}
+
+func saveOf(t *testing.T, service *desktop.AIService, values map[string]string) settingsAnswer {
+	t.Helper()
+
+	request := map[string]map[string]string{}
+	for key, value := range values {
+		request[key] = map[string]string{"value": value}
+	}
+	b, err := json.Marshal(request)
+	require.NoError(t, err)
+
+	var answer settingsAnswer
+	require.NoError(t, json.Unmarshal([]byte(service.SaveSettings(string(b))), &answer))
+
+	return answer
+}
+
+func valuesOf(answer settingsAnswer) map[string]string {
+	return map[string]string{
+		"provider":    answer.Provider.Value,
+		"endpoint":    answer.Endpoint.Value,
+		"model":       answer.Model.Value,
+		"cheap_model": answer.CheapModel.Value,
+		"effort":      answer.Effort.Value,
+	}
+}
+
+func contentOf(t *testing.T, path string) string {
+	t.Helper()
+
+	content, err := os.ReadFile(path)
+	require.NoError(t, err)
+
+	return string(content)
 }

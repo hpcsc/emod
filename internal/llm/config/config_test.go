@@ -589,6 +589,54 @@ func TestRequireAPIKey(t *testing.T) {
 	})
 }
 
+func TestSettings(t *testing.T) {
+	t.Run("with variables", func(t *testing.T) {
+		t.Run("gives each setting the value of its variable, and names the variable", func(t *testing.T) {
+			settings := config.Settings{
+				Provider:   config.Setting{Value: "anthropic"},
+				Endpoint:   config.Setting{Value: "https://requested.example"},
+				Model:      config.Setting{Value: "requested-model"},
+				CheapModel: config.Setting{Value: "requested-cheap"},
+				Effort:     config.Setting{Value: "low"},
+			}
+			getenv := mapEnv(map[string]string{
+				"EMOD_AI_PROVIDER":    "openai",
+				"EMOD_AI_ENDPOINT":    "https://env.example",
+				"EMOD_AI_MODEL":       "env-model",
+				"EMOD_AI_MODEL_CHEAP": "env-cheap",
+				"EMOD_AI_EFFORT":      "high",
+			})
+
+			require.Equal(t, map[string]source{
+				"provider":    {Value: "openai", Variable: "EMOD_AI_PROVIDER"},
+				"endpoint":    {Value: "https://env.example", Variable: "EMOD_AI_ENDPOINT"},
+				"model":       {Value: "env-model", Variable: "EMOD_AI_MODEL"},
+				"cheap_model": {Value: "env-cheap", Variable: "EMOD_AI_MODEL_CHEAP"},
+				"effort":      {Value: "high", Variable: "EMOD_AI_EFFORT"},
+			}, sourcesOf(settings.WithVariables(getenv)))
+		})
+
+		t.Run("keeps the value of each setting that no variable gives, and names no variable", func(t *testing.T) {
+			settings := config.Settings{
+				Provider:   config.Setting{Value: "openai"},
+				Endpoint:   config.Setting{Value: "http://localhost:11434/v1"},
+				Model:      config.Setting{Value: "llama3.1"},
+				CheapModel: config.Setting{Value: "llama3.2"},
+				Effort:     config.Setting{Value: "xhigh", Variable: "EMOD_AI_EFFORT"},
+			}
+			getenv := mapEnv(map[string]string{"EMOD_AI_MODEL": "env-model"})
+
+			require.Equal(t, map[string]source{
+				"provider":    {Value: "openai"},
+				"endpoint":    {Value: "http://localhost:11434/v1"},
+				"model":       {Value: "env-model", Variable: "EMOD_AI_MODEL"},
+				"cheap_model": {Value: "llama3.2"},
+				"effort":      {Value: "xhigh"},
+			}, sourcesOf(settings.WithVariables(getenv)))
+		})
+	})
+}
+
 func TestReadSettings(t *testing.T) {
 	t.Run("sources", func(t *testing.T) {
 		t.Run("a variable wins over the config file for each setting and names the variable", func(t *testing.T) {

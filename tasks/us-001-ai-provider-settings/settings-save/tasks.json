@@ -62,7 +62,7 @@
     },
     {
       "n": 4,
-      "done": false,
+      "done": true,
       "title": "Save the settings through `AIService.SaveSettings`",
       "language": "Go",
       "testable": true,
