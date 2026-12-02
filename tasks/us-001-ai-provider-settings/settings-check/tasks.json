@@ -43,7 +43,7 @@
     },
     {
       "n": 3,
-      "done": false,
+      "done": true,
       "title": "Show the source of the API key below the fields of the dialog",
       "language": "JavaScript",
       "testable": true,

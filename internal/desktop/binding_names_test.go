@@ -205,6 +205,16 @@ func TestServiceWireKeys(t *testing.T) {
 		require.ElementsMatch(t, written, read,
 			"ai-settings.js reads a field of a setting that ai_service.go does not write, or ignores one it writes")
 	})
+
+	t.Run("every field the settings dialog reads off the status is a key the service writes", func(t *testing.T) {
+		written := jsonKeysWrittenFor(t, "ai_service.go", "status")
+		read := fieldsReadBy(t, "../frontend/desktop/ai-settings.js", `\bstatus`)
+
+		require.NotEmpty(t, written, "ai_service.go must tag the fields of the status it puts on the wire")
+		require.NotEmpty(t, read, "ai-settings.js must read the source of the API key off the status")
+		require.Subset(t, written, read,
+			"ai-settings.js reads a field of the status that ai_service.go does not write")
+	})
 }
 
 func jsonKeysWrittenFor(t *testing.T, path, structName string) []string {

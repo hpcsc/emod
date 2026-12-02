@@ -59,8 +59,15 @@ const STYLE = `
   color: #666;
   font-size: 11px;
 }
-.ai-settings-variable code {
+.ai-settings-variable code,
+.ai-settings-key code {
   font-family: "SF Mono", "Fira Code", Menlo, Consolas, monospace;
+}
+.ai-settings-key {
+  display: grid;
+  grid-template-columns: 96px 1fr;
+  column-gap: 10px;
+  margin: 0 0 10px;
 }
 .ai-settings-error {
   margin: 0;
@@ -102,14 +109,14 @@ const STYLE = `
 
 let openedDialog = null;
 
-function openDialog(settings, host) {
+function openDialog(settings, status, host) {
   if (openedDialog) {
     openedDialog.close();
   }
-  openedDialog = addDialog(settings, host);
+  openedDialog = addDialog(settings, status, host);
 }
 
-function addDialog(settings, host) {
+function addDialog(settings, status, host) {
   const focusBefore = document.activeElement;
 
   const backdrop = element('div', { className: 'ai-settings-backdrop' });
@@ -127,6 +134,7 @@ function addDialog(settings, host) {
     dialog.appendChild(element('p', { className: 'ai-settings-error', textContent: settings.error }));
   } else {
     controls = addFields(dialog, settings);
+    addKeySource(dialog, status);
   }
 
   const actions = element('div', { className: 'ai-settings-actions' });
@@ -230,6 +238,25 @@ function addFields(dialog, settings) {
   });
 
   return controls;
+}
+
+function addKeySource(dialog, status) {
+  if (status.error) {
+    dialog.appendChild(element('p', { className: 'ai-settings-error', textContent: status.error }));
+    return;
+  }
+
+  const line = element('p', { className: 'ai-settings-key' });
+  line.appendChild(element('span', { textContent: 'API key' }));
+  const source = element('span');
+  if (status.api_key_source) {
+    source.appendChild(document.createTextNode('from '));
+    source.appendChild(element('code', { textContent: status.api_key_source }));
+  } else {
+    source.textContent = 'No key is set in the environment';
+  }
+  line.appendChild(source);
+  dialog.appendChild(line);
 }
 
 function valuesOf(controls) {

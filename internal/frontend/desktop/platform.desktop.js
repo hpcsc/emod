@@ -556,10 +556,14 @@ function initialState() {
 Events.On('ai:settings-requested', openSettings);
 
 function openSettings() {
-  return AIService.Settings().then(JSON.parse).catch(function(err) {
+  return Promise.all([answerOf(AIService.Settings()), answerOf(AIService.Status())]).then(function(answers) {
+    AISettings.openDialog(answers[0], answers[1], { saveSettings: saveSettings });
+  });
+}
+
+function answerOf(call) {
+  return call.then(JSON.parse).catch(function(err) {
     return { error: err.message || String(err) };
-  }).then(function(settings) {
-    AISettings.openDialog(settings, { saveSettings: saveSettings });
   });
 }
 

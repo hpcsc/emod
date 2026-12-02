@@ -163,12 +163,12 @@ save. A guard requires each field that the page reads off the status answer to b
 `ai_service.go` writes.
 
 **Acceptance Criteria:**
-- [ ] The dialog shows the source of the key, or that no key is set, below the fields.
-- [ ] A refused configuration shows its message in that place.
-- [ ] After a save, the dialog shows the source that `AIService.Status` answers then.
-- [ ] A guard fails when the page reads a field of the status answer that `ai_service.go` does not
+- [x] The dialog shows the source of the key, or that no key is set, below the fields.
+- [x] A refused configuration shows its message in that place.
+- [x] After a save, the dialog shows the source that `AIService.Status` answers then.
+- [x] A guard fails when the page reads a field of the status answer that `ai_service.go` does not
   write.
-- [ ] `TestBindingNames` passes with `Status` called from `platform.desktop.js`.
+- [x] `TestBindingNames` passes with `Status` called from `platform.desktop.js`.
 
 **Affected Files/Modules:**
 - `internal/frontend/desktop/platform.desktop.js` — the function that calls `AIService.Status`
