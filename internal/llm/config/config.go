@@ -22,8 +22,10 @@ const (
 	ProviderAnthropic = "anthropic"
 	ProviderOpenAI    = "openai"
 
+	defaultProvider            = ProviderAnthropic
 	defaultAnthropicModel      = "claude-opus-4-8"
 	defaultAnthropicCheapModel = "claude-haiku-4-5"
+	defaultEffort              = llm.EffortMedium
 )
 
 var apiKeyVariables = map[string]string{
@@ -41,6 +43,21 @@ type Config struct {
 	Endpoint     string
 	APIKey       string
 	APIKeySource string
+}
+
+type Setting struct {
+	Value    string
+	Variable string
+	Default  string
+	Defaults map[string]string
+}
+
+type Settings struct {
+	Provider   Setting
+	Endpoint   Setting
+	Model      Setting
+	CheapModel Setting
+	Effort     Setting
 }
 
 // Flags carries string overrides supplied on the command line. An empty string
@@ -61,18 +78,12 @@ func Resolve(flags Flags, getenv func(string) string, filePath string) (Config, 
 	if err != nil {
 		return Config{}, err
 	}
-	if _, ok := fileValues[keyAPIKey]; ok {
-		return Config{}, fmt.Errorf("config file %s holds %s: remove the line, and set the key in the environment", filePath, keyAPIKey)
-	}
 
 	pick := func(flag, key string) string {
 		if flag != "" {
 			return flag
 		}
-		if v := getenv(key); v != "" {
-			return v
-		}
-		return fileValues[key]
+		return readSetting(getenv, fileValues, key).Value
 	}
 
 	provider := pick(flags.Provider, keyProvider)
@@ -87,7 +98,7 @@ func Resolve(flags Flags, getenv func(string) string, filePath string) (Config, 
 	}
 
 	if provider == "" {
-		provider = ProviderAnthropic
+		provider = defaultProvider
 	}
 	providerAPIKey, known := apiKeyVariables[provider]
 	if !known {
@@ -110,21 +121,14 @@ func Resolve(flags Flags, getenv func(string) string, filePath string) (Config, 
 		return Config{}, err
 	}
 
-	switch provider {
-	case ProviderAnthropic:
-		if model == "" {
-			model = defaultAnthropicModel
-		}
-		if cheapModel == "" {
-			cheapModel = defaultAnthropicCheapModel
-		}
-	case ProviderOpenAI:
-		if model == "" {
-			return Config{}, fmt.Errorf("%s is required for the %s provider: set it with the --ai-model flag, the %s environment variable, or the ~/.config/emod/config file", keyModel, ProviderOpenAI, keyModel)
-		}
-		if cheapModel == "" {
-			cheapModel = model
-		}
+	if model == "" {
+		model = defaultModel(provider)
+	}
+	if model == "" {
+		return Config{}, fmt.Errorf("%s is required for the %s provider: set it with the --ai-model flag, the %s environment variable, or the ~/.config/emod/config file", keyModel, provider, keyModel)
+	}
+	if cheapModel == "" {
+		cheapModel = defaultCheapModel(provider, model)
 	}
 
 	return Config{
@@ -138,18 +142,88 @@ func Resolve(flags Flags, getenv func(string) string, filePath string) (Config, 
 	}, nil
 }
 
-func Load(flags Flags) (Config, error) {
+func ReadSettings(getenv func(string) string, filePath string) (Settings, error) {
+	fileValues, err := readFile(filePath)
+	if err != nil {
+		return Settings{}, err
+	}
+
+	read := func(key string) Setting {
+		return readSetting(getenv, fileValues, key)
+	}
+
+	settings := Settings{
+		Provider:   read(keyProvider),
+		Endpoint:   read(keyEndpoint),
+		Model:      read(keyModel),
+		CheapModel: read(keyCheapModel),
+		Effort:     read(keyEffort),
+	}
+
+	named := settings.Provider.Value
+	if named == "" {
+		named = defaultProvider
+	}
+	setDefaults := func(setting *Setting, defaultFor func(provider string) string) {
+		setting.Default = defaultFor(named)
+		setting.Defaults = map[string]string{}
+		for provider := range apiKeyVariables {
+			setting.Defaults[provider] = defaultFor(provider)
+		}
+	}
+	setDefaults(&settings.Provider, func(string) string { return defaultProvider })
+	setDefaults(&settings.Endpoint, func(string) string { return "" })
+	setDefaults(&settings.Model, defaultModel)
+	setDefaults(&settings.CheapModel, func(provider string) string { return defaultCheapModel(provider, settings.Model.Value) })
+	setDefaults(&settings.Effort, func(string) string { return defaultEffort.String() })
+
+	return settings, nil
+}
+
+func Path() (string, error) {
 	home, err := os.UserHomeDir()
 	if err != nil {
-		return Config{}, fmt.Errorf("determining home directory for ~/.config/emod/config: %w", err)
+		return "", fmt.Errorf("determining home directory for ~/.config/emod/config: %w", err)
 	}
-	return Resolve(flags, os.Getenv, filepath.Join(home, ".config", "emod", "config"))
+	return filepath.Join(home, ".config", "emod", "config"), nil
+}
+
+func Load(flags Flags) (Config, error) {
+	path, err := Path()
+	if err != nil {
+		return Config{}, err
+	}
+	return Resolve(flags, os.Getenv, path)
+}
+
+func readSetting(getenv func(string) string, fileValues map[string]string, key string) Setting {
+	if v := getenv(key); v != "" {
+		return Setting{Value: v, Variable: key}
+	}
+	return Setting{Value: fileValues[key]}
+}
+
+func defaultModel(provider string) string {
+	if provider == ProviderAnthropic {
+		return defaultAnthropicModel
+	}
+	return ""
+}
+
+func defaultCheapModel(provider, model string) string {
+	switch provider {
+	case ProviderAnthropic:
+		return defaultAnthropicCheapModel
+	case ProviderOpenAI:
+		return model
+	}
+	return ""
 }
 
 func parseEffort(value string) (llm.Effort, error) {
 	switch value {
 	case "":
-		return llm.EffortMedium, nil
+		return defaultEffort, nil
 	case "low":
 		return llm.EffortLow, nil
 	case "medium":
@@ -185,12 +259,15 @@ func readFile(filePath string) (map[string]string, error) {
 		}
 		key, value, ok := strings.Cut(raw, "=")
 		if !ok {
-			return nil, fmt.Errorf("config file %s could not be parsed: line %d %q is missing a '=' separator", filePath, lineNo, raw)
+			return nil, fmt.Errorf("config file %s could not be parsed: line %d is missing a '=' separator", filePath, lineNo)
 		}
 		values[strings.TrimSpace(key)] = withoutQuotes(strings.TrimSpace(value))
 	}
 	if err := scanner.Err(); err != nil {
 		return nil, fmt.Errorf("reading config file %s: %w", filePath, err)
+	}
+	if _, ok := values[keyAPIKey]; ok {
+		return nil, fmt.Errorf("config file %s holds %s: remove the line, and set the key in the environment", filePath, keyAPIKey)
 	}
 
 	return values, nil

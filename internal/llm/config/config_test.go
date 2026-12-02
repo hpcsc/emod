@@ -13,22 +13,6 @@ import (
 )
 
 func TestResolve(t *testing.T) {
-	mapEnv := func(m map[string]string) func(string) string {
-		return func(k string) string { return m[k] }
-	}
-
-	writeFile := func(t *testing.T, contents string) string {
-		t.Helper()
-		path := filepath.Join(t.TempDir(), "emod")
-		require.NoError(t, os.WriteFile(path, []byte(contents), 0o600))
-		return path
-	}
-
-	missingFile := func(t *testing.T) string {
-		t.Helper()
-		return filepath.Join(t.TempDir(), "does-not-exist")
-	}
-
 	t.Run("precedence", func(t *testing.T) {
 		t.Run("flag overrides env, file, and default for the same key", func(t *testing.T) {
 			path := writeFile(t, "EMOD_AI_MODEL=from-file\n")
@@ -377,6 +361,15 @@ func TestResolve(t *testing.T) {
 			require.NotContains(t, err.Error(), "secret-in-the-file")
 		})
 
+		t.Run("names a line it cannot parse by its number and not by its text", func(t *testing.T) {
+			path := writeFile(t, "EMOD_AI_MODEL=file-opus\nEMOD_AI_API_KEY sk-ant-api03-4417\n")
+
+			_, err := config.Resolve(config.Flags{}, mapEnv(map[string]string{}), path)
+
+			require.ErrorContains(t, err, "line 2")
+			require.NotContains(t, err.Error(), "4417")
+		})
+
 		t.Run("returns a clear error when the file is malformed", func(t *testing.T) {
 			path := writeFile(t, "EMOD_AI_MODEL=file-opus\nthis line has no equals sign\n")
 			getenv := mapEnv(map[string]string{})
@@ -389,7 +382,184 @@ func TestResolve(t *testing.T) {
 	})
 }
 
+func TestReadSettings(t *testing.T) {
+	t.Run("sources", func(t *testing.T) {
+		t.Run("a variable wins over the config file for each setting and names the variable", func(t *testing.T) {
+			path := writeFile(t, "EMOD_AI_PROVIDER=anthropic\nEMOD_AI_ENDPOINT=https://file.example\nEMOD_AI_MODEL=file-model\nEMOD_AI_MODEL_CHEAP=file-cheap\nEMOD_AI_EFFORT=low\n")
+			getenv := mapEnv(map[string]string{
+				"EMOD_AI_PROVIDER":    "openai",
+				"EMOD_AI_ENDPOINT":    "https://env.example",
+				"EMOD_AI_MODEL":       "env-model",
+				"EMOD_AI_MODEL_CHEAP": "env-cheap",
+				"EMOD_AI_EFFORT":      "high",
+			})
+
+			settings, err := config.ReadSettings(getenv, path)
+
+			require.NoError(t, err)
+			require.Equal(t, map[string]source{
+				"provider":    {Value: "openai", Variable: "EMOD_AI_PROVIDER"},
+				"endpoint":    {Value: "https://env.example", Variable: "EMOD_AI_ENDPOINT"},
+				"model":       {Value: "env-model", Variable: "EMOD_AI_MODEL"},
+				"cheap_model": {Value: "env-cheap", Variable: "EMOD_AI_MODEL_CHEAP"},
+				"effort":      {Value: "high", Variable: "EMOD_AI_EFFORT"},
+			}, sourcesOf(settings))
+		})
+
+		t.Run("a value that only the config file gives names no variable", func(t *testing.T) {
+			path := writeFile(t, "EMOD_AI_PROVIDER=openai\nEMOD_AI_ENDPOINT=https://file.example\nEMOD_AI_MODEL=file-model\nEMOD_AI_MODEL_CHEAP=file-cheap\nEMOD_AI_EFFORT=low\n")
+
+			settings, err := config.ReadSettings(mapEnv(map[string]string{}), path)
+
+			require.NoError(t, err)
+			require.Equal(t, map[string]source{
+				"provider":    {Value: "openai"},
+				"endpoint":    {Value: "https://file.example"},
+				"model":       {Value: "file-model"},
+				"cheap_model": {Value: "file-cheap"},
+				"effort":      {Value: "low"},
+			}, sourcesOf(settings))
+		})
+
+		t.Run("a variable names only the setting it gives", func(t *testing.T) {
+			path := writeFile(t, "EMOD_AI_MODEL=file-model\nEMOD_AI_EFFORT=low\n")
+			getenv := mapEnv(map[string]string{"EMOD_AI_MODEL_CHEAP": "env-cheap"})
+
+			settings, err := config.ReadSettings(getenv, path)
+
+			require.NoError(t, err)
+			require.Equal(t, map[string]source{
+				"provider":    {},
+				"endpoint":    {},
+				"model":       {Value: "file-model"},
+				"cheap_model": {Value: "env-cheap", Variable: "EMOD_AI_MODEL_CHEAP"},
+				"effort":      {Value: "low"},
+			}, sourcesOf(settings))
+		})
+	})
+
+	t.Run("defaults", func(t *testing.T) {
+		t.Run("a setting that no source gives has no value, the default of the anthropic provider, and the default of each provider", func(t *testing.T) {
+			settings, err := config.ReadSettings(mapEnv(map[string]string{}), missingFile(t))
+
+			require.NoError(t, err)
+			require.Equal(t, config.Settings{
+				Provider:   config.Setting{Default: "anthropic", Defaults: map[string]string{"anthropic": "anthropic", "openai": "anthropic"}},
+				Endpoint:   config.Setting{Defaults: map[string]string{"anthropic": "", "openai": ""}},
+				Model:      config.Setting{Default: "claude-opus-4-8", Defaults: map[string]string{"anthropic": "claude-opus-4-8", "openai": ""}},
+				CheapModel: config.Setting{Default: "claude-haiku-4-5", Defaults: map[string]string{"anthropic": "claude-haiku-4-5", "openai": ""}},
+				Effort:     config.Setting{Default: "medium", Defaults: map[string]string{"anthropic": "medium", "openai": "medium"}},
+			}, settings)
+		})
+
+		t.Run("the openai provider has no default model and uses the model as the default cheap model", func(t *testing.T) {
+			path := writeFile(t, "EMOD_AI_PROVIDER=openai\n")
+			getenv := mapEnv(map[string]string{"EMOD_AI_MODEL": "gpt-env"})
+
+			settings, err := config.ReadSettings(getenv, path)
+
+			require.NoError(t, err)
+			require.Equal(t, config.Setting{Value: "gpt-env", Variable: "EMOD_AI_MODEL", Defaults: map[string]string{"anthropic": "claude-opus-4-8", "openai": ""}}, settings.Model)
+			require.Equal(t, config.Setting{Default: "gpt-env", Defaults: map[string]string{"anthropic": "claude-haiku-4-5", "openai": "gpt-env"}}, settings.CheapModel)
+		})
+
+		t.Run("a provider that the configuration does not know has no default model and no default cheap model", func(t *testing.T) {
+			path := writeFile(t, "EMOD_AI_PROVIDER=bedrock\nEMOD_AI_MODEL=file-model\n")
+
+			settings, err := config.ReadSettings(mapEnv(map[string]string{}), path)
+
+			require.NoError(t, err)
+			require.Equal(t, config.Setting{Value: "file-model", Defaults: map[string]string{"anthropic": "claude-opus-4-8", "openai": ""}}, settings.Model)
+			require.Equal(t, config.Setting{Defaults: map[string]string{"anthropic": "claude-haiku-4-5", "openai": "file-model"}}, settings.CheapModel)
+		})
+	})
+
+	t.Run("answers a configuration that Resolve refuses", func(t *testing.T) {
+		cases := []struct {
+			name    string
+			env     map[string]string
+			file    string
+			refusal string
+			want    map[string]source
+		}{
+			{
+				name:    "no API key in the environment for the anthropic provider",
+				env:     map[string]string{"EMOD_AI_PROVIDER": "anthropic"},
+				refusal: "an API key is required",
+				want:    map[string]source{"provider": {Value: "anthropic", Variable: "EMOD_AI_PROVIDER"}, "endpoint": {}, "model": {}, "cheap_model": {}, "effort": {}},
+			},
+			{
+				name:    "an unknown effort",
+				env:     map[string]string{"EMOD_AI_API_KEY": "test-key"},
+				file:    "EMOD_AI_EFFORT=ultra\n",
+				refusal: `EMOD_AI_EFFORT has an invalid value "ultra"`,
+				want:    map[string]source{"provider": {}, "endpoint": {}, "model": {}, "cheap_model": {}, "effort": {Value: "ultra"}},
+			},
+			{
+				name:    "an unknown provider",
+				file:    "EMOD_AI_PROVIDER=bedrock\n",
+				refusal: `EMOD_AI_PROVIDER has an invalid value "bedrock"`,
+				want:    map[string]source{"provider": {Value: "bedrock"}, "endpoint": {}, "model": {}, "cheap_model": {}, "effort": {}},
+			},
+			{
+				name:    "the openai provider with no model",
+				file:    "EMOD_AI_PROVIDER=openai\n",
+				refusal: "EMOD_AI_MODEL is required for the openai provider",
+				want:    map[string]source{"provider": {Value: "openai"}, "endpoint": {}, "model": {}, "cheap_model": {}, "effort": {}},
+			},
+		}
+
+		for _, tc := range cases {
+			t.Run(tc.name, func(t *testing.T) {
+				_, refused := config.Resolve(config.Flags{}, mapEnv(tc.env), writeFile(t, tc.file))
+				require.ErrorContains(t, refused, tc.refusal)
+
+				settings, err := config.ReadSettings(mapEnv(tc.env), writeFile(t, tc.file))
+
+				require.NoError(t, err)
+				require.Equal(t, tc.want, sourcesOf(settings))
+			})
+		}
+	})
+
+	t.Run("config file", func(t *testing.T) {
+		t.Run("refuses a config file that holds the API key with the message of Resolve, and does not repeat the key", func(t *testing.T) {
+			path := writeFile(t, "EMOD_AI_API_KEY=secret-in-the-file\n")
+			getenv := mapEnv(map[string]string{})
+
+			_, err := config.ReadSettings(getenv, path)
+
+			_, resolveErr := config.Resolve(config.Flags{}, getenv, path)
+			require.ErrorContains(t, err, "config file "+path+" holds EMOD_AI_API_KEY")
+			require.EqualError(t, err, resolveErr.Error())
+			require.NotContains(t, err.Error(), "secret-in-the-file")
+		})
+
+		t.Run("reports a config file that cannot be parsed and names it", func(t *testing.T) {
+			path := writeFile(t, "this line has no equals sign\n")
+
+			_, err := config.ReadSettings(mapEnv(map[string]string{}), path)
+
+			require.ErrorContains(t, err, path)
+		})
+	})
+}
+
 func TestLoad(t *testing.T) {
+	t.Run("file", func(t *testing.T) {
+		t.Run("reads the config file in the home directory", func(t *testing.T) {
+			home := t.TempDir()
+			t.Setenv("HOME", home)
+			path := filepath.Join(home, ".config", "emod", "config")
+			require.NoError(t, os.MkdirAll(filepath.Dir(path), 0o700))
+			require.NoError(t, os.WriteFile(path, []byte("EMOD_AI_API_KEY=secret-in-the-file\n"), 0o600))
+
+			_, err := config.Load(config.Flags{})
+
+			require.ErrorContains(t, err, "config file "+path+" holds EMOD_AI_API_KEY")
+		})
+	})
+
 	t.Run("home", func(t *testing.T) {
 		t.Run("reports that the config file cannot be found without a home directory", func(t *testing.T) {
 			t.Setenv("HOME", "")
@@ -399,4 +569,35 @@ func TestLoad(t *testing.T) {
 			require.ErrorContains(t, err, "determining home directory for ~/.config/emod/config")
 		})
 	})
+}
+
+func mapEnv(m map[string]string) func(string) string {
+	return func(k string) string { return m[k] }
+}
+
+func writeFile(t *testing.T, contents string) string {
+	t.Helper()
+	path := filepath.Join(t.TempDir(), "emod")
+	require.NoError(t, os.WriteFile(path, []byte(contents), 0o600))
+	return path
+}
+
+func missingFile(t *testing.T) string {
+	t.Helper()
+	return filepath.Join(t.TempDir(), "does-not-exist")
+}
+
+type source struct {
+	Value    string
+	Variable string
+}
+
+func sourcesOf(settings config.Settings) map[string]source {
+	return map[string]source{
+		"provider":    {Value: settings.Provider.Value, Variable: settings.Provider.Variable},
+		"endpoint":    {Value: settings.Endpoint.Value, Variable: settings.Endpoint.Variable},
+		"model":       {Value: settings.Model.Value, Variable: settings.Model.Variable},
+		"cheap_model": {Value: settings.CheapModel.Value, Variable: settings.CheapModel.Variable},
+		"effort":      {Value: settings.Effort.Value, Variable: settings.Effort.Variable},
+	}
 }

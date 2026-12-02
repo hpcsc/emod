@@ -107,17 +107,17 @@ because the dialog must open to correct it. It refuses a config file that holds 
 `~/.config/emod/config`, and `Load` reads the file at that path.
 
 **Acceptance Criteria:**
-- [ ] For each of the five settings, a value that an environment variable gives wins over the value of
+- [x] For each of the five settings, a value that an environment variable gives wins over the value of
   the config file, and the setting names that variable.
-- [ ] A value that only the config file gives names no variable.
-- [ ] A setting that no source gives has no value, and has the default that `Resolve` uses for the
+- [x] A value that only the config file gives names no variable.
+- [x] A setting that no source gives has no value, and has the default that `Resolve` uses for the
   provider that the settings name.
-- [ ] The settings are answered with no API key in the environment, also for the `anthropic` provider.
-- [ ] The settings are answered when a value is one that `Resolve` refuses, for example an unknown
+- [x] The settings are answered with no API key in the environment, also for the `anthropic` provider.
+- [x] The settings are answered when a value is one that `Resolve` refuses, for example an unknown
   effort.
-- [ ] A config file that holds `EMOD_AI_API_KEY` is refused with the message of `Resolve`, and the
+- [x] A config file that holds `EMOD_AI_API_KEY` is refused with the message of `Resolve`, and the
   message does not hold the key.
-- [ ] `config.Path` and `Load` name the same file.
+- [x] `config.Path` and `Load` name the same file.
 
 **Affected Files/Modules:**
 - `internal/llm/config/config.go` — `Setting`, `Settings`, `ReadSettings` and `Path`; `Load` reads the
