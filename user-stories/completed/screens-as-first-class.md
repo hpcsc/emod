@@ -1,6 +1,6 @@
 # Screens as a First-Class Element
 
-**Proposal:** `docs/proposals/screens-as-first-class-proposal.md`
+**Proposal:** `docs/proposals/completed/screens-as-first-class-proposal.md`
 
 ## Overview
 
@@ -15,11 +15,11 @@ point and the commands that it issues there. `trigger` and `actor` go. When a sc
 model can hold the path of its mockup one time, the linter can find the Bed anti-pattern, and a reader can
 follow a page across the timeline.
 
-The design is in [the proposal](../docs/proposals/screens-as-first-class-proposal.md).
+The design is in [the proposal](../../docs/proposals/completed/screens-as-first-class-proposal.md).
 
 ## Goals
 
-The goals are G1 to G6 in [the proposal](../docs/proposals/screens-as-first-class-proposal.md): one
+The goals are G1 to G6 in [the proposal](../../docs/proposals/completed/screens-as-first-class-proposal.md): one
 declaration for each screen, a split between the screen and its appearances, more than one view for each
 appearance, one place for the mockup, the Bed rule, and the retirement of `actor`.
 

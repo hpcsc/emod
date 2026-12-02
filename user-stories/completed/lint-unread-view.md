@@ -52,7 +52,7 @@ This set adds the rule, and closes the hole in reference resolution that would o
 ## Non-Goals (Out of Scope)
 
 - A suppression directive for a view that is legitimately unread — a datalake export, say. The tool has no ignore mechanism for any rule today, and introducing one for this rule alone would be the wrong place to start that conversation
-- Making `reads` multi-valued so one screen can consult several views. Real screens do, and the single-valued field is a genuine constraint, but it is a grammar change with its own consequences — `docs/proposals/screens-as-first-class-proposal.md` takes it up
+- Making `reads` multi-valued so one screen can consult several views. Real screens do, and the single-valued field is a genuine constraint, but it is a grammar change with its own consequences — `docs/proposals/completed/screens-as-first-class-proposal.md` takes it up
 - A distinct `screen` or `ui` element separate from `trigger`. The same discussion as multi-valued `reads`, and it should not be settled by a lint rule; that proposal makes the case for it
 - Checking the other end: whether a view's `subscribes` actually supply the fields its consumer needs
 - Any automatic fix, such as deleting an unread view
