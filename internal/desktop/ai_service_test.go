@@ -3,10 +3,15 @@
 package desktop_test
 
 import (
+	"context"
 	"encoding/json"
+	"errors"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
+	"testing/synctest"
+	"time"
 
 	"github.com/hpcsc/emod/internal/desktop"
 	"github.com/hpcsc/emod/internal/llm"
@@ -30,6 +35,27 @@ type settingsAnswer struct {
 	Error      string        `json:"error"`
 }
 
+type checkAnswer struct {
+	Text         string `json:"text"`
+	InputTokens  int    `json:"input_tokens"`
+	OutputTokens int    `json:"output_tokens"`
+	Error        string `json:"error"`
+}
+
+type connection struct {
+	model   llm.Model
+	err     error
+	configs []config.Config
+}
+
+func (c *connection) connect(_ context.Context, cfg config.Config) (llm.Model, error) {
+	c.configs = append(c.configs, cfg)
+	if c.err != nil {
+		return nil, c.err
+	}
+	return c.model, nil
+}
+
 type statusAnswer struct {
 	Configured   bool   `json:"configured"`
 	Provider     string `json:"provider"`
@@ -44,7 +70,7 @@ func TestAIService(t *testing.T) {
 	t.Run("settings", func(t *testing.T) {
 		t.Run("answers each setting of the config file in the home directory with its value, its variable and its defaults", func(t *testing.T) {
 			configFileInHome(t, "EMOD_AI_PROVIDER=openai\nEMOD_AI_ENDPOINT=http://localhost:11434/v1\nEMOD_AI_MODEL_CHEAP=file-cheap\n")
-			service := desktop.NewAIService(environment(map[string]string{
+			service := serviceWithNoModel(t, environment(map[string]string{
 				"EMOD_AI_MODEL":  "env-model",
 				"EMOD_AI_EFFORT": "high",
 			}))
@@ -62,7 +88,7 @@ func TestAIService(t *testing.T) {
 
 		t.Run("answers a change to the config file at the next call", func(t *testing.T) {
 			path := configFileInHome(t, "EMOD_AI_MODEL=first-model\n")
-			service := desktop.NewAIService(environment(map[string]string{}))
+			service := serviceWithNoModel(t, environment(map[string]string{}))
 			require.Equal(t, "first-model", settingsOf(t, service).Model.Value)
 
 			require.NoError(t, os.WriteFile(path, []byte("EMOD_AI_MODEL=second-model\n"), 0o600))
@@ -72,7 +98,7 @@ func TestAIService(t *testing.T) {
 
 		t.Run("holds no part of an API key that the environment sets", func(t *testing.T) {
 			t.Setenv("HOME", t.TempDir())
-			service := desktop.NewAIService(environment(map[string]string{
+			service := serviceWithNoModel(t, environment(map[string]string{
 				"EMOD_AI_PROVIDER":  "anthropic",
 				"EMOD_AI_API_KEY":   "sk-emod-4417",
 				"ANTHROPIC_API_KEY": "sk-ant-9023",
@@ -92,7 +118,7 @@ func TestAIService(t *testing.T) {
 		t.Run("writes the settings so that Resolve with the same environment gives them, and keeps the other lines", func(t *testing.T) {
 			path := configFileInHome(t, "# my AI settings\nEMOD_AI_PROVIDER=anthropic\nOTHER_TOOL=keep me\n")
 			getenv := environment(map[string]string{"OPENAI_API_KEY": "openai-key"})
-			service := desktop.NewAIService(getenv)
+			service := serviceWithNoModel(t, getenv)
 
 			answer := saveOf(t, service, map[string]string{
 				"provider":    "openai",
@@ -119,7 +145,7 @@ func TestAIService(t *testing.T) {
 
 		t.Run("answers the saved settings, and the next Settings call of the same service answers them", func(t *testing.T) {
 			configFileInHome(t, "EMOD_AI_MODEL=old-model\nEMOD_AI_EFFORT=low\n")
-			service := desktop.NewAIService(environment(map[string]string{}))
+			service := serviceWithNoModel(t, environment(map[string]string{}))
 			require.Equal(t, "old-model", settingsOf(t, service).Model.Value)
 
 			answer := saveOf(t, service, map[string]string{"provider": "anthropic", "model": "new-model", "effort": "xhigh"})
@@ -131,7 +157,7 @@ func TestAIService(t *testing.T) {
 
 		t.Run("saves anthropic settings with no API key in the environment", func(t *testing.T) {
 			path := configFileInHome(t, "")
-			service := desktop.NewAIService(environment(map[string]string{}))
+			service := serviceWithNoModel(t, environment(map[string]string{}))
 
 			answer := saveOf(t, service, map[string]string{"provider": "anthropic", "model": "claude-model"})
 
@@ -142,7 +168,7 @@ func TestAIService(t *testing.T) {
 		t.Run("creates the config file and its folder in the home directory", func(t *testing.T) {
 			home := t.TempDir()
 			t.Setenv("HOME", home)
-			service := desktop.NewAIService(environment(map[string]string{}))
+			service := serviceWithNoModel(t, environment(map[string]string{}))
 
 			answer := saveOf(t, service, map[string]string{"provider": "openai", "model": "gpt-test"})
 
@@ -153,7 +179,7 @@ func TestAIService(t *testing.T) {
 		t.Run("variables", func(t *testing.T) {
 			t.Run("keeps the line of a setting that a variable gives, whatever the request holds", func(t *testing.T) {
 				path := configFileInHome(t, "EMOD_AI_MODEL=file-model\nEMOD_AI_EFFORT=low\n")
-				service := desktop.NewAIService(environment(map[string]string{"EMOD_AI_MODEL": "env-model"}))
+				service := serviceWithNoModel(t, environment(map[string]string{"EMOD_AI_MODEL": "env-model"}))
 
 				answer := saveOf(t, service, map[string]string{"provider": "anthropic", "model": "request-model", "effort": "high"})
 
@@ -164,7 +190,7 @@ func TestAIService(t *testing.T) {
 			t.Run("checks the value of the variable and not the value of the request", func(t *testing.T) {
 				original := "EMOD_AI_MODEL=file-model\n"
 				path := configFileInHome(t, original)
-				service := desktop.NewAIService(environment(map[string]string{"EMOD_AI_PROVIDER": "openai"}))
+				service := serviceWithNoModel(t, environment(map[string]string{"EMOD_AI_PROVIDER": "openai"}))
 
 				answer := saveOf(t, service, map[string]string{"provider": "anthropic", "model": ""})
 
@@ -190,7 +216,7 @@ func TestAIService(t *testing.T) {
 				t.Run("refuses "+tc.name+" with the error of the configuration, and the file keeps its bytes", func(t *testing.T) {
 					original := "# my AI settings\nEMOD_AI_PROVIDER=anthropic\nEMOD_AI_MODEL=old-model\n"
 					path := configFileInHome(t, original)
-					service := desktop.NewAIService(environment(map[string]string{}))
+					service := serviceWithNoModel(t, environment(map[string]string{}))
 
 					answer := saveOf(t, service, tc.values)
 
@@ -212,7 +238,7 @@ func TestAIService(t *testing.T) {
 				t.Run("answers the error envelope for "+tc.name+", and the file keeps its bytes", func(t *testing.T) {
 					original := "EMOD_AI_PROVIDER=anthropic\nEMOD_AI_MODEL_CHEAP=old-model\n"
 					path := configFileInHome(t, original)
-					service := desktop.NewAIService(environment(map[string]string{}))
+					service := serviceWithNoModel(t, environment(map[string]string{}))
 
 					var answer settingsAnswer
 					require.NoError(t, json.Unmarshal([]byte(service.SaveSettings(tc.request)), &answer))
@@ -225,7 +251,7 @@ func TestAIService(t *testing.T) {
 			t.Run("answers the error envelope for a config file that the configuration refuses, and the file keeps its bytes", func(t *testing.T) {
 				original := "EMOD_AI_API_KEY=sk-in-the-file-3381\n"
 				path := configFileInHome(t, original)
-				service := desktop.NewAIService(environment(map[string]string{}))
+				service := serviceWithNoModel(t, environment(map[string]string{}))
 
 				answer := saveOf(t, service, map[string]string{"provider": "anthropic", "model": "new-model"})
 
@@ -237,7 +263,7 @@ func TestAIService(t *testing.T) {
 			t.Run("answers the error envelope without a home directory", func(t *testing.T) {
 				t.Chdir(t.TempDir())
 				t.Setenv("HOME", "")
-				service := desktop.NewAIService(environment(map[string]string{}))
+				service := serviceWithNoModel(t, environment(map[string]string{}))
 
 				answer := saveOf(t, service, map[string]string{"provider": "openai", "model": "gpt-test"})
 
@@ -246,17 +272,218 @@ func TestAIService(t *testing.T) {
 		})
 	})
 
+	t.Run("check", func(t *testing.T) {
+		t.Run("sends one request to the model and answers its text, its input tokens and its output tokens", func(t *testing.T) {
+			configFileInHome(t, "")
+			model := llm.NewFake(llm.Response{Text: "Hello.", Usage: llm.Usage{InputTokens: 12, OutputTokens: 3}})
+			service := desktop.NewAIService(environment(map[string]string{"ANTHROPIC_API_KEY": "anthropic-key"}), (&connection{model: model}).connect)
+
+			answer := checkOf(t, service, map[string]string{"provider": "anthropic"})
+
+			require.Equal(t, checkAnswer{Text: "Hello.", InputTokens: 12, OutputTokens: 3}, answer)
+			require.Len(t, model.Requests(), 1)
+			messages := model.Requests()[0].Messages
+			require.Len(t, messages, 1)
+			require.Equal(t, "user", messages[0].Role)
+			require.NotEmpty(t, strings.TrimSpace(messages[0].Content))
+		})
+
+		t.Run("connects with the values of the request, also when the config file holds other values, and the file keeps its bytes", func(t *testing.T) {
+			original := "# my AI settings\nEMOD_AI_PROVIDER=anthropic\nEMOD_AI_MODEL=file-model\n"
+			path := configFileInHome(t, original)
+			connection := &connection{model: llm.NewFake(llm.Response{Text: "Hello."})}
+			service := desktop.NewAIService(environment(map[string]string{"OPENAI_API_KEY": "openai-key", "ANTHROPIC_API_KEY": "anthropic-key"}), connection.connect)
+
+			answer := checkOf(t, service, map[string]string{
+				"provider":    "openai",
+				"endpoint":    "http://localhost:11434/v1",
+				"model":       "llama3.1",
+				"cheap_model": "llama3.2",
+				"effort":      "low",
+			})
+
+			require.Empty(t, answer.Error)
+			require.Equal(t, []config.Config{{
+				Provider:     "openai",
+				Model:        "llama3.1",
+				CheapModel:   "llama3.2",
+				Effort:       llm.EffortLow,
+				Endpoint:     "http://localhost:11434/v1",
+				APIKey:       "openai-key",
+				APIKeySource: "OPENAI_API_KEY",
+			}}, connection.configs)
+			require.Equal(t, original, contentOf(t, path))
+		})
+
+		t.Run("takes the value of a setting that a variable gives, whatever the request holds", func(t *testing.T) {
+			configFileInHome(t, "")
+			connection := &connection{model: llm.NewFake(llm.Response{Text: "Hello."})}
+			service := desktop.NewAIService(environment(map[string]string{"EMOD_AI_MODEL": "env-model", "EMOD_AI_API_KEY": "emod-key"}), connection.connect)
+
+			checkOf(t, service, map[string]string{"provider": "anthropic", "model": "request-model", "effort": "high"})
+
+			require.Equal(t, []config.Config{{
+				Provider:     "anthropic",
+				Model:        "env-model",
+				CheapModel:   "claude-haiku-4-5",
+				Effort:       llm.EffortHigh,
+				APIKey:       "emod-key",
+				APIKeySource: "EMOD_AI_API_KEY",
+			}}, connection.configs)
+		})
+
+		t.Run("refusals", func(t *testing.T) {
+			cases := []struct {
+				name    string
+				request string
+				refusal string
+			}{
+				{name: "an unknown provider", request: `{"provider": {"value": "bedrock"}, "model": {"value": "new-model"}}`, refusal: `EMOD_AI_PROVIDER has an invalid value "bedrock"`},
+				{name: "anthropic settings with no API key", request: `{"provider": {"value": "anthropic"}}`, refusal: "an API key is required: set EMOD_AI_API_KEY or ANTHROPIC_API_KEY in the environment"},
+				{name: "no setting and no EMOD_AI_API_KEY", request: `{}`, refusal: "AI is not configured"},
+				{name: "a request that is not valid JSON", request: `{"provider": {"value": "openai"`, refusal: "reading the settings to check"},
+				{name: "a request with a key that the service does not read", request: `{"provider": {"value": "openai"}, "model": {"value": "llama3.1"}, "cheapModel": {"value": "llama3.2"}}`, refusal: "reading the settings to check"},
+			}
+
+			for _, tc := range cases {
+				t.Run("answers the message for "+tc.name+" and sends no request", func(t *testing.T) {
+					configFileInHome(t, "")
+					model := llm.NewFake(llm.Response{Text: "Hello."})
+					connection := &connection{model: model}
+					service := desktop.NewAIService(environment(map[string]string{}), connection.connect)
+
+					var answer checkAnswer
+					require.NoError(t, json.Unmarshal([]byte(service.CheckSettings(context.Background(), tc.request)), &answer))
+
+					require.Contains(t, answer.Error, tc.refusal)
+					require.Equal(t, checkAnswer{Error: answer.Error}, answer)
+					require.Empty(t, connection.configs)
+					require.Empty(t, model.Requests())
+				})
+			}
+		})
+
+		t.Run("errors", func(t *testing.T) {
+			t.Run("answers the error of a connection that fails", func(t *testing.T) {
+				configFileInHome(t, "")
+				connection := &connection{err: errors.New("no model for the OpenAI-compatible API")}
+				service := desktop.NewAIService(environment(map[string]string{}), connection.connect)
+
+				answer := checkOf(t, service, map[string]string{"provider": "openai", "model": "llama3.1"})
+
+				require.Equal(t, checkAnswer{Error: "no model for the OpenAI-compatible API"}, answer)
+			})
+
+			t.Run("answers the error of the model as it is when no key is set", func(t *testing.T) {
+				configFileInHome(t, "")
+				failure := `http://localhost:11434/v1/chat/completions answered 404 Not Found: model "qwen9" not found`
+				service := desktop.NewAIService(environment(map[string]string{}), (&connection{model: llm.NewBroken().WithError(errors.New(failure))}).connect)
+
+				answer := checkOf(t, service, map[string]string{"provider": "openai", "model": "qwen9", "endpoint": "http://localhost:11434/v1"})
+
+				require.Equal(t, checkAnswer{Error: failure}, answer)
+			})
+
+			t.Run("answers an error and sends no request when the context of the call is cancelled before the request", func(t *testing.T) {
+				configFileInHome(t, "")
+				model := llm.NewFake(llm.Response{Text: "Hello."})
+				service := desktop.NewAIService(environment(map[string]string{}), (&connection{model: model}).connect)
+				ctx, cancel := context.WithCancel(context.Background())
+				cancel()
+
+				answer := checkAnswerOf(t, service.CheckSettings(ctx, requestOf(t, map[string]string{"provider": "openai", "model": "llama3.1"})))
+
+				require.NotEmpty(t, answer.Error)
+				require.Equal(t, checkAnswer{Error: answer.Error}, answer)
+				require.Empty(t, model.Requests())
+			})
+		})
+
+		t.Run("deadline", func(t *testing.T) {
+			t.Run("answers that the provider did not answer when the model does not answer in two minutes", func(t *testing.T) {
+				synctest.Test(t, func(t *testing.T) {
+					service := desktop.NewAIService(environment(map[string]string{}), (&connection{model: llm.NewUnresponsive()}).connect)
+					start := time.Now()
+
+					answer := checkOf(t, service, map[string]string{"provider": "openai", "model": "llama3.1"})
+
+					require.Equal(t, checkAnswer{Error: "the provider did not answer in 2m0s"}, answer)
+					require.Equal(t, 2*time.Minute, time.Since(start))
+				})
+			})
+
+			t.Run("stops the request when the call is cancelled before the deadline", func(t *testing.T) {
+				synctest.Test(t, func(t *testing.T) {
+					service := desktop.NewAIService(environment(map[string]string{}), (&connection{model: llm.NewUnresponsive()}).connect)
+					request := requestOf(t, map[string]string{"provider": "openai", "model": "llama3.1"})
+					ctx, cancel := context.WithCancel(context.Background())
+					answered := make(chan string, 1)
+					go func() { answered <- service.CheckSettings(ctx, request) }()
+					synctest.Wait()
+
+					cancel()
+					answer := checkAnswerOf(t, <-answered)
+
+					require.Equal(t, checkAnswer{Error: "context canceled"}, answer)
+				})
+			})
+		})
+
+		t.Run("hides an API key that the environment sets", func(t *testing.T) {
+			cases := []struct {
+				name       string
+				connection *connection
+				shown      string
+			}{
+				{name: "an answer", connection: &connection{model: llm.NewFake(llm.Response{Text: "Hello."})}, shown: "Hello."},
+				{name: "an answer whose text repeats the key", connection: &connection{model: llm.NewFake(llm.Response{Text: "Your key is sk-ant-4417."})}, shown: "Your key is"},
+				{name: "an error of the model that repeats the key", connection: &connection{model: llm.NewBroken().WithError(errors.New("the gateway refused the key sk-ant-4417"))}, shown: "the gateway refused the key"},
+				{name: "an error of the connection that repeats the key", connection: &connection{err: errors.New("no connection with the key sk-ant-4417")}, shown: "no connection with the key"},
+			}
+
+			for _, tc := range cases {
+				t.Run("in "+tc.name, func(t *testing.T) {
+					configFileInHome(t, "")
+					service := desktop.NewAIService(environment(map[string]string{"ANTHROPIC_API_KEY": "sk-ant-4417"}), tc.connection.connect)
+
+					answer := service.CheckSettings(context.Background(), requestOf(t, map[string]string{"provider": "anthropic"}))
+
+					require.Contains(t, answer, tc.shown)
+					for _, part := range []string{"sk-", "4417"} {
+						require.NotContains(t, answer, part)
+					}
+				})
+			}
+
+			t.Run("leaves a key shorter than eight characters, which a local server takes as a placeholder, in the text", func(t *testing.T) {
+				shown := map[string]string{}
+				for _, key := range []string{"ollama", "sk-1234", "sk-12345"} {
+					failure := errors.New(`Post "http://` + key + `:11434/v1/chat/completions": dial tcp: lookup ` + key + `: no such host`)
+					service := desktop.NewAIService(environment(map[string]string{"OPENAI_API_KEY": key}), (&connection{err: failure}).connect)
+
+					shown[key] = checkOf(t, service, map[string]string{"provider": "openai", "model": "llama3.1"}).Error
+				}
+
+				require.Equal(t, map[string]string{
+					"ollama":   `Post "http://ollama:11434/v1/chat/completions": dial tcp: lookup ollama: no such host`,
+					"sk-1234":  `Post "http://sk-1234:11434/v1/chat/completions": dial tcp: lookup sk-1234: no such host`,
+					"sk-12345": `Post "http://[API key]:11434/v1/chat/completions": dial tcp: lookup [API key]: no such host`,
+				}, shown)
+			})
+		})
+	})
+
 	t.Run("status", func(t *testing.T) {
 		t.Run("answers that AI is not configured with no AI setting in the environment or the config file", func(t *testing.T) {
 			configFileInHome(t, "# no AI setting\n")
-			service := desktop.NewAIService(environment(map[string]string{}))
+			service := serviceWithNoModel(t, environment(map[string]string{}))
 
 			require.Equal(t, statusAnswer{}, statusOf(t, service))
 		})
 
 		t.Run("answers the provider, the model, the host of the endpoint, the tested tier and EMOD_AI_API_KEY as the source of the key", func(t *testing.T) {
 			configFileInHome(t, "EMOD_AI_PROVIDER=anthropic\nEMOD_AI_ENDPOINT=https://gateway.example.com:8443/anthropic/v1\n")
-			service := desktop.NewAIService(environment(map[string]string{
+			service := serviceWithNoModel(t, environment(map[string]string{
 				"EMOD_AI_MODEL":     "claude-opus-5-5",
 				"EMOD_AI_API_KEY":   "emod-api-key",
 				"ANTHROPIC_API_KEY": "anthropic-api-key",
@@ -274,7 +501,7 @@ func TestAIService(t *testing.T) {
 
 		t.Run("names the key variable of the provider when only that variable gives the key", func(t *testing.T) {
 			configFileInHome(t, "EMOD_AI_PROVIDER=openai\nEMOD_AI_MODEL=gpt-test\n")
-			service := desktop.NewAIService(environment(map[string]string{"OPENAI_API_KEY": "openai-api-key"}))
+			service := serviceWithNoModel(t, environment(map[string]string{"OPENAI_API_KEY": "openai-api-key"}))
 
 			require.Equal(t, statusAnswer{
 				Configured:   true,
@@ -287,7 +514,7 @@ func TestAIService(t *testing.T) {
 
 		t.Run("answers a configuration with no API key as configured, with no source of the key", func(t *testing.T) {
 			configFileInHome(t, "EMOD_AI_PROVIDER=anthropic\n")
-			service := desktop.NewAIService(environment(map[string]string{}))
+			service := serviceWithNoModel(t, environment(map[string]string{}))
 
 			require.Equal(t, statusAnswer{
 				Configured: true,
@@ -302,7 +529,7 @@ func TestAIService(t *testing.T) {
 			hosts := map[string]string{}
 			for _, endpoint := range []string{"http://user:secret@localhost:11434/v1?token=8812", "localhost:11434/v1?token=8812", "http://[::1"} {
 				configFileInHome(t, "EMOD_AI_PROVIDER=openai\nEMOD_AI_MODEL=llama3.1\nEMOD_AI_ENDPOINT="+endpoint+"\n")
-				service := desktop.NewAIService(environment(map[string]string{}))
+				service := serviceWithNoModel(t, environment(map[string]string{}))
 
 				hosts[endpoint] = statusOf(t, service).Host
 			}
@@ -316,7 +543,7 @@ func TestAIService(t *testing.T) {
 
 		t.Run("answers a change to the config file at the next call", func(t *testing.T) {
 			path := configFileInHome(t, "EMOD_AI_PROVIDER=anthropic\n")
-			service := desktop.NewAIService(environment(map[string]string{}))
+			service := serviceWithNoModel(t, environment(map[string]string{}))
 			require.Equal(t, "anthropic", statusOf(t, service).Provider)
 
 			require.NoError(t, os.WriteFile(path, []byte("EMOD_AI_PROVIDER=openai\nEMOD_AI_MODEL=llama3.1\n"), 0o600))
@@ -326,7 +553,7 @@ func TestAIService(t *testing.T) {
 
 		t.Run("holds no part of an API key that the environment sets", func(t *testing.T) {
 			configFileInHome(t, "EMOD_AI_PROVIDER=anthropic\n")
-			service := desktop.NewAIService(environment(map[string]string{
+			service := serviceWithNoModel(t, environment(map[string]string{
 				"EMOD_AI_API_KEY":   "sk-emod-4417",
 				"ANTHROPIC_API_KEY": "sk-ant-9023",
 				"OPENAI_API_KEY":    "sk-openai-6658",
@@ -343,7 +570,7 @@ func TestAIService(t *testing.T) {
 		t.Run("refusals", func(t *testing.T) {
 			t.Run("answers the message of a configuration that refuses the settings", func(t *testing.T) {
 				configFileInHome(t, "EMOD_AI_PROVIDER=bedrock\n")
-				service := desktop.NewAIService(environment(map[string]string{}))
+				service := serviceWithNoModel(t, environment(map[string]string{}))
 
 				answer := statusOf(t, service)
 
@@ -353,7 +580,7 @@ func TestAIService(t *testing.T) {
 
 			t.Run("answers the error envelope with no part of the key for a config file that holds the API key", func(t *testing.T) {
 				configFileInHome(t, "EMOD_AI_API_KEY=sk-in-the-file-3381\n")
-				service := desktop.NewAIService(environment(map[string]string{}))
+				service := serviceWithNoModel(t, environment(map[string]string{}))
 
 				answer := statusOf(t, service)
 
@@ -364,7 +591,7 @@ func TestAIService(t *testing.T) {
 
 			t.Run("answers the error envelope without a home directory", func(t *testing.T) {
 				t.Setenv("HOME", "")
-				service := desktop.NewAIService(environment(map[string]string{"EMOD_AI_PROVIDER": "anthropic"}))
+				service := serviceWithNoModel(t, environment(map[string]string{"EMOD_AI_PROVIDER": "anthropic"}))
 
 				answer := statusOf(t, service)
 
@@ -377,7 +604,7 @@ func TestAIService(t *testing.T) {
 	t.Run("errors", func(t *testing.T) {
 		t.Run("answers the error envelope for a config file that holds the API key", func(t *testing.T) {
 			configFileInHome(t, "EMOD_AI_API_KEY=sk-in-the-file-3381\n")
-			service := desktop.NewAIService(environment(map[string]string{}))
+			service := serviceWithNoModel(t, environment(map[string]string{}))
 
 			answer := settingsOf(t, service)
 
@@ -388,7 +615,7 @@ func TestAIService(t *testing.T) {
 
 		t.Run("answers the error envelope with no part of an API key on a line it cannot parse", func(t *testing.T) {
 			configFileInHome(t, "EMOD_AI_PROVIDER=anthropic\nEMOD_AI_API_KEY sk-ant-api03-5129\n")
-			service := desktop.NewAIService(environment(map[string]string{}))
+			service := serviceWithNoModel(t, environment(map[string]string{}))
 
 			answer := settingsOf(t, service)
 
@@ -402,7 +629,7 @@ func TestAIService(t *testing.T) {
 			path := configFileInHome(t, "")
 			require.NoError(t, os.Remove(path))
 			require.NoError(t, os.Mkdir(path, 0o700))
-			service := desktop.NewAIService(environment(map[string]string{}))
+			service := serviceWithNoModel(t, environment(map[string]string{}))
 
 			answer := settingsOf(t, service)
 
@@ -411,7 +638,7 @@ func TestAIService(t *testing.T) {
 
 		t.Run("answers the error envelope without a home directory", func(t *testing.T) {
 			t.Setenv("HOME", "")
-			service := desktop.NewAIService(environment(map[string]string{"EMOD_AI_MODEL": "env-model"}))
+			service := serviceWithNoModel(t, environment(map[string]string{"EMOD_AI_MODEL": "env-model"}))
 
 			answer := settingsOf(t, service)
 
@@ -431,6 +658,15 @@ func configFileInHome(t *testing.T, contents string) string {
 	require.NoError(t, os.WriteFile(path, []byte(contents), 0o600))
 
 	return path
+}
+
+func serviceWithNoModel(t *testing.T, getenv func(string) string) *desktop.AIService {
+	t.Helper()
+
+	return desktop.NewAIService(getenv, func(context.Context, config.Config) (llm.Model, error) {
+		t.Errorf("the service connected to a model")
+		return nil, errors.New("this test gives the service no model")
+	})
 }
 
 func environment(values map[string]string) func(string) string {
@@ -455,7 +691,7 @@ func statusOf(t *testing.T, service *desktop.AIService) statusAnswer {
 	return answer
 }
 
-func saveOf(t *testing.T, service *desktop.AIService, values map[string]string) settingsAnswer {
+func requestOf(t *testing.T, values map[string]string) string {
 	t.Helper()
 
 	request := map[string]map[string]string{}
@@ -465,8 +701,29 @@ func saveOf(t *testing.T, service *desktop.AIService, values map[string]string) 
 	b, err := json.Marshal(request)
 	require.NoError(t, err)
 
+	return string(b)
+}
+
+func saveOf(t *testing.T, service *desktop.AIService, values map[string]string) settingsAnswer {
+	t.Helper()
+
 	var answer settingsAnswer
-	require.NoError(t, json.Unmarshal([]byte(service.SaveSettings(string(b))), &answer))
+	require.NoError(t, json.Unmarshal([]byte(service.SaveSettings(requestOf(t, values))), &answer))
+
+	return answer
+}
+
+func checkOf(t *testing.T, service *desktop.AIService, values map[string]string) checkAnswer {
+	t.Helper()
+
+	return checkAnswerOf(t, service.CheckSettings(context.Background(), requestOf(t, values)))
+}
+
+func checkAnswerOf(t *testing.T, raw string) checkAnswer {
+	t.Helper()
+
+	var answer checkAnswer
+	require.NoError(t, json.Unmarshal([]byte(raw), &answer))
 
 	return answer
 }

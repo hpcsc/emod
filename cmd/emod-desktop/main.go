@@ -14,6 +14,7 @@ import (
 	"github.com/wailsapp/wails/v3/pkg/events"
 
 	"github.com/hpcsc/emod/internal/desktop"
+	"github.com/hpcsc/emod/internal/llm/provider"
 )
 
 // frontend is written by `task build:desktop` and is not tracked, so this
@@ -173,7 +174,7 @@ func main() {
 		window.EmitEvent("file:open-from-os-requested")
 	})
 
-	aiService := desktop.NewAIService(os.Getenv)
+	aiService := desktop.NewAIService(os.Getenv, provider.Connect)
 	app.RegisterService(application.NewService(aiService))
 
 	openFileWatch := desktop.NewOpenFileWatch(&openFileEvents{window: window})

@@ -1,20 +1,41 @@
 package desktop
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"strings"
+	"time"
 
+	"github.com/hpcsc/emod/internal/llm"
 	"github.com/hpcsc/emod/internal/llm/config"
 	"github.com/hpcsc/emod/internal/pipeline"
 )
 
+const (
+	checkPrompt  = "Say hello in five words or fewer."
+	checkTimeout = 2 * time.Minute
+
+	shortestAPIKeyToHide = 8
+)
+
 type AIService struct {
-	getenv func(string) string
+	getenv  func(string) string
+	connect func(context.Context, config.Config) (llm.Model, error)
 }
 
-func NewAIService(getenv func(string) string) *AIService {
-	return &AIService{getenv: getenv}
+func NewAIService(getenv func(string) string, connect func(context.Context, config.Config) (llm.Model, error)) *AIService {
+	return &AIService{
+		getenv: getenv,
+		connect: func(ctx context.Context, cfg config.Config) (llm.Model, error) {
+			model, err := connect(ctx, cfg)
+			if err != nil {
+				return nil, apiKey(cfg.APIKey).hideInError(err)
+			}
+			return apiKeyHidingModel{model: model, apiKey: apiKey(cfg.APIKey)}, nil
+		},
+	}
 }
 
 func (s *AIService) Settings() string {
@@ -35,10 +56,8 @@ func (s *AIService) Settings() string {
 }
 
 func (s *AIService) SaveSettings(request string) string {
-	var values settings
-	decoder := json.NewDecoder(strings.NewReader(request))
-	decoder.DisallowUnknownFields()
-	if err := decoder.Decode(&values); err != nil {
+	saved, err := s.settingsIn(request)
+	if err != nil {
 		return pipeline.ErrorJSON("reading the settings to save: " + err.Error())
 	}
 
@@ -47,13 +66,6 @@ func (s *AIService) SaveSettings(request string) string {
 		return pipeline.ErrorJSON(err.Error())
 	}
 
-	saved := config.Settings{
-		Provider:   config.Setting{Value: values.Provider.Value},
-		Endpoint:   config.Setting{Value: values.Endpoint.Value},
-		Model:      config.Setting{Value: values.Model.Value},
-		CheapModel: config.Setting{Value: values.CheapModel.Value},
-		Effort:     config.Setting{Value: values.Effort.Value},
-	}.WithVariables(s.getenv)
 	if _, err := config.ResolveSettings(saved, s.getenv); err != nil {
 		return pipeline.ErrorJSON(err.Error())
 	}
@@ -91,6 +103,67 @@ func (s *AIService) Status() string {
 	return string(b)
 }
 
+func (s *AIService) CheckSettings(ctx context.Context, request string) string {
+	requested, err := s.settingsIn(request)
+	if err != nil {
+		return pipeline.ErrorJSON("reading the settings to check: " + err.Error())
+	}
+
+	cfg, err := config.ResolveSettings(requested, s.getenv)
+	if err != nil {
+		return pipeline.ErrorJSON(err.Error())
+	}
+	if err := config.RequireAPIKey(cfg); err != nil {
+		return pipeline.ErrorJSON(err.Error())
+	}
+
+	ctx, cancel := context.WithTimeout(ctx, checkTimeout)
+	defer cancel()
+
+	model, err := s.connect(ctx, cfg)
+	if err != nil {
+		return pipeline.ErrorJSON(err.Error())
+	}
+	if err := ctx.Err(); err != nil {
+		return pipeline.ErrorJSON("the check stopped before its request: " + err.Error())
+	}
+
+	response, err := model.Generate(ctx, llm.GenerateRequest{
+		Messages: []llm.Message{{Role: "user", Content: checkPrompt}},
+	})
+	if errors.Is(ctx.Err(), context.DeadlineExceeded) {
+		return pipeline.ErrorJSON(fmt.Sprintf("the provider did not answer in %s", checkTimeout))
+	}
+	if err != nil {
+		return pipeline.ErrorJSON(err.Error())
+	}
+
+	b, _ := json.Marshal(check{
+		Text:         response.Text,
+		InputTokens:  response.Usage.InputTokens,
+		OutputTokens: response.Usage.OutputTokens,
+	})
+
+	return string(b)
+}
+
+func (s *AIService) settingsIn(request string) (config.Settings, error) {
+	var values settings
+	decoder := json.NewDecoder(strings.NewReader(request))
+	decoder.DisallowUnknownFields()
+	if err := decoder.Decode(&values); err != nil {
+		return config.Settings{}, err
+	}
+
+	return config.Settings{
+		Provider:   config.Setting{Value: values.Provider.Value},
+		Endpoint:   config.Setting{Value: values.Endpoint.Value},
+		Model:      config.Setting{Value: values.Model.Value},
+		CheapModel: config.Setting{Value: values.CheapModel.Value},
+		Effort:     config.Setting{Value: values.Effort.Value},
+	}.WithVariables(s.getenv), nil
+}
+
 func (s *AIService) readSettings() (config.Settings, error) {
 	path, err := config.Path()
 	if err != nil {
@@ -99,6 +172,38 @@ func (s *AIService) readSettings() (config.Settings, error) {
 
 	return config.ReadSettings(s.getenv, path)
 }
+
+type apiKey string
+
+func (k apiKey) hideIn(text string) string {
+	if len(k) < shortestAPIKeyToHide {
+		return text
+	}
+
+	return strings.ReplaceAll(text, string(k), "[API key]")
+}
+
+func (k apiKey) hideInError(err error) error {
+	if err == nil {
+		return nil
+	}
+
+	return errors.New(k.hideIn(err.Error()))
+}
+
+type apiKeyHidingModel struct {
+	model  llm.Model
+	apiKey apiKey
+}
+
+func (m apiKeyHidingModel) Generate(ctx context.Context, request llm.GenerateRequest) (llm.Response, error) {
+	response, err := m.model.Generate(ctx, request)
+	response.Text = m.apiKey.hideIn(response.Text)
+
+	return response, m.apiKey.hideInError(err)
+}
+
+var _ llm.Model = apiKeyHidingModel{}
 
 type setting struct {
 	Value    string            `json:"value"`
@@ -122,4 +227,10 @@ type status struct {
 	Host         string `json:"host"`
 	TestedTier   bool   `json:"tested_tier"`
 	APIKeySource string `json:"api_key_source"`
+}
+
+type check struct {
+	Text         string `json:"text"`
+	InputTokens  int    `json:"input_tokens"`
+	OutputTokens int    `json:"output_tokens"`
 }

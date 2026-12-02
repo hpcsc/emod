@@ -203,16 +203,16 @@ configuration, or the error of the provider. It writes no file. `desktop.NewAISe
 connection, and `cmd/emod-desktop/main.go` gives it `provider.Connect`.
 
 **Acceptance Criteria:**
-- [ ] A check sends exactly one request to the model, and answers its text, its input tokens and its
+- [x] A check sends exactly one request to the model, and answers its text, its input tokens and its
   output tokens.
-- [ ] The request uses the values of the dialog, also when the config file holds other values, and the
+- [x] The request uses the values of the dialog, also when the config file holds other values, and the
   file keeps its bytes.
-- [ ] A setting that a variable gives takes the value of the variable, whatever the request holds.
-- [ ] A refused configuration, and `anthropic` settings with no key, answer the message of the
+- [x] A setting that a variable gives takes the value of the variable, whatever the request holds.
+- [x] A refused configuration, and `anthropic` settings with no key, answer the message of the
   configuration and send no request.
-- [ ] An error of the connection or of the model answers the envelope with that error.
-- [ ] A context that is cancelled before the call answers an error and sends no request.
-- [ ] No answer of the check holds a part of the API key.
+- [x] An error of the connection or of the model answers the envelope with that error.
+- [x] A context that is cancelled before the call answers an error and sends no request.
+- [x] No answer of the check holds a part of the API key.
 
 **Affected Files/Modules:**
 - `internal/desktop/ai_service.go` — `CheckSettings`; `NewAIService` takes the connection
