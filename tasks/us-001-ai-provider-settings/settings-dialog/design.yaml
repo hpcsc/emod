@@ -1,0 +1,84 @@
+design: planned
+types:
+  - name: Setting
+    package: internal/llm/config   # config.go
+    change: new
+    does: holds one AI setting as the app uses it, with the environment variable that gives it
+    owns:
+      - the value comes from the environment variable when it is set, and from the config file otherwise, in the order that Resolve reads them
+      - Variable names the environment variable only when that variable gives the value
+      - Default is the value that the configuration uses when no source gives one, for the provider that the settings name
+    fields: [Value, Variable, Default]
+  - name: Settings
+    package: internal/llm/config   # config.go
+    change: new
+    does: holds the provider, the endpoint, the model, the cheap model and the effort that the environment and the config file give
+    owns:
+      - it has no place for the API key, so no reader of the settings can pass the key on
+      - a config file that holds EMOD_AI_API_KEY is refused, as Resolve refuses it
+      - the settings are read also when no API key is set and when the configuration refuses a value, because the dialog must open to correct them
+    fields: [Provider, Endpoint, Model, CheapModel, Effort]
+  - name: AIService
+    package: internal/desktop   # ai_service.go
+    change: new
+    does: 'answers the page of the desktop app about the AI configuration, with the {"error": "..."} envelope of ModelService'
+    owns:
+      - each call reads the config file and the environment again, so a change applies at the next call with no restart
+      - no answer holds a value that comes from the API key
+    fields: [path, getenv]
+    methods: [Settings]
+  - name: settingsDialog
+    package: internal/frontend/desktop   # ai-settings.js
+    change: new
+    does: shows the AI settings in a dialog over the window
+    owns:
+      - which provider uses which field is one rule of the module, and a field shows only for the providers that use it; each of the five settings applies to both anthropic and openai
+      - a change of the provider in the dialog shows the fields of that provider
+      - an empty field shows the default of its setting as its placeholder
+      - a field whose setting an environment variable gives is read-only and names the variable
+      - one dialog at most is on the page
+      - the markup and the style of the dialog live in this module, so the web viewer gets neither
+      - it imports neither the Wails runtime nor the generated bindings; platform.desktop.js gives it what it calls
+    methods: [showSettingsDialog]
+  - name: platformDesktop
+    package: internal/frontend/desktop   # platform.desktop.js
+    change: changed
+    does: implements the platform contract for the desktop app and answers the events of its menus
+    owns:
+      - ai:settings-requested opens the settings dialog with the answer of AIService.Settings, asked again at each open
+      - each call to AIService is made in this module, so the binding guards read it
+      - the export block stays the platform contract; the dialog adds no export
+functions:
+  - config.ReadSettings(getenv func(string) string, path string) (Settings, error)
+  - config.Path() (string, error)   # ~/.config/emod/config; Load reads the file at this path
+  - desktop.NewAIService(path string, getenv func(string) string) *AIService   # cmd/emod-desktop calls it with config.Path() and os.Getenv, and registers the result from a variable so that binding_names_test.go reads it
+  - applicationMenu(window, openRecent) *application.Menu   # cmd/emod-desktop/main.go, changed; it adds the AI menu with Settings…, which emits ai:settings-requested, before the Window menu and the Help menu
+  - showSettingsDialog(settings, host)   # ai-settings.js; platform.desktop.js calls it with the decoded answer of AIService.Settings
+words:
+  - concept: the provider, the endpoint, the model, the cheap model and the effort, which the dialog shows
+    word: settings
+    not: [preferences, options, config]
+  - concept: what emod resolves from the flags, the environment, the config file and the defaults
+    word: configuration
+    not: [settings, setup]   # config.Config holds it
+  - concept: the file ~/.config/emod/config
+    word: config file
+    not: [settings file, preferences file, dotfile]   # the word of the error messages and site/content/docs/ai.md
+  - concept: anthropic or openai
+    word: provider
+    not: [backend, vendor, service]
+  - concept: the environment variable that gives the value of a setting
+    word: variable
+    not: [override, env key, source]
+  - concept: the value that the configuration uses when no source gives one
+    word: default
+    not: [fallback, implicit value]
+  - concept: a field that the user cannot change, because a variable gives its value
+    word: read-only
+    not: [locked, disabled, frozen]
+  - concept: the box over the window that holds the fields
+    word: dialog
+    not: [modal, popup, form, sheet, panel]   # panel is the AI panel of the feature
+dependencies:
+  - internal/desktop -> internal/llm/config
+  - cmd/emod-desktop -> internal/llm/config

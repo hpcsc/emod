@@ -1,0 +1,49 @@
+design: planned
+types:
+  - name: Settings
+    package: internal/llm/config   # config.go
+    change: changed
+    does: holds the provider, the endpoint, the model, the cheap model and the effort that the environment and the config file give
+    owns:
+      - the settings resolve with the environment to the Config that the configuration uses, with the checks of Resolve except the requirement of an API key
+      - a write gives each setting that no variable gives exactly the line of its value, or no line when the value is empty
+      - a setting that a variable gives keeps its line in the file as it is
+      - a write keeps each other line, comment and blank line of the file, with its text and its order
+      - a value that does not read back as the same value is refused, and the file keeps its bytes
+      - the config file has mode 0600 after each write; it is replaced whole through a working file, at the file that a link names, and the link stays a link
+  - name: AIService
+    package: internal/desktop   # ai_service.go
+    change: changed
+    does: 'answers the page of the desktop app about the AI configuration, with the {"error": "..."} envelope of ModelService'
+    owns:
+      - SaveSettings writes the config file only when the configuration accepts the settings, and answers the message of the configuration otherwise
+      - SaveSettings takes the value of a setting that a variable gives from the variable, never from the request
+      - SaveSettings requires no API key
+    methods: [Settings, SaveSettings]
+  - name: settingsDialog
+    package: internal/frontend/desktop   # ai-settings.js
+    change: changed
+    does: shows the AI settings in a dialog over the window
+    owns:
+      - Save sends the values of the fields; a save that writes the file closes the dialog
+      - a refused save shows the error of the configuration, and the fields keep the values that the user typed
+      - one save at most runs at a time
+    methods: [showSettingsDialog]
+functions:
+  - config.WriteSettings(path string, settings Settings) error
+  - config.ResolveSettings(settings Settings, getenv func(string) string) (Config, error)   # the checks of Resolve except the requirement of an API key; ErrNotConfigured with no setting and no EMOD_AI_API_KEY
+  - config.RequireAPIKey(cfg Config) error   # the requirement of an API key, with the message of Resolve; Resolve calls it after ResolveSettings
+words:
+  - concept: to write the settings of the dialog to the config file
+    word: save
+    not: [persist, store, apply, commit]
+  - concept: the configuration does not accept a value
+    word: refuse
+    not: [reject, deny, invalidate]   # the story's word; the messages of Resolve keep their text
+  - concept: the file mode 0600, which only the owner can read and write
+    word: owner-only
+    not: [private, secure, locked]
+  - concept: the file beside the config file that a write fills before the rename
+    word: working file
+    not: [temp file, scratch file, staging file]   # the word of internal/desktop/file_service.go
+dependencies: []

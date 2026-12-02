@@ -1,0 +1,112 @@
+{
+  "story": "The AI menu opens a dialog that shows the provider settings the app uses",
+  "story_id": "desktop-ai-panel/US-001",
+  "tasks_file": "tasks/us-001-ai-provider-settings/settings-dialog/tasks.md",
+  "tasks": [
+    {
+      "n": 1,
+      "done": false,
+      "title": "Read each AI setting with the environment variable that gives it",
+      "language": "Go",
+      "testable": true,
+      "certainty": "medium",
+      "blast_radius": "low",
+      "patterns_to_follow": [
+        "internal/llm/config/config.go:57-139",
+        "internal/llm/config/config.go:141-147",
+        "internal/llm/config/config.go:166-202",
+        "internal/llm/config/config_test.go:15-70"
+      ],
+      "depends_on": [],
+      "affected_files": [
+        "internal/llm/config/config.go",
+        "internal/llm/config/config_test.go"
+      ]
+    },
+    {
+      "n": 2,
+      "done": false,
+      "title": "Answer the AI settings of the app through `AIService.Settings`",
+      "language": "Go",
+      "testable": true,
+      "certainty": "high",
+      "blast_radius": "low",
+      "patterns_to_follow": [
+        "internal/desktop/file_service.go:13-50",
+        "internal/desktop/recent_files.go:41-64",
+        "internal/desktop/service.go:1-20"
+      ],
+      "depends_on": [1],
+      "affected_files": [
+        "internal/desktop/ai_service.go",
+        "internal/desktop/ai_service_test.go"
+      ]
+    },
+    {
+      "n": 3,
+      "done": false,
+      "title": "Show the AI settings in a dialog",
+      "language": "JavaScript",
+      "testable": true,
+      "certainty": "medium",
+      "blast_radius": "low",
+      "patterns_to_follow": [
+        "internal/frontend/static/viewer.html:221-290",
+        "internal/frontend/desktop/platform.desktop.js:1-15",
+        "internal/frontend/tests/platform.desktop.test.js:1-80"
+      ],
+      "depends_on": [2],
+      "affected_files": [
+        "internal/frontend/desktop/ai-settings.js",
+        "internal/frontend/tests/ai-settings.test.js"
+      ]
+    },
+    {
+      "n": 4,
+      "done": false,
+      "title": "Open the settings dialog from AI ▸ Settings…",
+      "language": "JavaScript",
+      "testable": true,
+      "certainty": "medium",
+      "blast_radius": "low",
+      "patterns_to_follow": [
+        "cmd/emod-desktop/main.go:27-62",
+        "cmd/emod-desktop/main.go:154-158",
+        "internal/frontend/desktop/platform.desktop.js:370-378",
+        "internal/frontend/tests/platform.desktop.test.js:46-70",
+        "internal/desktop/binding_names_test.go:162-215",
+        "internal/desktop/packaging_task_test.go:20-60",
+        "internal/desktop/bundle_plist_test.go:400-444"
+      ],
+      "depends_on": [2, 3],
+      "affected_files": [
+        "cmd/emod-desktop/main.go",
+        "internal/frontend/desktop/platform.desktop.js",
+        "Taskfile.yml",
+        "internal/frontend/tests/bindings-stub.js",
+        "internal/frontend/tests/ai-settings.test.js",
+        "internal/desktop/binding_names_test.go",
+        "internal/desktop/frontend_assembly_test.go"
+      ]
+    },
+    {
+      "n": 5,
+      "done": false,
+      "title": "Show a setting that an environment variable gives as read-only",
+      "language": "JavaScript",
+      "testable": true,
+      "certainty": "high",
+      "blast_radius": "low",
+      "patterns_to_follow": [
+        "task:3",
+        "task:4"
+      ],
+      "depends_on": [4],
+      "affected_files": [
+        "internal/frontend/desktop/ai-settings.js",
+        "internal/frontend/tests/ai-settings.test.js"
+      ]
+    }
+  ],
+  "design_file": "tasks/us-001-ai-provider-settings/settings-dialog/design.yaml"
+}

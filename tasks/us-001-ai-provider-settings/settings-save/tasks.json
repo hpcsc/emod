@@ -1,0 +1,102 @@
+{
+  "story": "Save writes the settings of the dialog to the config file",
+  "story_id": "desktop-ai-panel/US-001",
+  "tasks_file": "tasks/us-001-ai-provider-settings/settings-save/tasks.md",
+  "tasks": [
+    {
+      "n": 1,
+      "done": false,
+      "title": "Write the AI settings into the config file and keep every other line",
+      "language": "Go",
+      "testable": true,
+      "certainty": "medium",
+      "blast_radius": "high",
+      "patterns_to_follow": [
+        "internal/llm/config/config.go:166-202",
+        "internal/llm/config/config_test.go:15-70"
+      ],
+      "depends_on": [],
+      "affected_files": [
+        "internal/llm/config/write.go",
+        "internal/llm/config/write_test.go"
+      ]
+    },
+    {
+      "n": 2,
+      "done": false,
+      "title": "Replace the config file whole, owner-only, at the file that a link names",
+      "language": "Go",
+      "testable": true,
+      "certainty": "high",
+      "blast_radius": "high",
+      "patterns_to_follow": [
+        "internal/desktop/file_service.go:115-215",
+        "internal/desktop/file_service_unix_test.go:1-40"
+      ],
+      "depends_on": [1],
+      "affected_files": [
+        "internal/llm/config/write.go",
+        "internal/llm/config/write_test.go",
+        "internal/llm/config/write_unix_test.go"
+      ]
+    },
+    {
+      "n": 3,
+      "done": false,
+      "title": "Check the settings as the configuration does, with no API key required",
+      "language": "Go",
+      "testable": true,
+      "certainty": "high",
+      "blast_radius": "high",
+      "patterns_to_follow": [
+        "internal/llm/config/config.go:57-139",
+        "internal/llm/config/config_test.go:177-260"
+      ],
+      "depends_on": [],
+      "affected_files": [
+        "internal/llm/config/config.go",
+        "internal/llm/config/config_test.go"
+      ]
+    },
+    {
+      "n": 4,
+      "done": false,
+      "title": "Save the settings through `AIService.SaveSettings`",
+      "language": "Go",
+      "testable": true,
+      "certainty": "high",
+      "blast_radius": "high",
+      "patterns_to_follow": [
+        "internal/desktop/file_service.go:95-113",
+        "task:1",
+        "task:3"
+      ],
+      "depends_on": [2, 3],
+      "affected_files": [
+        "internal/desktop/ai_service.go",
+        "internal/desktop/ai_service_test.go"
+      ]
+    },
+    {
+      "n": 5,
+      "done": false,
+      "title": "Save the settings from the dialog",
+      "language": "JavaScript",
+      "testable": true,
+      "certainty": "high",
+      "blast_radius": "low",
+      "patterns_to_follow": [
+        "internal/frontend/desktop/platform.desktop.js:124-138",
+        "internal/frontend/tests/bindings-stub.js:20-25"
+      ],
+      "depends_on": [4],
+      "affected_files": [
+        "internal/frontend/desktop/platform.desktop.js",
+        "internal/frontend/desktop/ai-settings.js",
+        "internal/frontend/tests/ai-settings.test.js",
+        "internal/frontend/tests/bindings-stub.js"
+      ]
+    }
+  ],
+  "design_file": "tasks/us-001-ai-provider-settings/settings-save/design.yaml"
+}

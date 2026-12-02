@@ -1,0 +1,53 @@
+design: planned
+types:
+  - name: AIService
+    package: internal/desktop   # ai_service.go
+    change: changed
+    does: 'answers the page of the desktop app about the AI configuration, with the {"error": "..."} envelope of ModelService'
+    owns:
+      - Status answers whether AI is configured; when it is, the provider, the model, the host of the endpoint, whether emod tests its AI features on that provider, and the source of the API key or that no key is set; otherwise the message of the configuration
+      - a configuration with no API key is configured, with no key source
+      - CheckSettings sends exactly one request to the model, in the context of the call, and writes no file
+      - CheckSettings takes the value of a setting that a variable gives from the variable, never from the request, and requires an API key as Resolve does
+      - no answer holds a value that comes from the API key
+    fields: [path, getenv, connect]
+    methods: [Settings, SaveSettings, Status, CheckSettings]
+  - name: settingsDialog
+    package: internal/frontend/desktop   # ai-settings.js
+    change: changed
+    does: shows the AI settings in a dialog over the window
+    owns:
+      - below the fields, the source of the API key, or that no key is set, or the message of a configuration that refuses the settings
+      - the source of the key is asked again at each open and after each save
+      - Check sends the values of the fields, also before Save, and shows the text of the answer with its input and output tokens, or the error
+      - Check changes no field, and one check at most runs at a time
+    methods: [showSettingsDialog]
+functions:
+  - provider.Connect(ctx context.Context, cfg config.Config) (llm.Model, error)   # internal/llm/provider; internal/cli and cmd/emod-desktop call it
+  - desktop.NewAIService(path string, getenv func(string) string, connect func(context.Context, config.Config) (llm.Model, error)) *AIService   # changed: takes the connection, so that its tests give it llm.Fake
+words:
+  - concept: the one small request that tells whether the settings reach the provider
+    word: check
+    not: [test, ping, probe, verify]
+  - concept: the variable that gives the API key, for example ANTHROPIC_API_KEY
+    word: source of the API key
+    not: [origin, provenance, key location]   # Config.APIKeySource holds it
+  - concept: the input and output tokens of an answer
+    word: tokens
+    not: [usage, cost, price]   # emod reports no price
+  - concept: making the llm.Model of the provider that a configuration names
+    word: connect
+    not: [dial, open, create client, build adapter]
+  - concept: the host part of the endpoint, or the API of the provider when the endpoint is empty
+    word: host
+    not: [server, domain, address]
+  - concept: whether emod tests its AI features on a provider
+    word: tested tier
+    not: [support level, supported, certified]   # the notice outsideTestedTier of internal/cli/ai.go
+dependencies:
+  - internal/llm/provider -> internal/llm/anthropic
+  - internal/llm/provider -> internal/llm/openai
+  - internal/llm/provider -> internal/llm/config
+  - internal/cli -> internal/llm/provider
+  - cmd/emod-desktop -> internal/llm/provider
+  - internal/desktop -> internal/llm

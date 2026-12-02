@@ -1,0 +1,124 @@
+{
+  "story": "Check sends the settings of the dialog to the provider with the API key whose source the dialog names",
+  "story_id": "desktop-ai-panel/US-001",
+  "tasks_file": "tasks/us-001-ai-provider-settings/settings-check/tasks.md",
+  "tasks": [
+    {
+      "n": 1,
+      "done": false,
+      "title": "Connect to a provider from a package that the desktop app can import",
+      "language": "Go",
+      "testable": true,
+      "certainty": "high",
+      "blast_radius": "high",
+      "patterns_to_follow": [
+        "internal/cli/ai.go:162-187",
+        "internal/cli/ai_test.go:95-200"
+      ],
+      "depends_on": [],
+      "affected_files": [
+        "internal/llm/provider/provider.go",
+        "internal/llm/provider/provider_test.go",
+        "internal/cli/ai.go",
+        "internal/cli/app.go"
+      ]
+    },
+    {
+      "n": 2,
+      "done": false,
+      "title": "Answer the configuration and the source of its API key through `AIService.Status`",
+      "language": "Go",
+      "testable": true,
+      "certainty": "high",
+      "blast_radius": "high",
+      "patterns_to_follow": [
+        "internal/cli/ai.go:128-156",
+        "internal/llm/config/config.go:97-106"
+      ],
+      "depends_on": [],
+      "affected_files": [
+        "internal/desktop/ai_service.go",
+        "internal/desktop/ai_service_test.go"
+      ]
+    },
+    {
+      "n": 3,
+      "done": false,
+      "title": "Show the source of the API key below the fields of the dialog",
+      "language": "JavaScript",
+      "testable": true,
+      "certainty": "high",
+      "blast_radius": "low",
+      "patterns_to_follow": [
+        "internal/frontend/desktop/platform.desktop.js:124-138",
+        "internal/desktop/binding_names_test.go:162-215"
+      ],
+      "depends_on": [2],
+      "affected_files": [
+        "internal/frontend/desktop/platform.desktop.js",
+        "internal/frontend/desktop/ai-settings.js",
+        "internal/frontend/tests/ai-settings.test.js",
+        "internal/frontend/tests/bindings-stub.js",
+        "internal/desktop/binding_names_test.go"
+      ]
+    },
+    {
+      "n": 4,
+      "done": false,
+      "title": "Send one small request with the settings of the dialog through `AIService.CheckSettings`",
+      "language": "Go",
+      "testable": true,
+      "certainty": "medium",
+      "blast_radius": "high",
+      "patterns_to_follow": [
+        "internal/cli/ai.go:61-125",
+        "internal/cli/ai_test.go:95-106",
+        "internal/llm/fake.go:1-44"
+      ],
+      "depends_on": [1],
+      "affected_files": [
+        "internal/desktop/ai_service.go",
+        "internal/desktop/ai_service_test.go",
+        "cmd/emod-desktop/main.go"
+      ]
+    },
+    {
+      "n": 5,
+      "done": false,
+      "title": "Check the settings from the dialog",
+      "language": "JavaScript",
+      "testable": true,
+      "certainty": "high",
+      "blast_radius": "low",
+      "patterns_to_follow": [
+        "task:3",
+        "internal/desktop/binding_names_test.go:162-215"
+      ],
+      "depends_on": [3, 4],
+      "affected_files": [
+        "internal/frontend/desktop/platform.desktop.js",
+        "internal/frontend/desktop/ai-settings.js",
+        "internal/frontend/tests/ai-settings.test.js",
+        "internal/frontend/tests/bindings-stub.js",
+        "internal/desktop/binding_names_test.go"
+      ]
+    },
+    {
+      "n": 6,
+      "done": false,
+      "title": "Describe the settings dialog in the AI guide",
+      "language": "Markdown",
+      "testable": false,
+      "certainty": "high",
+      "blast_radius": "low",
+      "patterns_to_follow": [
+        "site/content/docs/ai.md:78-158"
+      ],
+      "depends_on": [5],
+      "affected_files": [
+        "site/content/docs/ai.md"
+      ]
+    }
+  ],
+  "design_file": "tasks/us-001-ai-provider-settings/settings-check/design.yaml"
+}
