@@ -25,7 +25,7 @@
     },
     {
       "n": 2,
-      "done": false,
+      "done": true,
       "title": "Answer the AI settings of the app through `AIService.Settings`",
       "language": "Go",
       "testable": true,

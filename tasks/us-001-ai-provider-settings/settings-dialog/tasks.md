@@ -151,10 +151,10 @@ file and the environment again, so a change shows at the next call with no resta
 be read, or that the configuration refuses, answers the `{"error": "..."}` envelope with the reason.
 
 **Acceptance Criteria:**
-- [ ] The answer holds the five settings with their values, variables and defaults.
-- [ ] A change to the config file between two calls shows in the second answer.
-- [ ] With an API key set in the environment, the answer holds no part of the key.
-- [ ] A config file that holds `EMOD_AI_API_KEY` answers the envelope with the reason.
+- [x] The answer holds the five settings with their values, variables and defaults.
+- [x] A change to the config file between two calls shows in the second answer.
+- [x] With an API key set in the environment, the answer holds no part of the key.
+- [x] A config file that holds `EMOD_AI_API_KEY` answers the envelope with the reason.
 
 **Affected Files/Modules:**
 - `internal/desktop/ai_service.go` — new: `AIService`, `NewAIService`, `Settings`
