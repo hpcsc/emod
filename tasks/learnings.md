@@ -1850,3 +1850,38 @@ in this repo; append only learnings that generalise beyond the task that surface
 - Observed: us-010-screens-in-glossary
 - Learning: In US-008 and US-010 a verifier that reproduced a finding wrote models to a folder under /tmp (/tmp/bed-audit-scratch, /tmp/gl-audit) and said so only in coverage_gaps; git status of the checkout stayed clean. After each round, read coverage_gaps for files a verifier says it left, look at them, and delete the ones that the round made.
 - Apply when: recording an audit round with clerk audit round, or cleaning up after audit-implement
+
+## A clean fixup replay can still leave a task commit red when a two-file guard folds before its partner
+- Type: recurring-finding
+- Recorded: 2026-12-02
+- Observed: us-001-settings-dialog
+- Learning: In us-001-settings-dialog the audit tightened TestServiceWireKeys (it reads ai_service.go and ai-settings.js) and the fix folded into task 4, while the dialog code it requires folded into the tip, so task 4 failed its own guard although every replay was clean. Fold a guard that reads two files into the commit where both files hold the new shape, and after the replay run the changed packages at each commit: git worktree add --detach a scratch tree, copy internal/frontend/generated, symlink internal/frontend/node_modules, then go test -tags unit and npx vitest run per commit.
+- Apply when: folding audit fixes that change a guard reading more than one file (binding_names_test.go, event_names_test.go, frontend_assembly_test.go), or any fold that splits one fix over two task commits
+
+## mise exec under a scratch HOME installs every mise tool into that HOME
+- Type: constraint
+- Recorded: 2026-12-02
+- Observed: us-001-settings-dialog
+- Learning: Running mise exec -- go run ./cmd/emod with HOME set to a scratch folder made mise install all 47 tools of the global config into it (5.2 GB, a read-only Go module cache that needs chmod -R u+w to delete). Build the binary with the normal HOME, then run only the binary with the scratch HOME.
+- Apply when: checking emod ai status, emod-desktop or any CLI against a scratch ~/.config/emod/config or other HOME-relative file
+
+## A CGO probe can photograph the page through WKWebView's own snapshot, with no screen-recording permission
+- Type: convention
+- Recorded: 2026-12-02
+- Observed: us-001-settings-dialog
+- Learning: screencapture needs a permission this harness does not have, but WKWebView takeSnapshotWithConfiguration:completionHandler: on the web view found under [NSApp windows] contentView writes a PNG of the page from inside the app; crop it with sips -c to the element rect that the probe reads with getBoundingClientRect and look at it once. Together with ExecJS and a probe:… event read back by app.Event.On, it checks a dialog's values, focus and keys in the real webview.
+- Apply when: looking at a dialog, panel or other UI of the desktop app in the built webview, or closing a UI criterion that a jsdom suite cannot see
+
+## An overlay over the viewer must stop keys at the document in the capture phase and keep the focus
+- Type: pattern
+- Recorded: 2026-12-02
+- Observed: us-001-settings-dialog
+- Learning: ui.js listens for keydown on document: Escape hides the detail panel and Backspace deletes the selected node whenever the target is not a text field. A keydown listener on the overlay's own element misses every key once the focus leaves it (a click on the backdrop, a Tab past the last control), so the AI settings dialog adds a capture-phase keydown listener on document that stops propagation and closes on Escape, plus a capture-phase focusin listener that pulls the focus back, and removes both on close.
+- Apply when: adding a dialog, panel or popover to internal/frontend that takes keys or claims to be modal, in the desktop module or in static/
+
+## Plan a desktop service's tagged wire types in design.yaml, and a JS module under functions
+- Type: convention
+- Recorded: 2026-12-02
+- Observed: us-001-settings-dialog
+- Learning: clerk finish refused task 2 for the unplanned types setting and settings (the JSON-tagged answer of AIService, which the wire-key guard reads from ai_service.go) and task 5 for the planned type settingsDialog that the JS module ai-settings.js cannot declare; each refusal cost a design note and a design-check agent. A service answer in internal/desktop needs its own unexported tagged types beside the service (as openedFile and savedFile), and a frontend module is a set of functions with one exported object.
+- Apply when: writing design.yaml for a story that adds a service to internal/desktop or a module to internal/frontend
