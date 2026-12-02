@@ -944,12 +944,6 @@ in this repo; append only learnings that generalise beyond the task that surface
 - Learning: Two guards written on this branch passed with the code they named deleted, in different languages and for the same reason: each asserted a proxy for the thing. 'leaves no working file beside the target' could not fail because os.Rename consumes the working file on success and the refusal chosen never reached os.CreateTemp — so the defer that removes it was deletable. 'writes the newer of two overlapping saves last' asserted the order saveFile was *called*, which is identical with and without the queue; the discriminating assertion is that the second write is not issued at all while the first is in flight. Both were found only by mutating. Before writing a guard for cleanup or ordering, name the single line whose deletion it must redden, delete that line, and run it.
 - Apply when: writing a test for a cleanup path, a queue, a serialisation, or anything whose effect is that something did NOT happen
 
-## A darwin deny-delete ACL is the only reachable failure after a working file exists
-- Type: constraint
-- Observed: task 1 — US-003 save a model back to the file it came from
-- Learning: internal/desktop's write completes into a working file and renames it over the target, and nothing between os.CreateTemp and os.Rename can be made to fail portably — which is why the cleanup path looked untestable. A rename over an existing target needs permission to DELETE that target, which prepareTarget's O_WRONLY open does not prove, and a macOS ACL separates the two: '/bin/chmod +a "davidnguyen deny delete" <target>' makes the rename fail with a *os.LinkError while the working file is still freely removable. That is what makes both the cleanup and the LinkError arm of failureReason testable at all. Two riders: invoke /bin/chmod by absolute path, because a GNU chmod earlier on PATH does not understand +a and fails the leaf for the wrong reason; and do NOT use file_inherit to reach the created-target rollback, because the working file inherits the same denial and cleanup is then refused by the very ACL under test.
-- Apply when: testing a failure that can only happen after a temporary file has been created, or covering an os.Rename error arm
-
 ## A mode assertion cannot discriminate under the umask it was written on
 - Type: constraint
 - Observed: task 1 — US-003 save a model back to the file it came from
@@ -1885,3 +1879,10 @@ in this repo; append only learnings that generalise beyond the task that surface
 - Observed: us-001-settings-dialog
 - Learning: clerk finish refused task 2 for the unplanned types setting and settings (the JSON-tagged answer of AIService, which the wire-key guard reads from ai_service.go) and task 5 for the planned type settingsDialog that the JS module ai-settings.js cannot declare; each refusal cost a design note and a design-check agent. A service answer in internal/desktop needs its own unexported tagged types beside the service (as openedFile and savedFile), and a frontend module is a set of functions with one exported object.
 - Apply when: writing design.yaml for a story that adds a service to internal/desktop or a module to internal/frontend
+
+## A failure after the working file exists is reachable two ways: a darwin ACL on the rename, RLIMIT_FSIZE on the write
+- Type: pattern
+- Recorded: 2026-12-02
+- Observed: task 2 — us-001-settings-save
+- Learning: A darwin deny-delete ACL ('/bin/chmod +a "$USER deny delete"') fails the rename, darwin only. A lowered RLIMIT_FSIZE fails the write of the working file part way with EFBIG on darwin and Linux, because the Go runtime ignores SIGXFSZ; it must run in a child test process (TestMain checks an environment variable, the leaf runs os.Args[0]), because in the test process the limit also stops go test writing testlog.txt ('file too large') in a cached run, while -count=1 hides it. internal/llm/config/write_unix_test.go has both shapes.
+- Apply when: testing the cleanup or the error arm of a write through a working file and a rename, or about to accept a mutant on such an arm as untestable
