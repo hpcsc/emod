@@ -1,7 +1,6 @@
 package config
 
 import (
-	"bufio"
 	"errors"
 	"fmt"
 	"os"
@@ -238,39 +237,44 @@ func parseEffort(value string) (llm.Effort, error) {
 }
 
 func readFile(filePath string) (map[string]string, error) {
-	f, err := os.Open(filePath)
+	content, err := os.ReadFile(filePath)
 	if err != nil {
 		if errors.Is(err, os.ErrNotExist) {
 			return map[string]string{}, nil
 		}
 		return nil, fmt.Errorf("reading config file %s: %w", filePath, err)
 	}
-	defer f.Close()
+	return parseFile(filePath, content)
+}
 
+func parseFile(filePath string, content []byte) (map[string]string, error) {
 	values := map[string]string{}
-	scanner := bufio.NewScanner(f)
-	lineNo := 0
-	for scanner.Scan() {
-		lineNo++
-		raw := scanner.Text()
-		trimmed := strings.TrimSpace(raw)
-		if trimmed == "" || strings.HasPrefix(trimmed, "#") {
-			continue
+	for i, line := range strings.SplitAfter(string(content), "\n") {
+		key, value, parsed := parseLine(line)
+		if !parsed {
+			return nil, fmt.Errorf("config file %s could not be parsed: line %d is missing a '=' separator", filePath, i+1)
 		}
-		key, value, ok := strings.Cut(raw, "=")
-		if !ok {
-			return nil, fmt.Errorf("config file %s could not be parsed: line %d is missing a '=' separator", filePath, lineNo)
+		if key != "" {
+			values[key] = value
 		}
-		values[strings.TrimSpace(key)] = withoutQuotes(strings.TrimSpace(value))
-	}
-	if err := scanner.Err(); err != nil {
-		return nil, fmt.Errorf("reading config file %s: %w", filePath, err)
 	}
 	if _, ok := values[keyAPIKey]; ok {
 		return nil, fmt.Errorf("config file %s holds %s: remove the line, and set the key in the environment", filePath, keyAPIKey)
 	}
 
 	return values, nil
+}
+
+func parseLine(line string) (key, value string, parsed bool) {
+	trimmed := strings.TrimSpace(line)
+	if trimmed == "" || strings.HasPrefix(trimmed, "#") {
+		return "", "", true
+	}
+	key, value, parsed = strings.Cut(line, "=")
+	if !parsed {
+		return "", "", false
+	}
+	return strings.TrimSpace(key), withoutQuotes(strings.TrimSpace(value)), true
 }
 
 func withoutQuotes(value string) string {

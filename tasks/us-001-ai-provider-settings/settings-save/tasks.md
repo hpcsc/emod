@@ -92,16 +92,16 @@ keeps its bytes. A missing file is created. After a write, `config.ReadSettings`
 back the values that were written.
 
 **Acceptance Criteria:**
-- [ ] A file with comments, blank lines and keys that the dialog does not show keeps each of them, in
+- [x] A file with comments, blank lines and keys that the dialog does not show keeps each of them, in
   their order, after a write.
-- [ ] A key that the file holds gets its value in place; a key that the file does not hold gets a line
+- [x] A key that the file holds gets its value in place; a key that the file does not hold gets a line
   after the last line.
-- [ ] An empty value leaves no line for its key, and a file with two lines for one key reads back the
+- [x] An empty value leaves no line for its key, and a file with two lines for one key reads back the
   written value.
-- [ ] A setting that a variable gives keeps its line, byte for byte.
-- [ ] A value with a line break, with spaces around it, or with a pair of quotes around it is refused,
+- [x] A setting that a variable gives keeps its line, byte for byte.
+- [x] A value with a line break, with spaces around it, or with a pair of quotes around it is refused,
   and the file keeps its bytes.
-- [ ] A missing file is created with the values.
+- [x] A missing file is created with the values.
 
 **Affected Files/Modules:**
 - `internal/llm/config/write.go` — new: `WriteSettings`

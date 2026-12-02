@@ -5,7 +5,7 @@
   "tasks": [
     {
       "n": 1,
-      "done": false,
+      "done": true,
       "title": "Write the AI settings into the config file and keep every other line",
       "language": "Go",
       "testable": true,
@@ -33,7 +33,9 @@
         "internal/desktop/file_service.go:115-215",
         "internal/desktop/file_service_unix_test.go:1-40"
       ],
-      "depends_on": [1],
+      "depends_on": [
+        1
+      ],
       "affected_files": [
         "internal/llm/config/write.go",
         "internal/llm/config/write_test.go",
@@ -71,7 +73,10 @@
         "task:1",
         "task:3"
       ],
-      "depends_on": [2, 3],
+      "depends_on": [
+        2,
+        3
+      ],
       "affected_files": [
         "internal/desktop/ai_service.go",
         "internal/desktop/ai_service_test.go"
@@ -89,7 +94,9 @@
         "internal/frontend/desktop/platform.desktop.js:124-138",
         "internal/frontend/tests/bindings-stub.js:20-25"
       ],
-      "depends_on": [4],
+      "depends_on": [
+        4
+      ],
       "affected_files": [
         "internal/frontend/desktop/platform.desktop.js",
         "internal/frontend/desktop/ai-settings.js",
