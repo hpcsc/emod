@@ -189,13 +189,13 @@ module holds its own markup and style. It imports neither the Wails runtime nor 
 and takes what it needs from its caller.
 
 **Acceptance Criteria:**
-- [ ] The dialog shows the five settings of the answer in their fields.
-- [ ] Which provider uses which field is one rule in the module, and the dialog shows a field only for
+- [x] The dialog shows the five settings of the answer in their fields.
+- [x] Which provider uses which field is one rule in the module, and the dialog shows a field only for
   the providers that use it.
-- [ ] An empty field shows the default of its setting as its placeholder.
-- [ ] Close and Escape remove the dialog, and the page is as it was before the dialog opened.
-- [ ] A second open while the dialog shows leaves one dialog on the page.
-- [ ] The module imports neither `/wails/runtime.js` nor the bindings.
+- [x] An empty field shows the default of its setting as its placeholder.
+- [x] Close and Escape remove the dialog, and the page is as it was before the dialog opened.
+- [x] A second open while the dialog shows leaves one dialog on the page.
+- [x] The module imports neither `/wails/runtime.js` nor the bindings.
 
 **Affected Files/Modules:**
 - `internal/frontend/desktop/ai-settings.js` — new: the settings dialog
