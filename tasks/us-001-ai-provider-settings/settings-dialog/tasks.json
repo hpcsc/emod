@@ -98,7 +98,7 @@
     },
     {
       "n": 5,
-      "done": false,
+      "done": true,
       "title": "Show a setting that an environment variable gives as read-only",
       "language": "JavaScript",
       "testable": true,

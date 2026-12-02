@@ -1,25 +1,25 @@
-import { describe, it, expect, afterEach, beforeAll, beforeEach } from 'vitest';
+import { describe, it, expect, afterEach } from 'vitest';
 import { readFileSync } from 'fs';
 import { resolve } from 'path';
-import { showSettingsDialog } from '../desktop/ai-settings.js';
+import { AISettings } from '../desktop/ai-settings.js';
 
 function openaiAnswer() {
   return {
-    provider: { value: 'openai', variable: '', default: 'anthropic' },
-    endpoint: { value: 'http://localhost:11434/v1', variable: '', default: '' },
-    model: { value: 'llama3.1', variable: '', default: '' },
-    cheap_model: { value: '', variable: '', default: 'llama3.1' },
-    effort: { value: 'high', variable: '', default: 'medium' },
+    provider: { value: 'openai', variable: '', default: 'anthropic', defaults: { anthropic: 'anthropic', openai: 'anthropic' } },
+    endpoint: { value: 'http://localhost:11434/v1', variable: '', default: '', defaults: { anthropic: '', openai: '' } },
+    model: { value: 'llama3.1', variable: '', default: '', defaults: { anthropic: 'claude-opus-4-8', openai: '' } },
+    cheap_model: { value: '', variable: '', default: 'llama3.1', defaults: { anthropic: 'claude-haiku-4-5', openai: 'llama3.1' } },
+    effort: { value: 'high', variable: '', default: 'medium', defaults: { anthropic: 'medium', openai: 'medium' } },
   };
 }
 
 function emptyAnswer() {
   return {
-    provider: { value: '', variable: '', default: 'anthropic' },
-    endpoint: { value: '', variable: '', default: '' },
-    model: { value: '', variable: '', default: 'claude-opus-4-8' },
-    cheap_model: { value: '', variable: '', default: 'claude-haiku-4-5' },
-    effort: { value: '', variable: '', default: 'medium' },
+    provider: { value: '', variable: '', default: 'anthropic', defaults: { anthropic: 'anthropic', openai: 'anthropic' } },
+    endpoint: { value: '', variable: '', default: '', defaults: { anthropic: '', openai: '' } },
+    model: { value: '', variable: '', default: 'claude-opus-4-8', defaults: { anthropic: 'claude-opus-4-8', openai: '' } },
+    cheap_model: { value: '', variable: '', default: 'claude-haiku-4-5', defaults: { anthropic: 'claude-haiku-4-5', openai: '' } },
+    effort: { value: '', variable: '', default: 'medium', defaults: { anthropic: 'medium', openai: 'medium' } },
   };
 }
 
@@ -36,8 +36,8 @@ function fieldLabelled(name) {
 
 function shownFields() {
   return [...dialogs()[0].querySelectorAll('label')]
-    .filter((label) => label.closest('[hidden]') === null)
-    .map((label) => label.querySelector('input, select').name);
+    .filter((label) => getComputedStyle(label).display !== 'none')
+    .map((label) => label.firstChild.textContent);
 }
 
 function choicesOf(select) {
@@ -48,6 +48,12 @@ function selectedText(select) {
   return select.options[select.selectedIndex].textContent;
 }
 
+function choose(name, value) {
+  const select = fieldLabelled(name);
+  select.value = value;
+  select.dispatchEvent(new Event('change', { bubbles: true }));
+}
+
 function press(key) {
   document.activeElement.dispatchEvent(new KeyboardEvent('keydown', { key: key, bubbles: true }));
 }
@@ -56,14 +62,25 @@ function buttonNamed(name) {
   return [...dialogs()[0].querySelectorAll('button')].find((button) => button.textContent === name);
 }
 
+function openOverPage() {
+  document.body.innerHTML = '<button id="canvas-control">Fit</button>';
+  document.getElementById('canvas-control').focus();
+  const before = { body: document.body.innerHTML, head: document.head.innerHTML };
+
+  AISettings.openDialog(openaiAnswer());
+
+  return before;
+}
+
 afterEach(() => {
+  document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
   document.body.innerHTML = '';
 });
 
 describe('the settings dialog', () => {
   describe('fields', () => {
     it('shows each of the five settings of the answer in its field', () => {
-      showSettingsDialog(openaiAnswer());
+      AISettings.openDialog(openaiAnswer());
 
       expect({
         provider: fieldLabelled('Provider').value,
@@ -82,7 +99,7 @@ describe('the settings dialog', () => {
 
     it('offers anthropic and openai as providers, and the effort levels or none for the default', () => {
       for (const answer of [openaiAnswer(), emptyAnswer()]) {
-        showSettingsDialog(answer);
+        AISettings.openDialog(answer);
 
         expect(choicesOf(fieldLabelled('Provider'))).toEqual(['', 'anthropic', 'openai']);
         expect(choicesOf(fieldLabelled('Effort'))).toEqual(['', 'low', 'medium', 'high', 'xhigh']);
@@ -94,7 +111,7 @@ describe('the settings dialog', () => {
       answer.provider.value = 'bedrock';
       answer.effort.value = 'ultra';
 
-      showSettingsDialog(answer);
+      AISettings.openDialog(answer);
 
       expect(fieldLabelled('Provider').value).toBe('bedrock');
       expect(fieldLabelled('Effort').value).toBe('ultra');
@@ -103,14 +120,14 @@ describe('the settings dialog', () => {
 
   describe('defaults', () => {
     it('shows the default of an empty text field as its placeholder', () => {
-      showSettingsDialog(emptyAnswer());
+      AISettings.openDialog(emptyAnswer());
 
       expect(fieldLabelled('Model').placeholder).toBe('claude-opus-4-8');
       expect(fieldLabelled('Cheap model').placeholder).toBe('claude-haiku-4-5');
     });
 
-    it('shows the default of an empty choice in the choice that stands for none', () => {
-      showSettingsDialog(emptyAnswer());
+    it('shows the default of an empty select field in the choice that stands for none', () => {
+      AISettings.openDialog(emptyAnswer());
 
       expect(fieldLabelled('Provider').value).toBe('');
       expect(selectedText(fieldLabelled('Provider'))).toContain('anthropic');
@@ -118,10 +135,25 @@ describe('the settings dialog', () => {
       expect(selectedText(fieldLabelled('Effort'))).toContain('medium');
     });
 
-    it('shows the default that the answer gives for the provider of the answer', () => {
-      showSettingsDialog(openaiAnswer());
+    it('shows the defaults of the provider of the answer', () => {
+      AISettings.openDialog(openaiAnswer());
 
+      expect(fieldLabelled('Model').placeholder).toBe('');
       expect(fieldLabelled('Cheap model').placeholder).toBe('llama3.1');
+    });
+
+    it('shows the defaults of the provider that the user chooses', () => {
+      const answer = emptyAnswer();
+      answer.effort.defaults.openai = 'low';
+      AISettings.openDialog(answer);
+
+      choose('Provider', 'openai');
+      const openai = [fieldLabelled('Model').placeholder, fieldLabelled('Cheap model').placeholder, selectedText(fieldLabelled('Effort'))];
+      choose('Provider', 'anthropic');
+      const anthropic = [fieldLabelled('Model').placeholder, fieldLabelled('Cheap model').placeholder, selectedText(fieldLabelled('Effort'))];
+
+      expect(openai).toEqual(['', '', 'default (low)']);
+      expect(anthropic).toEqual(['claude-opus-4-8', 'claude-haiku-4-5', 'default (medium)']);
     });
   });
 
@@ -131,9 +163,9 @@ describe('the settings dialog', () => {
         const answer = openaiAnswer();
         answer.provider.value = provider;
 
-        showSettingsDialog(answer);
+        AISettings.openDialog(answer);
 
-        expect(shownFields()).toEqual(['provider', 'endpoint', 'model', 'cheap_model', 'effort']);
+        expect(shownFields()).toEqual(['Provider', 'Endpoint', 'Model', 'Cheap model', 'Effort']);
       }
     });
 
@@ -141,35 +173,147 @@ describe('the settings dialog', () => {
       const answer = openaiAnswer();
       answer.provider.value = 'bedrock';
 
-      showSettingsDialog(answer);
+      AISettings.openDialog(answer);
 
-      expect(shownFields()).toEqual(['provider']);
+      expect(shownFields()).toEqual(['Provider']);
     });
 
     it('shows the fields of the provider that the user chooses', () => {
       const answer = openaiAnswer();
       answer.provider.value = 'bedrock';
-      showSettingsDialog(answer);
+      AISettings.openDialog(answer);
 
-      const provider = fieldLabelled('Provider');
-      provider.value = 'anthropic';
-      provider.dispatchEvent(new Event('change', { bubbles: true }));
+      choose('Provider', 'anthropic');
 
-      expect(shownFields()).toEqual(['provider', 'endpoint', 'model', 'cheap_model', 'effort']);
+      expect(shownFields()).toEqual(['Provider', 'Endpoint', 'Model', 'Cheap model', 'Effort']);
+    });
+  });
+
+  describe('read-only', () => {
+    const SETTINGS = [
+      { key: 'provider', label: 'Provider', variable: 'EMOD_AI_PROVIDER' },
+      { key: 'endpoint', label: 'Endpoint', variable: 'EMOD_AI_ENDPOINT' },
+      { key: 'model', label: 'Model', variable: 'EMOD_AI_MODEL' },
+      { key: 'cheap_model', label: 'Cheap model', variable: 'EMOD_AI_MODEL_CHEAP' },
+      { key: 'effort', label: 'Effort', variable: 'EMOD_AI_EFFORT' },
+    ];
+
+    function canChange(control) {
+      return control.tagName === 'SELECT' ? !control.disabled : !control.readOnly && !control.disabled;
+    }
+
+    function rowText(name) {
+      return fieldLabelled(name).closest('label').textContent;
+    }
+
+    function rowTextBeside(name) {
+      const control = fieldLabelled(name);
+
+      return control.closest('label').textContent.replace(control.textContent, '');
+    }
+
+    it('a field whose setting a variable gives cannot be changed and names the variable, and only that field', () => {
+      for (const given of SETTINGS) {
+        const answer = openaiAnswer();
+        answer[given.key].variable = given.variable;
+
+        AISettings.openDialog(answer);
+
+        expect(SETTINGS.map((setting) => ({
+          label: setting.label,
+          canChange: canChange(fieldLabelled(setting.label)),
+          namesVariable: rowText(setting.label).includes(setting.variable),
+        }))).toEqual(SETTINGS.map((setting) => ({
+          label: setting.label,
+          canChange: setting !== given,
+          namesVariable: setting === given,
+        })));
+      }
+    });
+
+    it('a field that the config file gives, or that no source gives, can be changed and names no variable', () => {
+      AISettings.openDialog(openaiAnswer());
+
+      for (const setting of SETTINGS) {
+        expect(canChange(fieldLabelled(setting.label))).toBe(true);
+        expect(rowTextBeside(setting.label)).toBe(setting.label);
+      }
+    });
+
+    it('keeps the value that the variable gives in a field that cannot be changed', () => {
+      const answer = openaiAnswer();
+      answer.provider.variable = 'EMOD_AI_PROVIDER';
+      answer.effort.variable = 'EMOD_AI_EFFORT';
+
+      AISettings.openDialog(answer);
+
+      expect(fieldLabelled('Provider').value).toBe('openai');
+      expect(fieldLabelled('Effort').value).toBe('high');
+    });
+
+  });
+
+  describe('open', () => {
+    it('takes the focus to the provider, also when a variable gives it', () => {
+      for (const variable of ['', 'EMOD_AI_PROVIDER']) {
+        const answer = openaiAnswer();
+        answer.provider.variable = variable;
+
+        AISettings.openDialog(answer);
+
+        expect(document.activeElement).toBe(fieldLabelled('Provider'));
+      }
+    });
+
+    it('a second open while the dialog shows leaves one dialog, with the second answer', () => {
+      AISettings.openDialog(openaiAnswer());
+      const second = openaiAnswer();
+      second.model.value = 'qwen2.5';
+
+      AISettings.openDialog(second);
+
+      expect(dialogs()).toHaveLength(1);
+      expect(fieldLabelled('Model').value).toBe('qwen2.5');
+    });
+  });
+
+  describe('keys and focus', () => {
+    it('keeps the keys pressed in the dialog from the page until it closes', () => {
+      const reached = [];
+      document.addEventListener('keydown', (event) => reached.push(event.key));
+      document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'F', bubbles: true }));
+      openOverPage();
+
+      press('Backspace');
+      press('Escape');
+      document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'G', bubbles: true }));
+
+      expect(reached).toEqual(['F', 'G']);
+    });
+
+    it('keeps the keys from the page and closes on Escape also when the focus left the dialog', () => {
+      openOverPage();
+      const reached = [];
+      document.addEventListener('keydown', (event) => reached.push(event.key));
+      document.activeElement.blur();
+
+      document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'Backspace', bubbles: true }));
+      document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+
+      expect(reached).toEqual([]);
+      expect(dialogs()).toHaveLength(0);
+    });
+
+    it('takes the focus back into the dialog when it moves to the page', () => {
+      openOverPage();
+
+      document.getElementById('canvas-control').focus();
+
+      expect(dialogs()[0].contains(document.activeElement)).toBe(true);
     });
   });
 
   describe('close', () => {
-    function openOverPage() {
-      document.body.innerHTML = '<button id="canvas-control">Fit</button>';
-      document.getElementById('canvas-control').focus();
-      const before = { body: document.body.innerHTML, head: document.head.innerHTML };
-
-      showSettingsDialog(openaiAnswer());
-
-      return before;
-    }
-
     it('Close removes the dialog and leaves the page as it was', () => {
       const before = openOverPage();
 
@@ -198,97 +342,14 @@ describe('the settings dialog', () => {
       document.body.appendChild(other);
       other.focus();
 
-      showSettingsDialog(openaiAnswer());
+      AISettings.openDialog(openaiAnswer());
       press('Escape');
 
       expect(document.activeElement).toBe(other);
     });
 
-    it('takes the focus to the provider when it opens', () => {
-      openOverPage();
-
-      expect(document.activeElement).toBe(fieldLabelled('Provider'));
-    });
-
-    it('keeps the keys pressed in the dialog from the page', () => {
-      openOverPage();
-      const reached = [];
-      document.addEventListener('keydown', (event) => reached.push(event.key));
-      document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'F', bubbles: true }));
-
-      press('Backspace');
-      press('Escape');
-
-      expect(reached).toEqual(['F']);
-    });
-  });
-
-  describe('open', () => {
-    it('a second open while the dialog shows leaves one dialog, with the second answer', () => {
-      showSettingsDialog(openaiAnswer());
-      const second = openaiAnswer();
-      second.model.value = 'qwen2.5';
-
-      showSettingsDialog(second);
-
-      expect(dialogs()).toHaveLength(1);
-      expect(fieldLabelled('Model').value).toBe('qwen2.5');
-    });
-  });
-
-  describe('the AI menu', () => {
-    let stub;
-    let runtime;
-    beforeAll(async () => {
-      stub = await import('./bindings-stub.js');
-      runtime = await import('./wails-runtime-stub.js');
-      await import('../desktop/platform.desktop.js');
-    });
-
-    beforeEach(() => {
-      stub.calls.length = 0;
-    });
-
-    function requestSettings() {
-      return runtime.listeners['ai:settings-requested']();
-    }
-
-    it('Settings… opens the dialog with the settings that the service answers at that time', async () => {
-      stub.answers.Settings = JSON.stringify(openaiAnswer());
-      await requestSettings();
-      expect(fieldLabelled('Model').value).toBe('llama3.1');
-
-      const changed = openaiAnswer();
-      changed.model.value = 'qwen2.5';
-      stub.answers.Settings = JSON.stringify(changed);
-      await requestSettings();
-
-      expect(stub.calls).toEqual([['Settings'], ['Settings']]);
-      expect(dialogs()).toHaveLength(1);
-      expect(fieldLabelled('Model').value).toBe('qwen2.5');
-    });
-
-    it('an error answer opens the dialog with the error in it and no field', async () => {
-      stub.answers.Settings = JSON.stringify({ error: 'config file /home/u/.config/emod/config holds EMOD_AI_API_KEY: remove the line' });
-
-      await requestSettings();
-
-      expect(dialogs()).toHaveLength(1);
-      expect(dialogs()[0].textContent).toContain('config file /home/u/.config/emod/config holds EMOD_AI_API_KEY');
-      expect(dialogs()[0].querySelectorAll('input, select')).toHaveLength(0);
-    });
-
-    it('a call to the service that fails opens the dialog with the reason', async () => {
-      stub.answers.Settings = new Error('the shell did not answer');
-
-      await requestSettings();
-
-      expect(dialogs()[0].textContent).toContain('the shell did not answer');
-    });
-
-    it('the error answer can be closed like the settings', async () => {
-      stub.answers.Settings = JSON.stringify({ error: 'reading config file /x: is a directory' });
-      await requestSettings();
+    it('closes a dialog with an error like a dialog with settings', () => {
+      AISettings.openDialog({ error: 'reading config file /x: is a directory' });
 
       press('Escape');
 
@@ -297,17 +358,19 @@ describe('the settings dialog', () => {
   });
 
   describe('imports', () => {
-    function importsOf(file) {
+    function specifiersOf(file) {
       const source = readFileSync(resolve(import.meta.dirname, '../desktop', file), 'utf8');
 
-      return source.match(/^import\b.*$/gm) || [];
+      return [...source.matchAll(/\bfrom\s*['"]([^'"]+)['"]|\bimport\s*\(?\s*['"]([^'"]+)['"]/g)]
+        .map((match) => match[1] || match[2]);
     }
 
     it('imports neither the Wails runtime nor the generated bindings', () => {
-      const runtimeOrBindings = (line) => line.includes('/wails/') || line.includes('bindings');
+      const runtimeOrBindings = (specifier) => specifier === '/wails/runtime.js' || specifier.includes('/bindings/');
 
-      expect(importsOf('platform.desktop.js').filter(runtimeOrBindings)).toHaveLength(2);
-      expect(importsOf('ai-settings.js').filter(runtimeOrBindings)).toEqual([]);
+      expect(specifiersOf('platform.desktop.js').filter(runtimeOrBindings))
+        .toEqual(['/wails/runtime.js', '../bindings/github.com/hpcsc/emod/internal/desktop/index.js']);
+      expect(specifiersOf('ai-settings.js').filter(runtimeOrBindings)).toEqual([]);
     });
   });
 });

@@ -197,14 +197,13 @@ func TestServiceWireKeys(t *testing.T) {
 			"ai-settings.js reads a setting that ai_service.go does not write, or shows no field for one it writes")
 	})
 
-	t.Run("every field the settings dialog reads off a setting is a key the service writes", func(t *testing.T) {
+	t.Run("the settings dialog reads each field of a setting that the service writes, and no other", func(t *testing.T) {
 		written := jsonKeysWrittenFor(t, "ai_service.go", "setting")
-		read := fieldsReadBy(t, "../frontend/desktop/ai-settings.js", `\bsetting`)
+		read := settingFieldsReadBy(t, "../frontend/desktop/ai-settings.js")
 
 		require.NotEmpty(t, written, "ai_service.go must tag the fields of a setting it puts on the wire")
-		require.NotEmpty(t, read, "ai-settings.js must read the fields of a setting")
-		require.Subset(t, written, read,
-			"ai-settings.js reads a field of a setting that ai_service.go does not write")
+		require.ElementsMatch(t, written, read,
+			"ai-settings.js reads a field of a setting that ai_service.go does not write, or ignores one it writes")
 	})
 }
 
@@ -227,6 +226,16 @@ func settingsReadBy(t *testing.T, path string) []string {
 	named := fieldsReadBy(t, path, `\bsettings`)
 
 	return uniqueMatchesIn(strings.Join(append(fieldTableKeys, named...), " "), regexp.MustCompile(`(\w+)`))
+}
+
+func settingFieldsReadBy(t *testing.T, path string) []string {
+	t.Helper()
+
+	named := fieldsReadBy(t, path, `\bsetting`)
+	indexed := uniqueMatches(t, path, regexp.MustCompile(`\bsettings\[[^\]]+\]\.(\w+)`))
+	ofNamedSetting := uniqueMatches(t, path, regexp.MustCompile(`\bsettings\.\w+\.(\w+)`))
+
+	return uniqueMatchesIn(strings.Join(append(append(named, indexed...), ofNamedSetting...), " "), regexp.MustCompile(`(\w+)`))
 }
 
 func fieldsReadBy(t *testing.T, path, receiver string) []string {

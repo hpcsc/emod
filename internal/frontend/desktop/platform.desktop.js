@@ -5,7 +5,7 @@
 // own frontend directory as platform.js.
 import { Application, Dialogs, Events, System, Window } from '/wails/runtime.js';
 import { AIService, FileService, ModelService, OpenFileWatch, OpenRequests, RecentFiles, WindowService } from '../bindings/github.com/hpcsc/emod/internal/desktop/index.js';
-import { showSettingsDialog } from './ai-settings.js';
+import { AISettings } from './ai-settings.js';
 
 // The Go core is linked into the binary, so there is nothing to fetch and
 // nothing to wait for. The browser implementation's ready/isReady exist to gate
@@ -516,14 +516,6 @@ function takeOpenRequest(announced) {
   });
 }
 
-Events.On('ai:settings-requested', openSettings);
-
-function openSettings() {
-  return AIService.Settings().then(JSON.parse).catch(function(err) {
-    return { error: err.message || String(err) };
-  }).then(showSettingsDialog);
-}
-
 // A gesture that has to name a model and then read it before it can deliver.
 // name answers the opened document, null for a gesture that named nothing, or
 // fails; what it read is delivered only if no later gesture has been made
@@ -559,6 +551,14 @@ function initialState() {
   takeOpenRequest(false);
 
   return Promise.resolve(null);
+}
+
+Events.On('ai:settings-requested', openSettings);
+
+function openSettings() {
+  return AIService.Settings().then(JSON.parse).catch(function(err) {
+    return { error: err.message || String(err) };
+  }).then(AISettings.openDialog);
 }
 
 export { parseEmod, exportEmod, applyDiagram, tokenizeEmod, droppedFiles, saveFile, setWindowTitle, setWindowModified, rememberOpenedFile, watchOpenFile, resolveUnsavedEdits, resolveExternalChange, onFileOpened, onFilesDropped, onSaveRequested, onLeaveRequested, onOpenFileChanged, initialState, ready, isReady };

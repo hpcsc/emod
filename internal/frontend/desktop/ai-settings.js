@@ -49,6 +49,19 @@ const STYLE = `
 .ai-settings label[hidden] {
   display: none;
 }
+.ai-settings input[readonly] {
+  background: #f3f3f3;
+  color: #555;
+}
+.ai-settings-variable {
+  grid-column: 2;
+  margin-top: 3px;
+  color: #666;
+  font-size: 11px;
+}
+.ai-settings-variable code {
+  font-family: "SF Mono", "Fira Code", Menlo, Consolas, monospace;
+}
 .ai-settings-error {
   margin: 0;
   padding: 8px 10px;
@@ -87,16 +100,16 @@ const STYLE = `
 }
 `;
 
-let shown = null;
-
-function showSettingsDialog(settings) {
-  if (shown) {
-    shown.close();
-  }
-  shown = openDialog(settings);
-}
+let openedDialog = null;
 
 function openDialog(settings) {
+  if (openedDialog) {
+    openedDialog.close();
+  }
+  openedDialog = addDialog(settings);
+}
+
+function addDialog(settings) {
   const focusBefore = document.activeElement;
 
   const backdrop = element('div', { className: 'ai-settings-backdrop' });
@@ -121,19 +134,29 @@ function openDialog(settings) {
   actions.appendChild(closeButton);
   dialog.appendChild(actions);
 
-  backdrop.addEventListener('keydown', function(event) {
+  function keepKey(event) {
     event.stopPropagation();
     if (event.key === 'Escape') {
       close();
     }
-  });
+  }
 
+  function keepFocus(event) {
+    if (!backdrop.contains(event.target)) {
+      dialog.focus();
+    }
+  }
+
+  document.addEventListener('keydown', keepKey, true);
+  document.addEventListener('focusin', keepFocus, true);
   document.body.appendChild(backdrop);
-  (dialog.querySelector('select') || dialog).focus();
+  (dialog.querySelector('input, select') || dialog).focus();
 
   function close() {
+    document.removeEventListener('keydown', keepKey, true);
+    document.removeEventListener('focusin', keepFocus, true);
     backdrop.remove();
-    shown = null;
+    openedDialog = null;
     focusBefore.focus();
   }
 
@@ -141,36 +164,56 @@ function openDialog(settings) {
 }
 
 function addFields(dialog, settings) {
-  const provider = control(PROVIDER_FIELD, settings.provider);
-  dialog.appendChild(row(PROVIDER_FIELD, provider));
+  const provider = fieldRow(PROVIDER_FIELD, settings.provider);
+  dialog.appendChild(provider.row);
 
   const rows = FIELDS.map(function(field) {
-    const fieldRow = row(field, control(field, settings[field.key]));
-    dialog.appendChild(fieldRow);
+    const added = fieldRow(field, settings[field.key]);
+    dialog.appendChild(added.row);
 
-    return { field: field, row: fieldRow };
+    return { field: field, row: added.row, control: added.control };
   });
 
   function showFieldsOfChosenProvider() {
-    const chosen = provider.value || settings.provider.default;
+    const chosen = provider.control.value || settings.provider.default;
     rows.forEach(function(entry) {
       entry.row.hidden = entry.field.providers.indexOf(chosen) === -1;
+      showDefault(entry.control, settings[entry.field.key].defaults[chosen]);
     });
   }
-  provider.addEventListener('change', showFieldsOfChosenProvider);
+  provider.control.addEventListener('change', showFieldsOfChosenProvider);
   showFieldsOfChosenProvider();
 }
 
-function row(field, fieldControl) {
+function fieldRow(field, setting) {
   const label = element('label');
   label.appendChild(element('span', { textContent: field.label }));
-  label.appendChild(fieldControl);
 
-  return label;
+  let fieldControl;
+  if (setting.variable) {
+    fieldControl = element('input', { type: 'text', name: field.key, value: setting.value, readOnly: true });
+    label.appendChild(fieldControl);
+    const note = element('span', { className: 'ai-settings-variable', textContent: 'from ' });
+    note.appendChild(element('code', { textContent: setting.variable }));
+    label.appendChild(note);
+  } else {
+    fieldControl = field.choices ? selectField(field, setting) : textField(field, setting);
+    label.appendChild(fieldControl);
+  }
+
+  return { row: label, control: fieldControl };
 }
 
-function control(field, setting) {
-  return field.choices ? choice(field, setting) : textField(field, setting);
+function showDefault(fieldControl, value) {
+  if (fieldControl.tagName === 'SELECT') {
+    fieldControl.options[0].textContent = defaultLabel(value);
+  } else {
+    fieldControl.placeholder = value;
+  }
+}
+
+function defaultLabel(value) {
+  return 'default (' + value + ')';
 }
 
 function textField(field, setting) {
@@ -178,15 +221,14 @@ function textField(field, setting) {
     type: 'text',
     name: field.key,
     value: setting.value,
-    placeholder: setting.default,
     spellcheck: false,
     autocomplete: 'off',
   });
 }
 
-function choice(field, setting) {
+function selectField(field, setting) {
   const select = element('select', { name: field.key });
-  select.appendChild(element('option', { value: '', textContent: 'default (' + setting.default + ')' }));
+  select.appendChild(element('option', { value: '', textContent: defaultLabel(setting.default) }));
 
   const values = field.choices.slice();
   if (setting.value !== '' && values.indexOf(setting.value) === -1) {
@@ -204,4 +246,6 @@ function element(tag, properties) {
   return Object.assign(document.createElement(tag), properties);
 }
 
-export { showSettingsDialog };
+export const AISettings = {
+  openDialog,
+};

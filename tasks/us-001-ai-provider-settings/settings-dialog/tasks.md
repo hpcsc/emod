@@ -283,9 +283,9 @@ shows the name of the variable, for example `EMOD_AI_MODEL`. The provider choice
 A field that the config file gives, or that no source gives, can be changed.
 
 **Acceptance Criteria:**
-- [ ] A field whose setting a variable gives cannot be changed, and shows the name of that variable.
-- [ ] A field that the config file gives, or that no source gives, can be changed and names no variable.
-- [ ] The provider choice is read-only when `EMOD_AI_PROVIDER` gives it.
+- [x] A field whose setting a variable gives cannot be changed, and shows the name of that variable.
+- [x] A field that the config file gives, or that no source gives, can be changed and names no variable.
+- [x] The provider choice is read-only when `EMOD_AI_PROVIDER` gives it.
 
 **Affected Files/Modules:**
 - `internal/frontend/desktop/ai-settings.js` — the read-only field and the name of its variable

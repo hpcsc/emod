@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeAll, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeAll, beforeEach, afterEach } from 'vitest';
 
 // Drives the real desktop implementation against a stand-in for the bindings
 // the desktop build generates. Without this only droppedFiles ran, so nothing
@@ -1433,5 +1433,68 @@ describe('starting up', () => {
     await flush();
 
     expect(delivered).toEqual([]);
+  });
+});
+
+describe('the shell asking for the AI settings', () => {
+  function settingsAnswer(model) {
+    const setting = (value, defaultValue) => ({ value: value, variable: '', default: defaultValue, defaults: { anthropic: defaultValue, openai: defaultValue } });
+
+    return {
+      provider: setting('openai', 'anthropic'),
+      endpoint: setting('', ''),
+      model: setting(model, ''),
+      cheap_model: setting('', model),
+      effort: setting('', 'medium'),
+    };
+  }
+
+  function requestSettings() {
+    return runtime.listeners['ai:settings-requested']();
+  }
+
+  function dialogs() {
+    return document.querySelectorAll('[role="dialog"]');
+  }
+
+  function modelField() {
+    return [...dialogs()[0].querySelectorAll('label')]
+      .find((label) => label.textContent.startsWith('Model'))
+      .querySelector('input');
+  }
+
+  afterEach(() => {
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+  });
+
+  it('opens the dialog with the settings that the service answers at each request', async () => {
+    stub.answers.Settings = JSON.stringify(settingsAnswer('llama3.1'));
+    await requestSettings();
+    expect(modelField().value).toBe('llama3.1');
+
+    stub.answers.Settings = JSON.stringify(settingsAnswer('qwen2.5'));
+    await requestSettings();
+
+    expect(stub.calls).toEqual([['Settings'], ['Settings']]);
+    expect(dialogs()).toHaveLength(1);
+    expect(modelField().value).toBe('qwen2.5');
+  });
+
+  it('opens the dialog with the error of an error answer and no field', async () => {
+    stub.answers.Settings = JSON.stringify({ error: 'config file /home/u/.config/emod/config holds EMOD_AI_API_KEY: remove the line' });
+
+    await requestSettings();
+
+    expect(dialogs()).toHaveLength(1);
+    expect(dialogs()[0].textContent).toContain('config file /home/u/.config/emod/config holds EMOD_AI_API_KEY');
+    expect(dialogs()[0].querySelectorAll('input, select')).toHaveLength(0);
+  });
+
+  it('opens the dialog with the reason when the call to the service fails', async () => {
+    stub.answers.Settings = new Error('the shell did not answer');
+
+    await requestSettings();
+
+    expect(dialogs()[0].textContent).toContain('the shell did not answer');
   });
 });
