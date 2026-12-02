@@ -291,8 +291,8 @@ the API key comes only from the environment, which an app started from the Finde
 have, so a local server through the `openai` provider is the setup that needs no key.
 
 **Acceptance Criteria:**
-- [ ] The AI guide names AI ▸ Settings…, Check, Save, the config file and its mode `0600`.
-- [ ] The AI guide says that the dialog shows the source of the API key and never the key.
+- [x] The AI guide names AI ▸ Settings…, Check, Save, the config file and its mode `0600`.
+- [x] The AI guide says that the dialog shows the source of the API key and never the key.
 
 **Affected Files/Modules:**
 - `site/content/docs/ai.md` — a section on the desktop app

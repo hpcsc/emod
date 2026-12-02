@@ -156,6 +156,35 @@ Tokens: 2860 input, 730 output
 | 0 | An answer passes the check, or AI is not configured. With no configuration, `emod ai` prints the setup steps. |
 | 1 | No answer passes the check after 3 attempts, a setting is not valid, or a model call fails |
 
+## Set up AI in the desktop app
+
+In the desktop app, **AI ▸ Settings…** opens a dialog with the provider, the endpoint, the model, the
+cheap model and the effort. The dialog shows the settings that the app uses, from the same sources and in
+the same order as `emod ai status`.
+
+- A setting that an environment variable gives is read-only in the dialog, and the dialog names the
+  variable. The variable wins over the config file, so Save does not change that setting.
+- Below the fields, the dialog shows the source of the API key, for example `from ANTHROPIC_API_KEY`, or
+  that no key is set in the environment. The dialog never shows the key.
+- **Check** sends one small request with the values of the dialog, also before you save them. The dialog
+  shows the answer of the model and its tokens, or the error of the provider. Check changes no field and
+  writes no file.
+- **Save** writes the settings to `~/.config/emod/config` with mode `0600`, so that only you can read the
+  file. It keeps the other lines of the file and its comments. When the configuration refuses a value, for
+  example an unknown provider, the dialog shows the reason and the file does not change.
+
+The dialog has no field for the API key. The desktop app takes the key only from its environment, as the
+`emod` command does. An app that you start from the Finder or the Dock does not get the variables of your
+shell, so it has no API key. A local server through the `openai` provider needs no key:
+
+| Field | Value |
+| --- | --- |
+| Provider | `openai` |
+| Endpoint | `http://localhost:11434/v1` |
+| Model | A model of the server, for example `llama3.1` |
+
+To use a provider that needs a key, start `emod-desktop` from a shell that holds the key.
+
 ## Data that leaves your machine
 
 `emod ai` sends a fixed prompt: an instruction, a small example model, and a request for a model of a
@@ -163,6 +192,10 @@ library. It sends none of your files.
 
 With a remote provider, the prompt goes to the host of the endpoint. `emod ai status` names that host.
 With a local server, no data leaves your machine.
+
+Check in the desktop app sends a short fixed prompt and none of your files. It sends the prompt, and the
+API key of the environment if one is set, to the endpoint in the dialog. That endpoint can differ from
+the endpoint in the config file.
 
 ## Tested and compatible models
 

@@ -112,7 +112,7 @@
     },
     {
       "n": 6,
-      "done": false,
+      "done": true,
       "title": "Describe the settings dialog in the AI guide",
       "language": "Markdown",
       "testable": false,
