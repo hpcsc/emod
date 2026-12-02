@@ -1,0 +1,44 @@
+{
+  "story": "Find each reference to a name",
+  "story_id": "model-queries/US-001",
+  "tasks_file": "tasks/completed/us-001-find-each-reference-to-a-name.md",
+  "tasks": [
+    {
+      "n": 1,
+      "done": true,
+      "title": "Resolve the names of a model in one package",
+      "language": "Go",
+      "testable": true,
+      "depends_on": [],
+      "affected_files": [
+        "docs/architecture.md",
+        "internal/lsp/completer.go",
+        "internal/lsp/definition.go",
+        "internal/lsp/hover.go",
+        "internal/lsp/hover_test.go",
+        "internal/lsp/model.go",
+        "internal/lsp/references.go",
+        "internal/query/names.go"
+      ]
+    },
+    {
+      "n": 2,
+      "done": true,
+      "title": "Add `emod references`",
+      "language": "Go",
+      "testable": true,
+      "depends_on": [1],
+      "affected_files": [
+        "README.md",
+        "docs/architecture.md",
+        "internal/cli/app.go",
+        "internal/cli/references.go",
+        "internal/cli/references_test.go",
+        "internal/query/closest.go",
+        "internal/query/references.go",
+        "internal/query/references_test.go",
+        "site/content/docs/diagrams.md"
+      ]
+    }
+  ]
+}

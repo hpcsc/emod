@@ -1,0 +1,25 @@
+{
+  "story": "See what follows from an element",
+  "story_id": "model-queries/US-002",
+  "tasks_file": "tasks/completed/us-002-see-what-follows-from-an-element.md",
+  "tasks": [
+    {
+      "n": 1,
+      "done": true,
+      "title": "Add `emod trace`",
+      "language": "Go",
+      "testable": true,
+      "depends_on": [],
+      "affected_files": [
+        "README.md",
+        "docs/architecture.md",
+        "internal/cli/app.go",
+        "internal/cli/trace.go",
+        "internal/cli/trace_test.go",
+        "internal/query/trace.go",
+        "internal/query/trace_test.go",
+        "site/content/docs/diagrams.md"
+      ]
+    }
+  ]
+}
