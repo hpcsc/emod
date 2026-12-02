@@ -44,7 +44,7 @@
     },
     {
       "n": 3,
-      "done": false,
+      "done": true,
       "title": "Check the settings as the configuration does, with no API key required",
       "language": "Go",
       "testable": true,

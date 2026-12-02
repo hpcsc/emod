@@ -78,18 +78,35 @@ func Resolve(flags Flags, getenv func(string) string, filePath string) (Config, 
 		return Config{}, err
 	}
 
-	pick := func(flag, key string) string {
+	pick := func(flag, key string) Setting {
 		if flag != "" {
-			return flag
+			return Setting{Value: flag}
 		}
-		return readSetting(getenv, fileValues, key).Value
+		return readSetting(getenv, fileValues, key)
 	}
 
-	provider := pick(flags.Provider, keyProvider)
-	model := pick(flags.Model, keyModel)
-	cheapModel := pick(flags.CheapModel, keyCheapModel)
-	effortLevel := pick(flags.Effort, keyEffort)
-	endpoint := pick(flags.Endpoint, keyEndpoint)
+	cfg, err := ResolveSettings(Settings{
+		Provider:   pick(flags.Provider, keyProvider),
+		Endpoint:   pick(flags.Endpoint, keyEndpoint),
+		Model:      pick(flags.Model, keyModel),
+		CheapModel: pick(flags.CheapModel, keyCheapModel),
+		Effort:     pick(flags.Effort, keyEffort),
+	}, getenv)
+	if err != nil {
+		return Config{}, err
+	}
+	if err := RequireAPIKey(cfg); err != nil {
+		return Config{}, err
+	}
+	return cfg, nil
+}
+
+func ResolveSettings(settings Settings, getenv func(string) string) (Config, error) {
+	provider := settings.Provider.Value
+	model := settings.Model.Value
+	cheapModel := settings.CheapModel.Value
+	effortLevel := settings.Effort.Value
+	endpoint := settings.Endpoint.Value
 	apiKey := getenv(keyAPIKey)
 
 	if provider+model+cheapModel+effortLevel+endpoint+apiKey == "" {
@@ -110,9 +127,6 @@ func Resolve(flags Flags, getenv func(string) string, filePath string) (Config, 
 	}
 	if apiKey == "" {
 		apiKeySource = ""
-	}
-	if apiKey == "" && provider == ProviderAnthropic {
-		return Config{}, fmt.Errorf("an API key is required: set %s or %s in the environment", keyAPIKey, providerAPIKey)
 	}
 
 	effort, err := parseEffort(effortLevel)
@@ -139,6 +153,13 @@ func Resolve(flags Flags, getenv func(string) string, filePath string) (Config, 
 		APIKey:       apiKey,
 		APIKeySource: apiKeySource,
 	}, nil
+}
+
+func RequireAPIKey(cfg Config) error {
+	if cfg.APIKey == "" && cfg.Provider == ProviderAnthropic {
+		return fmt.Errorf("an API key is required: set %s or %s in the environment", keyAPIKey, apiKeyVariables[cfg.Provider])
+	}
+	return nil
 }
 
 func ReadSettings(getenv func(string) string, filePath string) (Settings, error) {

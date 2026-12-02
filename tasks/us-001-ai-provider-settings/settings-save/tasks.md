@@ -164,26 +164,27 @@ file that the user owns.
 
 ### Task 3: Check the settings as the configuration does, with no API key required
 
-**Behavior:** `config.ResolveSettings` gives the `config.Config` that `config.Settings` resolve to with the
-environment. A variable wins over the value of a setting. It refuses an unknown provider, an unknown
+**Behavior:** `config.ResolveSettings` gives the `config.Config` that the values of `config.Settings`
+resolve to, as the settings give them. It refuses an unknown provider, an unknown
 effort and the `openai` provider with no model, with the messages of `Resolve`. With no setting and no
 `EMOD_AI_API_KEY`, it answers `ErrNotConfigured`, as `Resolve` does. It takes the API key and its source
 from the environment, as `Resolve` does, but it does not require a key. `config.RequireAPIKey` is the
 requirement of a key for a resolved `Config`, with the message of `Resolve`. `Resolve` is
 `ResolveSettings` of the settings that the flags, the environment and the file give, followed by
-`RequireAPIKey`. `Resolve` keeps each answer it gives today, and each key goes only to the provider
-that `Resolve` sends it to today.
+`RequireAPIKey`. `Resolve` keeps each answer it gives today but one: settings that it refuses and that
+also lack the API key of `anthropic` get the refusal of the settings, not the requirement of the key.
+Each key goes only to the provider that `Resolve` sends it to today.
 
 **Acceptance Criteria:**
-- [ ] An unknown provider, an unknown effort and the `openai` provider with no model are refused with
+- [x] An unknown provider, an unknown effort and the `openai` provider with no model are refused with
   the messages of `Resolve`.
-- [ ] `anthropic` settings with no API key in the environment resolve, with no key and no source of a
+- [x] `anthropic` settings with no API key in the environment resolve, with no key and no source of a
   key.
-- [ ] `RequireAPIKey` refuses a resolved `anthropic` configuration with no key with the message of
+- [x] `RequireAPIKey` refuses a resolved `anthropic` configuration with no key with the message of
   `Resolve`, and accepts an `openai` configuration with no key.
-- [ ] No setting and no `EMOD_AI_API_KEY` answer `ErrNotConfigured`.
-- [ ] The defaults of each provider are those of `Resolve`.
-- [ ] Each subtest of `TestResolve` passes with no change to its expected values.
+- [x] No setting and no `EMOD_AI_API_KEY` answer `ErrNotConfigured`.
+- [x] The defaults of each provider are those of `Resolve`.
+- [x] Each subtest of `TestResolve` passes with no change to its expected values.
 
 **Affected Files/Modules:**
 - `internal/llm/config/config.go` — `ResolveSettings` and `RequireAPIKey`; `Resolve` uses both
@@ -208,7 +209,8 @@ to the wrong provider.
 ### Task 4: Save the settings through `AIService.SaveSettings`
 
 **Behavior:** `AIService.SaveSettings` takes the values of the dialog as JSON. A setting that a variable
-gives keeps the value of the variable, whatever the request holds. The service checks the result with
+gives keeps the value of the variable, whatever the request holds: `config.Settings.WithVariables`
+gives each setting the value of its variable. The service checks the result with
 `config.ResolveSettings`, and writes the config file with `config.WriteSettings` only when the check
 passes. When the configuration refuses the settings, it answers the `{"error": "..."}` envelope with the
 message of the configuration, and the file keeps its bytes. After a save, `Resolve` with the same

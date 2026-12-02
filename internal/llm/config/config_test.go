@@ -270,6 +270,14 @@ func TestResolve(t *testing.T) {
 			require.Contains(t, msg, "high")
 			require.Contains(t, msg, "xhigh")
 		})
+
+		t.Run("reports an unaccepted effort before a missing API key, because the settings are checked before the key", func(t *testing.T) {
+			getenv := mapEnv(map[string]string{"EMOD_AI_PROVIDER": "anthropic", "EMOD_AI_EFFORT": "ultra"})
+
+			_, err := config.Resolve(config.Flags{}, getenv, missingFile(t))
+
+			require.ErrorContains(t, err, `EMOD_AI_EFFORT has an invalid value "ultra"`)
+		})
 	})
 
 	t.Run("defaults", func(t *testing.T) {
@@ -378,6 +386,205 @@ func TestResolve(t *testing.T) {
 
 			require.Error(t, err)
 			require.Contains(t, err.Error(), path)
+		})
+	})
+}
+
+func TestResolveSettings(t *testing.T) {
+	t.Run("refusals", func(t *testing.T) {
+		cases := []struct {
+			name     string
+			settings config.Settings
+			refusal  string
+		}{
+			{
+				name:     "an unknown provider",
+				settings: config.Settings{Provider: config.Setting{Value: "bedrock"}},
+				refusal:  `EMOD_AI_PROVIDER has an invalid value "bedrock": accepted providers are anthropic and openai`,
+			},
+			{
+				name:     "an unknown effort",
+				settings: config.Settings{Provider: config.Setting{Value: "anthropic"}, Effort: config.Setting{Value: "ultra"}},
+				refusal:  `EMOD_AI_EFFORT has an invalid value "ultra": accepted levels are low, medium, high, xhigh`,
+			},
+			{
+				name:     "the openai provider with no model",
+				settings: config.Settings{Provider: config.Setting{Value: "openai"}},
+				refusal:  "EMOD_AI_MODEL is required for the openai provider: set it with the --ai-model flag, the EMOD_AI_MODEL environment variable, or the ~/.config/emod/config file",
+			},
+		}
+
+		for _, tc := range cases {
+			t.Run("refuses "+tc.name+" with the message of Resolve, also with no API key", func(t *testing.T) {
+				cfg, err := config.ResolveSettings(tc.settings, mapEnv(map[string]string{}))
+
+				require.EqualError(t, err, tc.refusal)
+				require.Equal(t, config.Config{}, cfg)
+			})
+		}
+	})
+
+	t.Run("API key", func(t *testing.T) {
+		t.Run("resolves anthropic settings with no API key in the environment, with no key and no source of a key", func(t *testing.T) {
+			settings := config.Settings{Provider: config.Setting{Value: "anthropic"}, Model: config.Setting{Value: "claude-model"}}
+
+			cfg, err := config.ResolveSettings(settings, mapEnv(map[string]string{"OPENAI_API_KEY": "openai-key"}))
+
+			require.NoError(t, err)
+			require.Equal(t, config.Config{
+				Provider:   "anthropic",
+				Model:      "claude-model",
+				CheapModel: "claude-haiku-4-5",
+				Effort:     llm.EffortMedium,
+			}, cfg)
+		})
+
+		t.Run("takes the API key and its source from the environment as Resolve does", func(t *testing.T) {
+			cases := []struct {
+				name   string
+				env    map[string]string
+				key    string
+				source string
+			}{
+				{name: "EMOD_AI_API_KEY before ANTHROPIC_API_KEY", env: map[string]string{"EMOD_AI_API_KEY": "emod-key", "ANTHROPIC_API_KEY": "anthropic-key"}, key: "emod-key", source: "EMOD_AI_API_KEY"},
+				{name: "ANTHROPIC_API_KEY for the anthropic provider", env: map[string]string{"ANTHROPIC_API_KEY": "anthropic-key", "OPENAI_API_KEY": "openai-key"}, key: "anthropic-key", source: "ANTHROPIC_API_KEY"},
+			}
+
+			for _, tc := range cases {
+				t.Run(tc.name, func(t *testing.T) {
+					settings := config.Settings{Provider: config.Setting{Value: "anthropic"}}
+
+					cfg, err := config.ResolveSettings(settings, mapEnv(tc.env))
+
+					require.NoError(t, err)
+					require.Equal(t, tc.key, cfg.APIKey)
+					require.Equal(t, tc.source, cfg.APIKeySource)
+				})
+			}
+		})
+
+		t.Run("sends the openai provider OPENAI_API_KEY and never ANTHROPIC_API_KEY", func(t *testing.T) {
+			cases := []struct {
+				name   string
+				env    map[string]string
+				key    string
+				source string
+			}{
+				{name: "OPENAI_API_KEY", env: map[string]string{"OPENAI_API_KEY": "openai-key", "ANTHROPIC_API_KEY": "anthropic-key"}, key: "openai-key", source: "OPENAI_API_KEY"},
+				{name: "no key when only ANTHROPIC_API_KEY is set", env: map[string]string{"ANTHROPIC_API_KEY": "anthropic-key"}},
+			}
+
+			for _, tc := range cases {
+				t.Run(tc.name, func(t *testing.T) {
+					settings := config.Settings{Provider: config.Setting{Value: "openai"}, Model: config.Setting{Value: "gpt-test"}}
+
+					cfg, err := config.ResolveSettings(settings, mapEnv(tc.env))
+
+					require.NoError(t, err)
+					require.Equal(t, tc.key, cfg.APIKey)
+					require.Equal(t, tc.source, cfg.APIKeySource)
+				})
+			}
+		})
+	})
+
+	t.Run("opt-in", func(t *testing.T) {
+		t.Run("answers ErrNotConfigured for no setting and no EMOD_AI_API_KEY", func(t *testing.T) {
+			getenv := mapEnv(map[string]string{"ANTHROPIC_API_KEY": "key-for-another-tool", "OPENAI_API_KEY": "key-for-another-tool"})
+
+			cfg, err := config.ResolveSettings(config.Settings{}, getenv)
+
+			require.ErrorIs(t, err, config.ErrNotConfigured)
+			require.Equal(t, config.Config{}, cfg)
+		})
+
+		t.Run("resolves EMOD_AI_API_KEY alone to the defaults of the anthropic provider", func(t *testing.T) {
+			cfg, err := config.ResolveSettings(config.Settings{}, mapEnv(map[string]string{"EMOD_AI_API_KEY": "emod-key"}))
+
+			require.NoError(t, err)
+			require.Equal(t, config.Config{
+				Provider:     "anthropic",
+				Model:        "claude-opus-4-8",
+				CheapModel:   "claude-haiku-4-5",
+				Effort:       llm.EffortMedium,
+				APIKey:       "emod-key",
+				APIKeySource: "EMOD_AI_API_KEY",
+			}, cfg)
+		})
+	})
+
+	t.Run("values", func(t *testing.T) {
+		t.Run("gives each setting its own value", func(t *testing.T) {
+			settings := config.Settings{
+				Provider:   config.Setting{Value: "openai"},
+				Endpoint:   config.Setting{Value: "http://localhost:11434/v1"},
+				Model:      config.Setting{Value: "llama3.1"},
+				CheapModel: config.Setting{Value: "llama3.2"},
+				Effort:     config.Setting{Value: "xhigh"},
+			}
+
+			cfg, err := config.ResolveSettings(settings, mapEnv(map[string]string{}))
+
+			require.NoError(t, err)
+			require.Equal(t, config.Config{
+				Provider:   "openai",
+				Model:      "llama3.1",
+				CheapModel: "llama3.2",
+				Effort:     llm.EffortXHigh,
+				Endpoint:   "http://localhost:11434/v1",
+			}, cfg)
+		})
+
+		t.Run("gives each provider the defaults of Resolve", func(t *testing.T) {
+			cases := []struct {
+				name     string
+				settings config.Settings
+				want     config.Config
+			}{
+				{
+					name:     "the anthropic provider",
+					settings: config.Settings{Effort: config.Setting{Value: "low"}},
+					want:     config.Config{Provider: "anthropic", Model: "claude-opus-4-8", CheapModel: "claude-haiku-4-5", Effort: llm.EffortLow},
+				},
+				{
+					name:     "the openai provider",
+					settings: config.Settings{Provider: config.Setting{Value: "openai"}, Model: config.Setting{Value: "gpt-test"}},
+					want:     config.Config{Provider: "openai", Model: "gpt-test", CheapModel: "gpt-test", Effort: llm.EffortMedium},
+				},
+			}
+
+			for _, tc := range cases {
+				t.Run(tc.name, func(t *testing.T) {
+					cfg, err := config.ResolveSettings(tc.settings, mapEnv(map[string]string{}))
+
+					require.NoError(t, err)
+					require.Equal(t, tc.want, cfg)
+				})
+			}
+		})
+	})
+}
+
+func TestRequireAPIKey(t *testing.T) {
+	t.Run("anthropic", func(t *testing.T) {
+		t.Run("refuses a configuration with no key with the message of Resolve", func(t *testing.T) {
+			err := config.RequireAPIKey(config.Config{Provider: "anthropic", Model: "claude-opus-4-8"})
+
+			require.EqualError(t, err, "an API key is required: set EMOD_AI_API_KEY or ANTHROPIC_API_KEY in the environment")
+		})
+
+		t.Run("accepts a configuration with a key", func(t *testing.T) {
+			err := config.RequireAPIKey(config.Config{Provider: "anthropic", APIKey: "anthropic-key", APIKeySource: "ANTHROPIC_API_KEY"})
+
+			require.NoError(t, err)
+		})
+	})
+
+	t.Run("openai", func(t *testing.T) {
+		t.Run("accepts a configuration with no key, because a local server needs none", func(t *testing.T) {
+			err := config.RequireAPIKey(config.Config{Provider: "openai", Model: "llama3.1"})
+
+			require.NoError(t, err)
 		})
 	})
 }
