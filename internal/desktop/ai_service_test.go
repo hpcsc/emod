@@ -30,6 +30,16 @@ type settingsAnswer struct {
 	Error      string        `json:"error"`
 }
 
+type statusAnswer struct {
+	Configured   bool   `json:"configured"`
+	Provider     string `json:"provider"`
+	Model        string `json:"model"`
+	Host         string `json:"host"`
+	TestedTier   bool   `json:"tested_tier"`
+	APIKeySource string `json:"api_key_source"`
+	Error        string `json:"error"`
+}
+
 func TestAIService(t *testing.T) {
 	t.Run("settings", func(t *testing.T) {
 		t.Run("answers each setting of the config file in the home directory with its value, its variable and its defaults", func(t *testing.T) {
@@ -236,6 +246,134 @@ func TestAIService(t *testing.T) {
 		})
 	})
 
+	t.Run("status", func(t *testing.T) {
+		t.Run("answers that AI is not configured with no AI setting in the environment or the config file", func(t *testing.T) {
+			configFileInHome(t, "# no AI setting\n")
+			service := desktop.NewAIService(environment(map[string]string{}))
+
+			require.Equal(t, statusAnswer{}, statusOf(t, service))
+		})
+
+		t.Run("answers the provider, the model, the host of the endpoint, the tested tier and EMOD_AI_API_KEY as the source of the key", func(t *testing.T) {
+			configFileInHome(t, "EMOD_AI_PROVIDER=anthropic\nEMOD_AI_ENDPOINT=https://gateway.example.com:8443/anthropic/v1\n")
+			service := desktop.NewAIService(environment(map[string]string{
+				"EMOD_AI_MODEL":     "claude-opus-5-5",
+				"EMOD_AI_API_KEY":   "emod-api-key",
+				"ANTHROPIC_API_KEY": "anthropic-api-key",
+			}))
+
+			require.Equal(t, statusAnswer{
+				Configured:   true,
+				Provider:     "anthropic",
+				Model:        "claude-opus-5-5",
+				Host:         "gateway.example.com:8443",
+				TestedTier:   true,
+				APIKeySource: "EMOD_AI_API_KEY",
+			}, statusOf(t, service))
+		})
+
+		t.Run("names the key variable of the provider when only that variable gives the key", func(t *testing.T) {
+			configFileInHome(t, "EMOD_AI_PROVIDER=openai\nEMOD_AI_MODEL=gpt-test\n")
+			service := desktop.NewAIService(environment(map[string]string{"OPENAI_API_KEY": "openai-api-key"}))
+
+			require.Equal(t, statusAnswer{
+				Configured:   true,
+				Provider:     "openai",
+				Model:        "gpt-test",
+				Host:         "the OpenAI API",
+				APIKeySource: "OPENAI_API_KEY",
+			}, statusOf(t, service))
+		})
+
+		t.Run("answers a configuration with no API key as configured, with no source of the key", func(t *testing.T) {
+			configFileInHome(t, "EMOD_AI_PROVIDER=anthropic\n")
+			service := desktop.NewAIService(environment(map[string]string{}))
+
+			require.Equal(t, statusAnswer{
+				Configured: true,
+				Provider:   "anthropic",
+				Model:      "claude-opus-4-8",
+				Host:       "the Anthropic API",
+				TestedTier: true,
+			}, statusOf(t, service))
+		})
+
+		t.Run("answers the host of an endpoint URL, and no host for an endpoint that is not a URL", func(t *testing.T) {
+			hosts := map[string]string{}
+			for _, endpoint := range []string{"http://user:secret@localhost:11434/v1?token=8812", "localhost:11434/v1?token=8812", "http://[::1"} {
+				configFileInHome(t, "EMOD_AI_PROVIDER=openai\nEMOD_AI_MODEL=llama3.1\nEMOD_AI_ENDPOINT="+endpoint+"\n")
+				service := desktop.NewAIService(environment(map[string]string{}))
+
+				hosts[endpoint] = statusOf(t, service).Host
+			}
+
+			require.Equal(t, map[string]string{
+				"http://user:secret@localhost:11434/v1?token=8812": "localhost:11434",
+				"localhost:11434/v1?token=8812":                    "",
+				"http://[::1":                                      "",
+			}, hosts)
+		})
+
+		t.Run("answers a change to the config file at the next call", func(t *testing.T) {
+			path := configFileInHome(t, "EMOD_AI_PROVIDER=anthropic\n")
+			service := desktop.NewAIService(environment(map[string]string{}))
+			require.Equal(t, "anthropic", statusOf(t, service).Provider)
+
+			require.NoError(t, os.WriteFile(path, []byte("EMOD_AI_PROVIDER=openai\nEMOD_AI_MODEL=llama3.1\n"), 0o600))
+
+			require.Equal(t, "openai", statusOf(t, service).Provider)
+		})
+
+		t.Run("holds no part of an API key that the environment sets", func(t *testing.T) {
+			configFileInHome(t, "EMOD_AI_PROVIDER=anthropic\n")
+			service := desktop.NewAIService(environment(map[string]string{
+				"EMOD_AI_API_KEY":   "sk-emod-4417",
+				"ANTHROPIC_API_KEY": "sk-ant-9023",
+				"OPENAI_API_KEY":    "sk-openai-6658",
+			}))
+
+			answer := service.Status()
+
+			require.Contains(t, answer, `"EMOD_AI_API_KEY"`)
+			for _, part := range []string{"sk-", "4417", "9023", "6658"} {
+				require.NotContains(t, answer, part)
+			}
+		})
+
+		t.Run("refusals", func(t *testing.T) {
+			t.Run("answers the message of a configuration that refuses the settings", func(t *testing.T) {
+				configFileInHome(t, "EMOD_AI_PROVIDER=bedrock\n")
+				service := desktop.NewAIService(environment(map[string]string{}))
+
+				answer := statusOf(t, service)
+
+				require.Contains(t, answer.Error, `EMOD_AI_PROVIDER has an invalid value "bedrock"`)
+				require.Equal(t, statusAnswer{Error: answer.Error}, answer)
+			})
+
+			t.Run("answers the error envelope with no part of the key for a config file that holds the API key", func(t *testing.T) {
+				configFileInHome(t, "EMOD_AI_API_KEY=sk-in-the-file-3381\n")
+				service := desktop.NewAIService(environment(map[string]string{}))
+
+				answer := statusOf(t, service)
+
+				require.Contains(t, answer.Error, "holds EMOD_AI_API_KEY")
+				require.NotContains(t, answer.Error, "3381")
+				require.Equal(t, statusAnswer{Error: answer.Error}, answer)
+			})
+
+			t.Run("answers the error envelope without a home directory", func(t *testing.T) {
+				t.Setenv("HOME", "")
+				service := desktop.NewAIService(environment(map[string]string{"EMOD_AI_PROVIDER": "anthropic"}))
+
+				answer := statusOf(t, service)
+
+				require.Contains(t, answer.Error, "home directory")
+				require.Equal(t, statusAnswer{Error: answer.Error}, answer)
+			})
+		})
+	})
+
 	t.Run("errors", func(t *testing.T) {
 		t.Run("answers the error envelope for a config file that holds the API key", func(t *testing.T) {
 			configFileInHome(t, "EMOD_AI_API_KEY=sk-in-the-file-3381\n")
@@ -304,6 +442,15 @@ func settingsOf(t *testing.T, service *desktop.AIService) settingsAnswer {
 
 	var answer settingsAnswer
 	require.NoError(t, json.Unmarshal([]byte(service.Settings()), &answer))
+
+	return answer
+}
+
+func statusOf(t *testing.T, service *desktop.AIService) statusAnswer {
+	t.Helper()
+
+	var answer statusAnswer
+	require.NoError(t, json.Unmarshal([]byte(service.Status()), &answer))
 
 	return answer
 }

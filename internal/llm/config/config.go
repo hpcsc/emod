@@ -3,6 +3,7 @@ package config
 import (
 	"errors"
 	"fmt"
+	"net/url"
 	"os"
 	"path/filepath"
 	"strings"
@@ -32,6 +33,11 @@ var apiKeyVariables = map[string]string{
 	ProviderOpenAI:    "OPENAI_API_KEY",
 }
 
+var providerAPIs = map[string]string{
+	ProviderAnthropic: "the Anthropic API",
+	ProviderOpenAI:    "the OpenAI API",
+}
+
 var ErrNotConfigured = errors.New("AI is not configured")
 
 type Config struct {
@@ -42,6 +48,27 @@ type Config struct {
 	Endpoint     string
 	APIKey       string
 	APIKeySource string
+}
+
+func (c Config) ProviderAPI() string {
+	return providerAPIs[c.Provider]
+}
+
+func (c Config) Host() string {
+	if c.Endpoint == "" {
+		return c.ProviderAPI()
+	}
+
+	endpoint, err := url.Parse(c.Endpoint)
+	if err != nil {
+		return ""
+	}
+
+	return endpoint.Host
+}
+
+func (c Config) InTestedTier() bool {
+	return c.Provider == ProviderAnthropic
 }
 
 type Setting struct {

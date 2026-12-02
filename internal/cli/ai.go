@@ -67,7 +67,7 @@ func RunAI(ctx context.Context, loadConfig func() (config.Config, error), connec
 	}
 
 	printSettings(cfg)
-	if cfg.Provider != config.ProviderAnthropic {
+	if !cfg.InTestedTier() {
 		fmt.Println(outsideTestedTier)
 	}
 
@@ -140,10 +140,7 @@ func RunAIStatus(loadConfig func() (config.Config, error)) error {
 func printSettings(cfg config.Config) {
 	endpoint := cfg.Endpoint
 	if endpoint == "" {
-		endpoint = "the Anthropic API"
-		if cfg.Provider == config.ProviderOpenAI {
-			endpoint = "the OpenAI API"
-		}
+		endpoint = cfg.ProviderAPI()
 	}
 	apiKey := "none"
 	if cfg.APIKeySource != "" {

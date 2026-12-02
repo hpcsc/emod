@@ -2,6 +2,7 @@ package desktop
 
 import (
 	"encoding/json"
+	"errors"
 	"strings"
 
 	"github.com/hpcsc/emod/internal/llm/config"
@@ -17,12 +18,7 @@ func NewAIService(getenv func(string) string) *AIService {
 }
 
 func (s *AIService) Settings() string {
-	path, err := config.Path()
-	if err != nil {
-		return pipeline.ErrorJSON(err.Error())
-	}
-
-	read, err := config.ReadSettings(s.getenv, path)
+	read, err := s.readSettings()
 	if err != nil {
 		return pipeline.ErrorJSON(err.Error())
 	}
@@ -68,6 +64,42 @@ func (s *AIService) SaveSettings(request string) string {
 	return s.Settings()
 }
 
+func (s *AIService) Status() string {
+	read, err := s.readSettings()
+	if err != nil {
+		return pipeline.ErrorJSON(err.Error())
+	}
+
+	cfg, err := config.ResolveSettings(read, s.getenv)
+	if errors.Is(err, config.ErrNotConfigured) {
+		b, _ := json.Marshal(status{})
+		return string(b)
+	}
+	if err != nil {
+		return pipeline.ErrorJSON(err.Error())
+	}
+
+	b, _ := json.Marshal(status{
+		Configured:   true,
+		Provider:     cfg.Provider,
+		Model:        cfg.Model,
+		Host:         cfg.Host(),
+		TestedTier:   cfg.InTestedTier(),
+		APIKeySource: cfg.APIKeySource,
+	})
+
+	return string(b)
+}
+
+func (s *AIService) readSettings() (config.Settings, error) {
+	path, err := config.Path()
+	if err != nil {
+		return config.Settings{}, err
+	}
+
+	return config.ReadSettings(s.getenv, path)
+}
+
 type setting struct {
 	Value    string            `json:"value"`
 	Variable string            `json:"variable"`
@@ -81,4 +113,13 @@ type settings struct {
 	Model      setting `json:"model"`
 	CheapModel setting `json:"cheap_model"`
 	Effort     setting `json:"effort"`
+}
+
+type status struct {
+	Configured   bool   `json:"configured"`
+	Provider     string `json:"provider"`
+	Model        string `json:"model"`
+	Host         string `json:"host"`
+	TestedTier   bool   `json:"tested_tier"`
+	APIKeySource string `json:"api_key_source"`
 }

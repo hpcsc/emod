@@ -12,6 +12,45 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
+func TestConfig(t *testing.T) {
+	t.Run("host", func(t *testing.T) {
+		t.Run("an empty endpoint answers the API of the provider", func(t *testing.T) {
+			hosts := map[string]string{}
+			for _, provider := range []string{config.ProviderAnthropic, config.ProviderOpenAI} {
+				hosts[provider] = config.Config{Provider: provider}.Host()
+			}
+
+			require.Equal(t, map[string]string{"anthropic": "the Anthropic API", "openai": "the OpenAI API"}, hosts)
+		})
+
+		t.Run("an endpoint URL answers its host and port, with no user, path or query", func(t *testing.T) {
+			cfg := config.Config{Provider: config.ProviderOpenAI, Endpoint: "https://user:secret@gateway.example.com:8443/v1?token=8812"}
+
+			require.Equal(t, "gateway.example.com:8443", cfg.Host())
+		})
+
+		t.Run("an endpoint that is not a URL answers no host", func(t *testing.T) {
+			hosts := map[string]string{}
+			for _, endpoint := range []string{"gateway.example.com/v1?token=8812", "http://[::1"} {
+				hosts[endpoint] = config.Config{Provider: config.ProviderOpenAI, Endpoint: endpoint}.Host()
+			}
+
+			require.Equal(t, map[string]string{"gateway.example.com/v1?token=8812": "", "http://[::1": ""}, hosts)
+		})
+	})
+
+	t.Run("tested tier", func(t *testing.T) {
+		t.Run("emod tests its AI features on the anthropic provider only", func(t *testing.T) {
+			tested := map[string]bool{}
+			for _, provider := range []string{config.ProviderAnthropic, config.ProviderOpenAI} {
+				tested[provider] = config.Config{Provider: provider}.InTestedTier()
+			}
+
+			require.Equal(t, map[string]bool{"anthropic": true, "openai": false}, tested)
+		})
+	})
+}
+
 func TestResolve(t *testing.T) {
 	t.Run("precedence", func(t *testing.T) {
 		t.Run("flag overrides env, file, and default for the same key", func(t *testing.T) {

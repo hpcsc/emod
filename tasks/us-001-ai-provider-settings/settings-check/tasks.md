@@ -128,12 +128,12 @@ the settings, it answers the message of the configuration. It never answers the 
 call to a model.
 
 **Acceptance Criteria:**
-- [ ] With no AI setting, the answer says that AI is not configured.
-- [ ] With `EMOD_AI_API_KEY` set, the source is `EMOD_AI_API_KEY`; with only the key variable of the
+- [x] With no AI setting, the answer says that AI is not configured.
+- [x] With `EMOD_AI_API_KEY` set, the source is `EMOD_AI_API_KEY`; with only the key variable of the
   provider set, the source is that variable; with no key, the answer says that no key is set.
-- [ ] An empty endpoint answers the API of the provider, and an endpoint URL answers its host.
-- [ ] A refused configuration answers its message.
-- [ ] With a key set in the environment, the answer holds no part of the key.
+- [x] An empty endpoint answers the API of the provider, and an endpoint URL answers its host.
+- [x] A refused configuration answers its message.
+- [x] With a key set in the environment, the answer holds no part of the key.
 
 **Affected Files/Modules:**
 - `internal/desktop/ai_service.go` — `Status`
