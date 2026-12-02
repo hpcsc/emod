@@ -88,9 +88,28 @@ const STYLE = `
   color: inherit;
   font: inherit;
 }
+.ai-settings-note,
+.ai-settings-answer {
+  margin: 0 0 10px;
+  padding: 8px 10px;
+  border: 1px solid #d0d0d0;
+  border-radius: 4px;
+  background: #f5f5f5;
+  color: #444;
+  max-height: 9em;
+  overflow: auto;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.ai-settings-answer {
+  border-color: #b7d7c0;
+  background: #eef7f0;
+  color: #1e5631;
+}
 .ai-settings-actions {
   display: flex;
   justify-content: flex-end;
+  gap: 8px;
   margin-top: 16px;
 }
 .ai-settings-actions button {
@@ -109,14 +128,14 @@ const STYLE = `
 
 let openedDialog = null;
 
-function openDialog(settings, status, host) {
+function openDialog(settings, status, service) {
   if (openedDialog) {
     openedDialog.close();
   }
-  openedDialog = addDialog(settings, status, host);
+  openedDialog = addDialog(settings, status, service);
 }
 
-function addDialog(settings, status, host) {
+function addDialog(settings, status, service) {
   const focusBefore = document.activeElement;
 
   const backdrop = element('div', { className: 'ai-settings-backdrop' });
@@ -140,7 +159,8 @@ function addDialog(settings, status, host) {
   const actions = element('div', { className: 'ai-settings-actions' });
   dialog.appendChild(actions);
   if (controls) {
-    addSaveButton(dialog, actions, controls, host, close);
+    addCheckButton(dialog, actions, controls, service);
+    addSaveButton(dialog, actions, controls, service, close);
   }
   const closeButton = element('button', { type: 'button', textContent: 'Close' });
   closeButton.addEventListener('click', close);
@@ -181,7 +201,63 @@ function addDialog(settings, status, host) {
   return { close: close };
 }
 
-function addSaveButton(dialog, actions, controls, host, close) {
+function addCheckButton(dialog, actions, controls, service) {
+  const checkButton = element('button', { type: 'button', textContent: 'Check' });
+  checkButton.addEventListener('click', check);
+  actions.appendChild(checkButton);
+
+  let checking = false;
+  let result = null;
+  let edits = 0;
+
+  dialog.addEventListener('input', fieldsChanged);
+  dialog.addEventListener('change', fieldsChanged);
+
+  function fieldsChanged() {
+    edits++;
+    if (!checking && result) {
+      result.remove();
+      result = null;
+    }
+  }
+
+  function check() {
+    if (checking) {
+      return undefined;
+    }
+    checking = true;
+    const editsAtCheck = edits;
+    showResult('ai-settings-note', 'Checking the settings with one small request…');
+
+    return service.checkSettings(valuesOf(controls)).then(function(checked) {
+      showResultOfCheck(editsAtCheck, 'ai-settings-answer', 'The model answered: ' + checked.text +
+        '\nTokens: ' + checked.input_tokens + ' input, ' + checked.output_tokens + ' output.');
+    }, function(err) {
+      showResultOfCheck(editsAtCheck, 'ai-settings-error', err.message || String(err));
+    }).finally(function() {
+      checking = false;
+    });
+  }
+
+  function showResultOfCheck(editsAtCheck, className, text) {
+    if (edits !== editsAtCheck) {
+      showResult('ai-settings-note', 'The fields changed while the check ran. Press Check to check them.');
+      return;
+    }
+    showResult(className, text);
+  }
+
+  function showResult(className, text) {
+    if (!result) {
+      result = element('p', { role: 'status' });
+      dialog.insertBefore(result, actions);
+    }
+    result.className = className;
+    result.textContent = text;
+  }
+}
+
+function addSaveButton(dialog, actions, controls, service, close) {
   const saveButton = element('button', { type: 'button', textContent: 'Save' });
   saveButton.addEventListener('click', save);
   actions.appendChild(saveButton);
@@ -195,7 +271,7 @@ function addSaveButton(dialog, actions, controls, host, close) {
     }
     saving = true;
 
-    return host.saveSettings(valuesOf(controls)).then(close, function(err) {
+    return service.saveSettings(valuesOf(controls)).then(close, function(err) {
       showRefusal(err.message || String(err));
     }).finally(function() {
       saving = false;

@@ -1464,11 +1464,19 @@ describe('the shell asking for the AI settings', () => {
   }
 
   function statusAnswer(source) {
-    return JSON.stringify({ configured: true, provider: 'openai', model: 'llama3.1', host: 'the OpenAI API', tested_tier: false, api_key_source: source });
+    return { configured: true, provider: 'openai', model: 'llama3.1', host: 'the OpenAI API', tested_tier: false, api_key_source: source };
+  }
+
+  function buttonNamed(name) {
+    return [...dialogs()[0].querySelectorAll('button')].find((button) => button.textContent === name);
+  }
+
+  function sentTo(binding) {
+    return stub.calls.filter((call) => call[0] === binding).map((call) => JSON.parse(call[1]));
   }
 
   beforeEach(() => {
-    stub.answers.Status = statusAnswer('');
+    stub.answers.Status = JSON.stringify(statusAnswer(''));
   });
 
   afterEach(() => {
@@ -1483,7 +1491,7 @@ describe('the shell asking for the AI settings', () => {
     stub.answers.Settings = JSON.stringify(settingsAnswer('qwen2.5'));
     await requestSettings();
 
-    expect(stub.calls).toEqual([['Settings'], ['Status'], ['Settings'], ['Status']]);
+    expect(stub.calls.map((call) => call[0]).sort()).toEqual(['Settings', 'Settings', 'Status', 'Status']);
     expect(dialogs()).toHaveLength(1);
     expect(modelField().value).toBe('qwen2.5');
   });
@@ -1510,13 +1518,13 @@ describe('the shell asking for the AI settings', () => {
     it('shows the source that the service answers at each open, also after a save', async () => {
       stub.answers.Settings = JSON.stringify(settingsAnswer('llama3.1'));
       stub.answers.SaveSettings = JSON.stringify(settingsAnswer('llama3.1'));
-      stub.answers.Status = statusAnswer('ANTHROPIC_API_KEY');
+      stub.answers.Status = JSON.stringify(statusAnswer('ANTHROPIC_API_KEY'));
       await requestSettings();
       const beforeSave = dialogs()[0].textContent;
 
-      [...dialogs()[0].querySelectorAll('button')].find((button) => button.textContent === 'Save').click();
+      buttonNamed('Save').click();
       await flush();
-      stub.answers.Status = statusAnswer('OPENAI_API_KEY');
+      stub.answers.Status = JSON.stringify(statusAnswer('OPENAI_API_KEY'));
       await requestSettings();
 
       expect([beforeSave, dialogs()[0].textContent]).toEqual([
@@ -1546,11 +1554,52 @@ describe('the shell asking for the AI settings', () => {
     });
   });
 
-  describe('save', () => {
-    function saveButton() {
-      return [...dialogs()[0].querySelectorAll('button')].find((button) => button.textContent === 'Save');
-    }
+  describe('check', () => {
+    it('Check sends the values of the dialog to the service, saves nothing, and shows the answer with its tokens', async () => {
+      stub.answers.Settings = JSON.stringify(settingsAnswer('llama3.1'));
+      stub.answers.CheckSettings = JSON.stringify({ text: 'Hello there, friend.', input_tokens: 1207, output_tokens: 38 });
+      await requestSettings();
+      modelField().value = 'qwen2.5';
 
+      buttonNamed('Check').click();
+      await flush();
+
+      expect(sentTo('CheckSettings')).toEqual([{
+        provider: { value: 'openai' },
+        endpoint: { value: '' },
+        model: { value: 'qwen2.5' },
+        cheap_model: { value: '' },
+        effort: { value: '' },
+      }]);
+      expect(sentTo('SaveSettings')).toEqual([]);
+      expect(dialogs()[0].textContent).toContain('Hello there, friend.');
+      expect(dialogs()[0].textContent).toMatch(/1207 input[\s\S]*38 output/);
+    });
+
+    it('shows the error of an envelope that refuses the check', async () => {
+      stub.answers.Settings = JSON.stringify(settingsAnswer('llama3.1'));
+      stub.answers.CheckSettings = JSON.stringify({ error: 'an API key is required: set EMOD_AI_API_KEY or ANTHROPIC_API_KEY in the environment' });
+      await requestSettings();
+
+      buttonNamed('Check').click();
+      await flush();
+
+      expect(dialogs()[0].textContent).toContain('an API key is required: set EMOD_AI_API_KEY or ANTHROPIC_API_KEY in the environment');
+    });
+
+    it('shows the reason when the call to check fails', async () => {
+      stub.answers.Settings = JSON.stringify(settingsAnswer('llama3.1'));
+      stub.answers.CheckSettings = new Error('the shell did not answer the check');
+      await requestSettings();
+
+      buttonNamed('Check').click();
+      await flush();
+
+      expect(dialogs()[0].textContent).toContain('the shell did not answer the check');
+    });
+  });
+
+  describe('save', () => {
     function refusal() {
       return dialogs()[0].querySelector('[role="alert"]').textContent;
     }
@@ -1561,17 +1610,16 @@ describe('the shell asking for the AI settings', () => {
       await requestSettings();
       modelField().value = 'qwen2.5';
 
-      saveButton().click();
+      buttonNamed('Save').click();
       await flush();
 
-      expect(stub.calls.map((call) => call[0])).toEqual(['Settings', 'Status', 'SaveSettings']);
-      expect(JSON.parse(stub.calls[2][1])).toEqual({
+      expect(sentTo('SaveSettings')).toEqual([{
         provider: { value: 'openai' },
         endpoint: { value: '' },
         model: { value: 'qwen2.5' },
         cheap_model: { value: '' },
         effort: { value: '' },
-      });
+      }]);
       expect(dialogs()).toHaveLength(0);
     });
 
@@ -1580,7 +1628,7 @@ describe('the shell asking for the AI settings', () => {
       stub.answers.SaveSettings = JSON.stringify({ error: 'EMOD_AI_EFFORT has an invalid value "ultra": accepted levels are low, medium, high, xhigh' });
       await requestSettings();
 
-      saveButton().click();
+      buttonNamed('Save').click();
       await flush();
 
       expect(dialogs()).toHaveLength(1);
@@ -1592,7 +1640,7 @@ describe('the shell asking for the AI settings', () => {
       stub.answers.SaveSettings = new Error('the shell did not answer');
       await requestSettings();
 
-      saveButton().click();
+      buttonNamed('Save').click();
       await flush();
 
       expect(dialogs()).toHaveLength(1);

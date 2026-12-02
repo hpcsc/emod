@@ -8,7 +8,7 @@
 export const calls = [];
 export const answers = {
   ParseEmod: '{}', ExportJSON: '{}', ExportEmod: '{}', ApplyDiagram: '{}', TokenizeEmod: '{}', Read: '{}', Write: '{}',
-  SetModified: undefined, Record: undefined, Open: '{}', Take: '', Watch: undefined, Stop: undefined, Settings: '{}', SaveSettings: '{}', Status: '{}',
+  SetModified: undefined, Record: undefined, Open: '{}', Take: '', Watch: undefined, Stop: undefined, Settings: '{}', SaveSettings: '{}', Status: '{}', CheckSettings: '{}',
 };
 
 export const ModelService = {
@@ -110,5 +110,9 @@ export const AIService = {
   Status: () => {
     calls.push(['Status']);
     return answers.Status instanceof Error ? Promise.reject(answers.Status) : Promise.resolve(answers.Status);
+  },
+  CheckSettings: (arg) => {
+    calls.push(['CheckSettings', arg]);
+    return answers.CheckSettings instanceof Error ? Promise.reject(answers.CheckSettings) : Promise.resolve(answers.CheckSettings);
   },
 };

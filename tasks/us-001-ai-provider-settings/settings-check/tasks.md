@@ -246,13 +246,13 @@ again while one runs sends no second request. A guard requires each field that t
 check answer to be a key that `ai_service.go` writes.
 
 **Acceptance Criteria:**
-- [ ] Check sends the values of the fields to `AIService.CheckSettings`, also when the dialog holds
+- [x] Check sends the values of the fields to `AIService.CheckSettings`, also when the dialog holds
   values that are not saved.
-- [ ] The dialog shows the text of the answer with its input tokens and its output tokens.
-- [ ] The dialog shows the error of an answer that holds one.
-- [ ] Check leaves the fields as they are.
-- [ ] A Check pressed again while one runs sends no second request.
-- [ ] A guard fails when the page reads a field of the check answer that `ai_service.go` does not
+- [x] The dialog shows the text of the answer with its input tokens and its output tokens.
+- [x] The dialog shows the error of an answer that holds one.
+- [x] Check leaves the fields as they are.
+- [x] A Check pressed again while one runs sends no second request.
+- [x] A guard fails when the page reads a field of the check answer that `ai_service.go` does not
   write.
 
 **Affected Files/Modules:**

@@ -557,13 +557,23 @@ Events.On('ai:settings-requested', openSettings);
 
 function openSettings() {
   return Promise.all([answerOf(AIService.Settings()), answerOf(AIService.Status())]).then(function(answers) {
-    AISettings.openDialog(answers[0], answers[1], { saveSettings: saveSettings });
+    AISettings.openDialog(answers[0], answers[1], { saveSettings: saveSettings, checkSettings: checkSettings });
   });
 }
 
 function answerOf(call) {
   return call.then(JSON.parse).catch(function(err) {
     return { error: err.message || String(err) };
+  });
+}
+
+function checkSettings(values) {
+  return AIService.CheckSettings(JSON.stringify(values)).then(function(raw) {
+    const checked = JSON.parse(raw);
+    if (checked.error) {
+      throw new Error(checked.error);
+    }
+    return checked;
   });
 }
 

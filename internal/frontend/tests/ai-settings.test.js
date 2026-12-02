@@ -31,6 +31,10 @@ function dialogs() {
   return document.querySelectorAll('[role="dialog"]');
 }
 
+function dialogText() {
+  return dialogs()[0].textContent;
+}
+
 function fieldLabelled(name) {
   const label = [...dialogs()[0].querySelectorAll('label')]
     .find((candidate) => candidate.textContent.trim().startsWith(name));
@@ -66,12 +70,12 @@ function buttonNamed(name) {
   return [...dialogs()[0].querySelectorAll('button')].find((button) => button.textContent === name);
 }
 
-function openOverPage(host) {
+function openOverPage(service) {
   document.body.innerHTML = '<button id="canvas-control">Fit</button>';
   document.getElementById('canvas-control').focus();
   const before = { body: document.body.innerHTML, head: document.head.innerHTML };
 
-  AISettings.openDialog(openaiAnswer(), statusAnswer(''), host);
+  AISettings.openDialog(openaiAnswer(), statusAnswer(''), service);
 
   return before;
 }
@@ -86,14 +90,22 @@ function flush() {
   return new Promise((resolve) => setTimeout(resolve, 0));
 }
 
-function waitingHost() {
-  const host = { sent: [], answers: [] };
-  host.saveSettings = (values) => {
-    host.sent.push(values);
-    return new Promise((resolve, reject) => host.answers.push({ resolve: resolve, reject: reject }));
+function waitingService() {
+  const service = { saves: [], pendingSaves: [], checks: [], pendingChecks: [] };
+  service.saveSettings = (values) => {
+    service.saves.push(values);
+    return new Promise((resolve, reject) => service.pendingSaves.push({ resolve: resolve, reject: reject }));
+  };
+  service.checkSettings = (values) => {
+    service.checks.push(values);
+    return new Promise((resolve, reject) => service.pendingChecks.push({ resolve: resolve, reject: reject }));
   };
 
-  return host;
+  return service;
+}
+
+function fieldValues() {
+  return ['Provider', 'Endpoint', 'Model', 'Cheap model', 'Effort'].map((name) => fieldLabelled(name).value);
 }
 
 afterEach(() => {
@@ -278,27 +290,23 @@ describe('the settings dialog', () => {
   });
 
   describe('source of the API key', () => {
-    function readingOrder() {
-      return dialogs()[0].textContent;
-    }
-
     it('shows the variable that gives the API key below the fields', () => {
       AISettings.openDialog(openaiAnswer(), statusAnswer('OPENAI_API_KEY'));
 
-      expect(readingOrder()).toMatch(/Effort[\s\S]*API key\s*from OPENAI_API_KEY[\s\S]*Close/);
+      expect(dialogText()).toMatch(/Effort[\s\S]*API key\s*from OPENAI_API_KEY[\s\S]*Close/);
     });
 
     it('says that no key is set when no variable gives one', () => {
       AISettings.openDialog(openaiAnswer(), statusAnswer(''));
 
-      expect(readingOrder()).toMatch(/Effort[\s\S]*API key\s*No key is set in the environment[\s\S]*Close/);
+      expect(dialogText()).toMatch(/Effort[\s\S]*API key\s*No key is set in the environment[\s\S]*Close/);
     });
 
     it('shows the message of a configuration that refuses the settings in the place of the source', () => {
       AISettings.openDialog(openaiAnswer(), { error: 'EMOD_AI_PROVIDER has an invalid value "bedrock": accepted providers are anthropic and openai' });
 
-      expect(readingOrder()).toMatch(/Effort[\s\S]*EMOD_AI_PROVIDER has an invalid value "bedrock": accepted providers are anthropic and openai[\s\S]*Close/);
-      expect(readingOrder()).not.toContain('API key');
+      expect(dialogText()).toMatch(/Effort[\s\S]*EMOD_AI_PROVIDER has an invalid value "bedrock": accepted providers are anthropic and openai[\s\S]*Close/);
+      expect(dialogText()).not.toContain('API key');
     });
 
     it('a dialog with the error of the settings shows that error once, and no source', () => {
@@ -306,8 +314,8 @@ describe('the settings dialog', () => {
 
       AISettings.openDialog({ error: message }, { error: message });
 
-      expect(readingOrder().split(message)).toHaveLength(2);
-      expect(readingOrder()).not.toContain('API key');
+      expect(dialogText().split(message)).toHaveLength(2);
+      expect(dialogText()).not.toContain('API key');
     });
   });
 
@@ -416,15 +424,15 @@ describe('the settings dialog', () => {
   });
 
   describe('save', () => {
-    it('Save sends the value of each field to the host', () => {
-      const host = waitingHost();
-      AISettings.openDialog(openaiAnswer(), statusAnswer(''), host);
+    it('Save sends the value of each field to the service', () => {
+      const service = waitingService();
+      AISettings.openDialog(openaiAnswer(), statusAnswer(''), service);
 
       type('Model', 'qwen2.5');
       choose('Effort', 'low');
       buttonNamed('Save').click();
 
-      expect(host.sent).toEqual([{
+      expect(service.saves).toEqual([{
         provider: { value: 'openai' },
         endpoint: { value: 'http://localhost:11434/v1' },
         model: { value: 'qwen2.5' },
@@ -434,11 +442,11 @@ describe('the settings dialog', () => {
     });
 
     it('a save that writes the file closes the dialog and gives the focus back', async () => {
-      const host = waitingHost();
-      const before = openOverPage(host);
+      const service = waitingService();
+      const before = openOverPage(service);
 
       buttonNamed('Save').click();
-      host.answers[0].resolve(openaiAnswer());
+      service.pendingSaves[0].resolve(openaiAnswer());
       await flush();
 
       expect(dialogs()).toHaveLength(0);
@@ -447,13 +455,13 @@ describe('the settings dialog', () => {
     });
 
     it('a refused save shows the error of the configuration, and the fields keep the values that the user typed', async () => {
-      const host = waitingHost();
-      AISettings.openDialog(openaiAnswer(), statusAnswer(''), host);
+      const service = waitingService();
+      AISettings.openDialog(openaiAnswer(), statusAnswer(''), service);
       type('Model', '');
       type('Cheap model', 'typed-cheap-model');
 
       buttonNamed('Save').click();
-      host.answers[0].reject(new Error('EMOD_AI_MODEL is required for the openai provider'));
+      service.pendingSaves[0].reject(new Error('EMOD_AI_MODEL is required for the openai provider'));
       await flush();
 
       expect(dialogs()).toHaveLength(1);
@@ -463,14 +471,14 @@ describe('the settings dialog', () => {
     });
 
     it('a second refused save shows its error in the place of the first', async () => {
-      const host = waitingHost();
-      AISettings.openDialog(openaiAnswer(), statusAnswer(''), host);
+      const service = waitingService();
+      AISettings.openDialog(openaiAnswer(), statusAnswer(''), service);
 
       buttonNamed('Save').click();
-      host.answers[0].reject(new Error('EMOD_AI_EFFORT has an invalid value "ultra"'));
+      service.pendingSaves[0].reject(new Error('EMOD_AI_EFFORT has an invalid value "ultra"'));
       await flush();
       buttonNamed('Save').click();
-      host.answers[1].reject(new Error('EMOD_AI_PROVIDER has an invalid value "bedrock"'));
+      service.pendingSaves[1].reject(new Error('EMOD_AI_PROVIDER has an invalid value "bedrock"'));
       await flush();
 
       expect([...dialogs()[0].querySelectorAll('[role="alert"]')].map((line) => line.textContent))
@@ -478,37 +486,202 @@ describe('the settings dialog', () => {
     });
 
     it('a Save pressed again while a save runs sends no second request, and Save sends again once the save is answered', async () => {
-      const host = waitingHost();
-      AISettings.openDialog(openaiAnswer(), statusAnswer(''), host);
+      const service = waitingService();
+      AISettings.openDialog(openaiAnswer(), statusAnswer(''), service);
 
       buttonNamed('Save').click();
       buttonNamed('Save').click();
-      const whileRunning = host.sent.length;
-      host.answers[0].reject(new Error('EMOD_AI_MODEL is required for the openai provider'));
+      const whileRunning = service.saves.length;
+      service.pendingSaves[0].reject(new Error('EMOD_AI_MODEL is required for the openai provider'));
       await flush();
       buttonNamed('Save').click();
 
-      expect([whileRunning, host.sent.length]).toEqual([1, 2]);
+      expect([whileRunning, service.saves.length]).toEqual([1, 2]);
     });
 
     it('a save answered after its dialog closed leaves the dialog opened since then as the one dialog', async () => {
-      const first = waitingHost();
+      const first = waitingService();
       AISettings.openDialog(openaiAnswer(), statusAnswer(''), first);
       buttonNamed('Save').click();
       press('Escape');
-      AISettings.openDialog(openaiAnswer(), statusAnswer(''), waitingHost());
+      AISettings.openDialog(openaiAnswer(), statusAnswer(''), waitingService());
 
-      first.answers[0].resolve(openaiAnswer());
+      first.pendingSaves[0].resolve(openaiAnswer());
       await flush();
-      AISettings.openDialog(openaiAnswer(), statusAnswer(''), waitingHost());
+      AISettings.openDialog(openaiAnswer(), statusAnswer(''), waitingService());
 
       expect(dialogs()).toHaveLength(1);
     });
 
     it('a dialog with an error offers no Save', () => {
-      AISettings.openDialog({ error: 'reading config file /x: is a directory' }, statusAnswer(''), waitingHost());
+      AISettings.openDialog({ error: 'reading config file /x: is a directory' }, statusAnswer(''), waitingService());
 
       expect(buttonNamed('Save')).toBeUndefined();
+      expect(buttonNamed('Close')).toBeDefined();
+    });
+  });
+
+  describe('check', () => {
+    function checkAnswer(text, inputTokens, outputTokens) {
+      return { text: text, input_tokens: inputTokens, output_tokens: outputTokens };
+    }
+
+    it('Check sends the value of each field to the service, also values that are not saved', () => {
+      const service = waitingService();
+      AISettings.openDialog(openaiAnswer(), statusAnswer(''), service);
+
+      type('Model', 'qwen2.5');
+      choose('Effort', 'low');
+      buttonNamed('Check').click();
+
+      expect(service.checks).toEqual([{
+        provider: { value: 'openai' },
+        endpoint: { value: 'http://localhost:11434/v1' },
+        model: { value: 'qwen2.5' },
+        cheap_model: { value: '' },
+        effort: { value: 'low' },
+      }]);
+      expect(service.saves).toEqual([]);
+    });
+
+    it('shows the text of the answer with its input tokens and its output tokens', async () => {
+      const service = waitingService();
+      AISettings.openDialog(openaiAnswer(), statusAnswer(''), service);
+
+      buttonNamed('Check').click();
+      service.pendingChecks[0].resolve(checkAnswer('Hello there, friend.', 1207, 38));
+      await flush();
+
+      expect(dialogText()).toContain('Hello there, friend.');
+      expect(dialogText()).toMatch(/1207 input[\s\S]*38 output/);
+    });
+
+    it('shows the error of an answer that holds one, and keeps the dialog open', async () => {
+      const service = waitingService();
+      AISettings.openDialog(openaiAnswer(), statusAnswer(''), service);
+
+      buttonNamed('Check').click();
+      service.pendingChecks[0].reject(new Error('http://localhost:11434/v1/chat/completions answered 404 Not Found: model "qwen9" not found'));
+      await flush();
+
+      expect(dialogs()).toHaveLength(1);
+      expect(dialogText()).toContain('model "qwen9" not found');
+    });
+
+    it('shows that the check runs until its answer arrives', async () => {
+      const service = waitingService();
+      AISettings.openDialog(openaiAnswer(), statusAnswer(''), service);
+
+      buttonNamed('Check').click();
+      const whileRunning = dialogText();
+      service.pendingChecks[0].resolve(checkAnswer('Hello.', 5, 2));
+      await flush();
+
+      expect(whileRunning).toContain('Checking');
+      expect(dialogText()).not.toContain('Checking');
+    });
+
+    it('a second check shows its result in the place of the first', async () => {
+      const service = waitingService();
+      AISettings.openDialog(openaiAnswer(), statusAnswer(''), service);
+
+      buttonNamed('Check').click();
+      service.pendingChecks[0].reject(new Error('model "qwen9" not found'));
+      await flush();
+      buttonNamed('Check').click();
+      service.pendingChecks[1].resolve(checkAnswer('Hello.', 5, 2));
+      await flush();
+
+      expect(dialogText()).toContain('Hello.');
+      expect(dialogText()).not.toContain('qwen9');
+    });
+
+    it('Check leaves the fields as they are', async () => {
+      const service = waitingService();
+      AISettings.openDialog(openaiAnswer(), statusAnswer(''), service);
+      type('Model', 'qwen2.5');
+      type('Cheap model', 'typed-cheap-model');
+      const before = fieldValues();
+
+      buttonNamed('Check').click();
+      service.pendingChecks[0].resolve(checkAnswer('Hello.', 5, 2));
+      await flush();
+
+      expect(fieldValues()).toEqual(before);
+      expect(before).toEqual(['openai', 'http://localhost:11434/v1', 'qwen2.5', 'typed-cheap-model', 'high']);
+    });
+
+    it('a Check pressed again while a check runs sends no second request, and Check sends again once the check is answered', async () => {
+      const service = waitingService();
+      AISettings.openDialog(openaiAnswer(), statusAnswer(''), service);
+
+      buttonNamed('Check').click();
+      buttonNamed('Check').click();
+      const whileRunning = service.checks.length;
+      service.pendingChecks[0].reject(new Error('model "qwen9" not found'));
+      await flush();
+      buttonNamed('Check').click();
+
+      expect([whileRunning, service.checks.length]).toEqual([1, 2]);
+    });
+
+    it('shows the text of an answer as text, also when it holds markup', async () => {
+      const service = waitingService();
+      AISettings.openDialog(openaiAnswer(), statusAnswer(), service);
+      const markup = '<img src="x" onerror="window.injected = true"> & <b>bold</b>';
+
+      buttonNamed('Check').click();
+      service.pendingChecks[0].resolve(checkAnswer(markup, 5, 2));
+      await flush();
+
+      expect(dialogText()).toContain(markup);
+      expect(dialogs()[0].querySelector('img, b')).toBeNull();
+    });
+
+    it('says that the fields changed, and shows no answer, when a field changes while the check runs', async () => {
+      const service = waitingService();
+      AISettings.openDialog(openaiAnswer(), statusAnswer(), service);
+
+      buttonNamed('Check').click();
+      type('Model', 'qwen2.5');
+      service.pendingChecks[0].resolve(checkAnswer('Hello from llama3.1.', 5, 2));
+      await flush();
+
+      expect(dialogText()).toContain('The fields changed while the check ran');
+      expect(dialogText()).not.toContain('Hello from llama3.1.');
+    });
+
+    it('says that the fields changed, and shows no error, when a field changes while a check that fails runs', async () => {
+      const service = waitingService();
+      AISettings.openDialog(openaiAnswer(), statusAnswer(), service);
+
+      buttonNamed('Check').click();
+      choose('Effort', 'low');
+      service.pendingChecks[0].reject(new Error('model "llama3.1" not found'));
+      await flush();
+
+      expect(dialogText()).toContain('The fields changed while the check ran');
+      expect(dialogText()).not.toContain('model "llama3.1" not found');
+    });
+
+    it('a change to a field removes the answer of the check before it', async () => {
+      const service = waitingService();
+      AISettings.openDialog(openaiAnswer(), statusAnswer(), service);
+      buttonNamed('Check').click();
+      service.pendingChecks[0].resolve(checkAnswer('Hello from llama3.1.', 5, 2));
+      await flush();
+      const beforeChange = dialogText();
+
+      type('Model', 'qwen2.5');
+
+      expect(beforeChange).toContain('Hello from llama3.1.');
+      expect(dialogText()).not.toContain('Hello from llama3.1.');
+    });
+
+    it('a dialog with an error offers no Check', () => {
+      AISettings.openDialog({ error: 'reading config file /x: is a directory' }, statusAnswer(''), waitingService());
+
+      expect(buttonNamed('Check')).toBeUndefined();
       expect(buttonNamed('Close')).toBeDefined();
     });
   });
