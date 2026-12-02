@@ -132,13 +132,13 @@ the write lands in the file that the link names. A folder that the write creates
 that the write created is removed again when the write fails.
 
 **Acceptance Criteria:**
-- [ ] After a write, the file has mode `0600`, also when it had mode `0644` before, and also under the
+- [x] After a write, the file has mode `0600`, also when it had mode `0644` before, and also under the
   umask `077` and the umask `000`.
-- [ ] A config file that is a symbolic link is a link after the write, and the file that it names holds
+- [x] A config file that is a symbolic link is a link after the write, and the file that it names holds
   the new content.
-- [ ] A write that fails leaves the bytes of the file as they were, and leaves no working file beside
+- [x] A write that fails leaves the bytes of the file as they were, and leaves no working file beside
   it.
-- [ ] A missing folder is created owner-only.
+- [x] A missing folder is created owner-only.
 
 **Affected Files/Modules:**
 - `internal/llm/config/write.go` — the replace, the mode and the link

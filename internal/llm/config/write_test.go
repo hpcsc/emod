@@ -4,6 +4,9 @@ package config_test
 
 import (
 	"os"
+	"os/exec"
+	"path/filepath"
+	"runtime"
 	"testing"
 
 	"github.com/hpcsc/emod/internal/llm/config"
@@ -191,6 +194,40 @@ func TestWriteSettings(t *testing.T) {
 			require.Equal(t, "EMOD_AI_PROVIDER=openai\nEMOD_AI_MODEL=gpt-test\n", contentOf(t, path))
 		})
 
+		t.Run("creates no file when it refuses a value", func(t *testing.T) {
+			path := filepath.Join(t.TempDir(), "emod", "config")
+
+			err := config.WriteSettings(path, config.Settings{Model: config.Setting{Value: " spaced-model"}})
+
+			require.ErrorContains(t, err, "the config file cannot hold a value with spaces around it")
+			require.NoFileExists(t, path)
+		})
+
+		t.Run("keeps the bytes of the file and leaves no working file beside it when the rename fails", func(t *testing.T) {
+			original := "# settings\nEMOD_AI_MODEL=old-model\n"
+			path := writeFile(t, original)
+			denyDelete(t, path)
+
+			err := config.WriteSettings(path, config.Settings{Model: config.Setting{Value: "new-model"}})
+
+			require.ErrorContains(t, err, "writing config file "+path)
+			require.Equal(t, original, contentOf(t, path))
+			require.Equal(t, []string{filepath.Base(path)}, namesIn(t, filepath.Dir(path)))
+		})
+
+		t.Run("refuses a cycle of links, and writes nothing", func(t *testing.T) {
+			chdirToScratch(t)
+			dir := t.TempDir()
+			path := filepath.Join(dir, "config")
+			require.NoError(t, os.Symlink("other", path))
+			require.NoError(t, os.Symlink("config", filepath.Join(dir, "other")))
+
+			err := config.WriteSettings(path, config.Settings{Model: config.Setting{Value: "new-model"}})
+
+			require.EqualError(t, err, "config file "+path+": too many levels of symbolic links")
+			require.Equal(t, []string{"config", "other"}, namesIn(t, dir))
+		})
+
 		t.Run("refuses a config file that the configuration refuses, and the file keeps its bytes", func(t *testing.T) {
 			cases := []struct {
 				name     string
@@ -214,6 +251,78 @@ func TestWriteSettings(t *testing.T) {
 			}
 		})
 	})
+
+	t.Run("links", func(t *testing.T) {
+		t.Run("writes the file that a link names, and the link stays a link", func(t *testing.T) {
+			chdirToScratch(t)
+			dir := t.TempDir()
+			named := filepath.Join(dir, "dotfiles", "emod-config")
+			require.NoError(t, os.MkdirAll(filepath.Dir(named), 0o700))
+			require.NoError(t, os.WriteFile(named, []byte("# from the dotfiles\nEMOD_AI_MODEL=old-model\n"), 0o600))
+			path := filepath.Join(dir, "home", "config")
+			require.NoError(t, os.MkdirAll(filepath.Dir(path), 0o700))
+			require.NoError(t, os.Symlink("../dotfiles/emod-config", path))
+
+			err := config.WriteSettings(path, config.Settings{Model: config.Setting{Value: "new-model"}})
+
+			require.NoError(t, err)
+			require.Equal(t, "../dotfiles/emod-config", linkOf(t, path))
+			require.Equal(t, "# from the dotfiles\nEMOD_AI_MODEL=new-model\n", contentOf(t, named))
+		})
+
+		t.Run("writes the file at the end of a link to a link, each relative to its own folder", func(t *testing.T) {
+			chdirToScratch(t)
+			dir := t.TempDir()
+			for _, folder := range []string{"home", "links/deep", "dotfiles"} {
+				require.NoError(t, os.MkdirAll(filepath.Join(dir, folder), 0o700))
+			}
+			named := filepath.Join(dir, "dotfiles", "emod-config")
+			require.NoError(t, os.WriteFile(named, []byte("EMOD_AI_MODEL=old-model\n"), 0o600))
+			middle := filepath.Join(dir, "links", "deep", "middle")
+			require.NoError(t, os.Symlink("../../dotfiles/emod-config", middle))
+			path := filepath.Join(dir, "home", "config")
+			require.NoError(t, os.Symlink("../links/deep/middle", path))
+
+			err := config.WriteSettings(path, config.Settings{Model: config.Setting{Value: "new-model"}})
+
+			require.NoError(t, err)
+			require.Equal(t, "../links/deep/middle", linkOf(t, path))
+			require.Equal(t, "../../dotfiles/emod-config", linkOf(t, middle))
+			require.Equal(t, "EMOD_AI_MODEL=new-model\n", contentOf(t, named))
+			require.Equal(t, []string{"dotfiles", "home", "links"}, namesIn(t, dir))
+		})
+
+		t.Run("resolves a relative link against the folder that holds it when a folder above it is a link", func(t *testing.T) {
+			chdirToScratch(t)
+			dir := t.TempDir()
+			require.NoError(t, os.MkdirAll(filepath.Join(dir, "real", "home"), 0o700))
+			require.NoError(t, os.MkdirAll(filepath.Join(dir, "real", "dotfiles"), 0o700))
+			named := filepath.Join(dir, "real", "dotfiles", "emod-config")
+			require.NoError(t, os.WriteFile(named, []byte("EMOD_AI_MODEL=old-model\n"), 0o600))
+			require.NoError(t, os.Symlink("../dotfiles/emod-config", filepath.Join(dir, "real", "home", "config")))
+			require.NoError(t, os.Symlink(filepath.Join(dir, "real", "home"), filepath.Join(dir, "home")))
+			path := filepath.Join(dir, "home", "config")
+
+			err := config.WriteSettings(path, config.Settings{Model: config.Setting{Value: "new-model"}})
+
+			require.NoError(t, err)
+			require.Equal(t, "EMOD_AI_MODEL=new-model\n", contentOf(t, named))
+			require.NoFileExists(t, filepath.Join(dir, "dotfiles", "emod-config"))
+		})
+
+		t.Run("creates the file that a link names when it does not exist", func(t *testing.T) {
+			chdirToScratch(t)
+			dir := t.TempDir()
+			path := filepath.Join(dir, "config")
+			require.NoError(t, os.Symlink("emod-config", path))
+
+			err := config.WriteSettings(path, config.Settings{Model: config.Setting{Value: "new-model"}})
+
+			require.NoError(t, err)
+			require.Equal(t, "emod-config", linkOf(t, path))
+			require.Equal(t, "EMOD_AI_MODEL=new-model\n", contentOf(t, filepath.Join(dir, "emod-config")))
+		})
+	})
 }
 
 func contentOf(t *testing.T, path string) string {
@@ -221,4 +330,41 @@ func contentOf(t *testing.T, path string) string {
 	content, err := os.ReadFile(path)
 	require.NoError(t, err)
 	return string(content)
+}
+
+func linkOf(t *testing.T, path string) string {
+	t.Helper()
+	link, err := os.Readlink(path)
+	require.NoError(t, err)
+	return link
+}
+
+func namesIn(t *testing.T, dir string) []string {
+	t.Helper()
+	entries, err := os.ReadDir(dir)
+	require.NoError(t, err)
+	var names []string
+	for _, entry := range entries {
+		names = append(names, entry.Name())
+	}
+	return names
+}
+
+// A rename over a file needs permission to delete it, and only a darwin ACL
+// denies that while the folder still lets a working file be created and removed.
+// /bin/chmod by absolute path: a GNU chmod earlier on PATH does not understand +a.
+func denyDelete(t *testing.T, path string) {
+	t.Helper()
+	if runtime.GOOS != "darwin" {
+		t.Skip("denying delete on its own needs a darwin ACL")
+	}
+	require.NoError(t, exec.Command("/bin/chmod", "+a", os.Getenv("USER")+" deny delete", path).Run())
+	t.Cleanup(func() { exec.Command("/bin/chmod", "-N", path).Run() })
+}
+
+// A link that the code resolves against the current directory then writes into
+// a scratch folder, and not into the package folder.
+func chdirToScratch(t *testing.T) {
+	t.Helper()
+	t.Chdir(t.TempDir())
 }

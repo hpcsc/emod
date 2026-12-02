@@ -23,7 +23,7 @@
     },
     {
       "n": 2,
-      "done": false,
+      "done": true,
       "title": "Replace the config file whole, owner-only, at the file that a link names",
       "language": "Go",
       "testable": true,

@@ -4,11 +4,16 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"path/filepath"
 	"strings"
 )
 
 func WriteSettings(path string, settings Settings) error {
-	content, err := os.ReadFile(path)
+	target, err := resolveLinks(path)
+	if err != nil {
+		return err
+	}
+	content, err := os.ReadFile(target)
 	if err != nil && !errors.Is(err, os.ErrNotExist) {
 		return fmt.Errorf("reading config file %s: %w", path, err)
 	}
@@ -38,7 +43,55 @@ func WriteSettings(path string, settings Settings) error {
 		values[field.key] = field.setting.Value
 	}
 
-	return os.WriteFile(path, []byte(withValues(string(content), keys, values)), 0o600)
+	if err := replaceFile(target, withValues(string(content), keys, values)); err != nil {
+		return fmt.Errorf("writing config file %s: %w", path, err)
+	}
+	return nil
+}
+
+func resolveLinks(path string) (string, error) {
+	target := path
+	for range 40 {
+		link, err := os.Readlink(target)
+		if err != nil {
+			return target, nil
+		}
+		if !filepath.IsAbs(link) {
+			folder, err := filepath.EvalSymlinks(filepath.Dir(target))
+			if err != nil {
+				return "", err
+			}
+			link = filepath.Join(folder, link)
+		}
+		target = link
+	}
+	return "", fmt.Errorf("config file %s: too many levels of symbolic links", path)
+}
+
+func replaceFile(target, content string) error {
+	existing, err := os.OpenFile(target, os.O_WRONLY, 0)
+	if err != nil && !errors.Is(err, os.ErrNotExist) {
+		return err
+	}
+	if err == nil {
+		existing.Close()
+	}
+
+	folder := filepath.Dir(target)
+	if err := os.MkdirAll(folder, 0o700); err != nil {
+		return err
+	}
+	working, err := os.CreateTemp(folder, "."+filepath.Base(target)+".*")
+	if err != nil {
+		return err
+	}
+	defer os.Remove(working.Name())
+
+	_, err = working.WriteString(content)
+	if err := errors.Join(err, working.Close()); err != nil {
+		return err
+	}
+	return os.Rename(working.Name(), target)
 }
 
 func checkWritable(key, value string) error {
