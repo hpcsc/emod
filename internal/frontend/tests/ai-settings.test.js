@@ -23,8 +23,8 @@ function emptyAnswer() {
   };
 }
 
-function statusAnswer(source) {
-  return { configured: true, provider: 'openai', model: 'llama3.1', host: 'localhost:11434', tested_tier: false, api_key_source: source };
+function statusAnswer(sources) {
+  return { configured: true, provider: 'openai', model: 'llama3.1', host: 'localhost:11434', tested_tier: false, api_key_sources: Object.assign({ anthropic: '', openai: '' }, sources) };
 }
 
 function dialogs() {
@@ -75,7 +75,7 @@ function openOverPage(service) {
   document.getElementById('canvas-control').focus();
   const before = { body: document.body.innerHTML, head: document.head.innerHTML };
 
-  AISettings.openDialog(openaiAnswer(), statusAnswer(''), service);
+  AISettings.openDialog(openaiAnswer(), statusAnswer(), service);
 
   return before;
 }
@@ -116,7 +116,7 @@ afterEach(() => {
 describe('the settings dialog', () => {
   describe('fields', () => {
     it('shows each of the five settings of the answer in its field', () => {
-      AISettings.openDialog(openaiAnswer(), statusAnswer(''));
+      AISettings.openDialog(openaiAnswer(), statusAnswer());
 
       expect({
         provider: fieldLabelled('Provider').value,
@@ -135,7 +135,7 @@ describe('the settings dialog', () => {
 
     it('offers anthropic and openai as providers, and the effort levels or none for the default', () => {
       for (const answer of [openaiAnswer(), emptyAnswer()]) {
-        AISettings.openDialog(answer, statusAnswer(''));
+        AISettings.openDialog(answer, statusAnswer());
 
         expect(choicesOf(fieldLabelled('Provider'))).toEqual(['', 'anthropic', 'openai']);
         expect(choicesOf(fieldLabelled('Effort'))).toEqual(['', 'low', 'medium', 'high', 'xhigh']);
@@ -147,7 +147,7 @@ describe('the settings dialog', () => {
       answer.provider.value = 'bedrock';
       answer.effort.value = 'ultra';
 
-      AISettings.openDialog(answer, statusAnswer(''));
+      AISettings.openDialog(answer, statusAnswer());
 
       expect(fieldLabelled('Provider').value).toBe('bedrock');
       expect(fieldLabelled('Effort').value).toBe('ultra');
@@ -156,14 +156,14 @@ describe('the settings dialog', () => {
 
   describe('defaults', () => {
     it('shows the default of an empty text field as its placeholder', () => {
-      AISettings.openDialog(emptyAnswer(), statusAnswer(''));
+      AISettings.openDialog(emptyAnswer(), statusAnswer());
 
       expect(fieldLabelled('Model').placeholder).toBe('claude-opus-4-8');
       expect(fieldLabelled('Cheap model').placeholder).toBe('claude-haiku-4-5');
     });
 
     it('shows the default of an empty select field in the choice that stands for none', () => {
-      AISettings.openDialog(emptyAnswer(), statusAnswer(''));
+      AISettings.openDialog(emptyAnswer(), statusAnswer());
 
       expect(fieldLabelled('Provider').value).toBe('');
       expect(selectedText(fieldLabelled('Provider'))).toContain('anthropic');
@@ -172,7 +172,7 @@ describe('the settings dialog', () => {
     });
 
     it('shows the defaults of the provider of the answer', () => {
-      AISettings.openDialog(openaiAnswer(), statusAnswer(''));
+      AISettings.openDialog(openaiAnswer(), statusAnswer());
 
       expect(fieldLabelled('Model').placeholder).toBe('');
       expect(fieldLabelled('Cheap model').placeholder).toBe('llama3.1');
@@ -181,7 +181,7 @@ describe('the settings dialog', () => {
     it('shows the defaults of the provider that the user chooses', () => {
       const answer = emptyAnswer();
       answer.effort.defaults.openai = 'low';
-      AISettings.openDialog(answer, statusAnswer(''));
+      AISettings.openDialog(answer, statusAnswer());
 
       choose('Provider', 'openai');
       const openai = [fieldLabelled('Model').placeholder, fieldLabelled('Cheap model').placeholder, selectedText(fieldLabelled('Effort'))];
@@ -199,7 +199,7 @@ describe('the settings dialog', () => {
         const answer = openaiAnswer();
         answer.provider.value = provider;
 
-        AISettings.openDialog(answer, statusAnswer(''));
+        AISettings.openDialog(answer, statusAnswer());
 
         expect(shownFields()).toEqual(['Provider', 'Endpoint', 'Model', 'Cheap model', 'Effort']);
       }
@@ -209,7 +209,7 @@ describe('the settings dialog', () => {
       const answer = openaiAnswer();
       answer.provider.value = 'bedrock';
 
-      AISettings.openDialog(answer, statusAnswer(''));
+      AISettings.openDialog(answer, statusAnswer());
 
       expect(shownFields()).toEqual(['Provider']);
     });
@@ -217,7 +217,7 @@ describe('the settings dialog', () => {
     it('shows the fields of the provider that the user chooses', () => {
       const answer = openaiAnswer();
       answer.provider.value = 'bedrock';
-      AISettings.openDialog(answer, statusAnswer(''));
+      AISettings.openDialog(answer, statusAnswer());
 
       choose('Provider', 'anthropic');
 
@@ -253,7 +253,7 @@ describe('the settings dialog', () => {
         const answer = openaiAnswer();
         answer[given.key].variable = given.variable;
 
-        AISettings.openDialog(answer, statusAnswer(''));
+        AISettings.openDialog(answer, statusAnswer());
 
         expect(SETTINGS.map((setting) => ({
           label: setting.label,
@@ -268,7 +268,7 @@ describe('the settings dialog', () => {
     });
 
     it('a field that the config file gives, or that no source gives, can be changed and names no variable', () => {
-      AISettings.openDialog(openaiAnswer(), statusAnswer(''));
+      AISettings.openDialog(openaiAnswer(), statusAnswer());
 
       for (const setting of SETTINGS) {
         expect(canChange(fieldLabelled(setting.label))).toBe(true);
@@ -281,7 +281,7 @@ describe('the settings dialog', () => {
       answer.provider.variable = 'EMOD_AI_PROVIDER';
       answer.effort.variable = 'EMOD_AI_EFFORT';
 
-      AISettings.openDialog(answer, statusAnswer(''));
+      AISettings.openDialog(answer, statusAnswer());
 
       expect(fieldLabelled('Provider').value).toBe('openai');
       expect(fieldLabelled('Effort').value).toBe('high');
@@ -290,16 +290,36 @@ describe('the settings dialog', () => {
   });
 
   describe('source of the API key', () => {
-    it('shows the variable that gives the API key below the fields', () => {
-      AISettings.openDialog(openaiAnswer(), statusAnswer('OPENAI_API_KEY'));
+    it('shows the variable that gives the API key of the chosen provider below the fields', () => {
+      AISettings.openDialog(openaiAnswer(), statusAnswer({ anthropic: 'ANTHROPIC_API_KEY', openai: 'OPENAI_API_KEY' }));
 
       expect(dialogText()).toMatch(/Effort[\s\S]*API key\s*from OPENAI_API_KEY[\s\S]*Close/);
     });
 
-    it('says that no key is set when no variable gives one', () => {
-      AISettings.openDialog(openaiAnswer(), statusAnswer(''));
+    it('says that no key is set when no variable gives one for the chosen provider', () => {
+      AISettings.openDialog(openaiAnswer(), statusAnswer({ anthropic: 'ANTHROPIC_API_KEY' }));
 
       expect(dialogText()).toMatch(/Effort[\s\S]*API key\s*No key is set in the environment[\s\S]*Close/);
+    });
+
+    it('shows the source of the provider that the user chooses', () => {
+      AISettings.openDialog(openaiAnswer(), statusAnswer({ anthropic: 'ANTHROPIC_API_KEY' }));
+
+      choose('Provider', 'anthropic');
+      const anthropic = dialogText();
+      choose('Provider', 'openai');
+      const openai = dialogText();
+
+      expect([anthropic, openai]).toEqual([
+        expect.stringMatching(/API key\s*from ANTHROPIC_API_KEY/),
+        expect.stringMatching(/API key\s*No key is set in the environment/),
+      ]);
+    });
+
+    it('shows the source of the default provider when no provider is chosen', () => {
+      AISettings.openDialog(emptyAnswer(), statusAnswer({ anthropic: 'ANTHROPIC_API_KEY', openai: 'OPENAI_API_KEY' }));
+
+      expect(dialogText()).toMatch(/API key\s*from ANTHROPIC_API_KEY/);
     });
 
     it('shows the message of a configuration that refuses the settings in the place of the source', () => {
@@ -325,18 +345,18 @@ describe('the settings dialog', () => {
         const answer = openaiAnswer();
         answer.provider.variable = variable;
 
-        AISettings.openDialog(answer, statusAnswer(''));
+        AISettings.openDialog(answer, statusAnswer());
 
         expect(document.activeElement).toBe(fieldLabelled('Provider'));
       }
     });
 
     it('a second open while the dialog shows leaves one dialog, with the second answer', () => {
-      AISettings.openDialog(openaiAnswer(), statusAnswer(''));
+      AISettings.openDialog(openaiAnswer(), statusAnswer());
       const second = openaiAnswer();
       second.model.value = 'qwen2.5';
 
-      AISettings.openDialog(second, statusAnswer(''));
+      AISettings.openDialog(second, statusAnswer());
 
       expect(dialogs()).toHaveLength(1);
       expect(fieldLabelled('Model').value).toBe('qwen2.5');
@@ -408,14 +428,14 @@ describe('the settings dialog', () => {
       document.body.appendChild(other);
       other.focus();
 
-      AISettings.openDialog(openaiAnswer(), statusAnswer(''));
+      AISettings.openDialog(openaiAnswer(), statusAnswer());
       press('Escape');
 
       expect(document.activeElement).toBe(other);
     });
 
     it('closes a dialog with an error like a dialog with settings', () => {
-      AISettings.openDialog({ error: 'reading config file /x: is a directory' }, statusAnswer(''));
+      AISettings.openDialog({ error: 'reading config file /x: is a directory' }, statusAnswer());
 
       press('Escape');
 
@@ -426,7 +446,7 @@ describe('the settings dialog', () => {
   describe('save', () => {
     it('Save sends the value of each field to the service', () => {
       const service = waitingService();
-      AISettings.openDialog(openaiAnswer(), statusAnswer(''), service);
+      AISettings.openDialog(openaiAnswer(), statusAnswer(), service);
 
       type('Model', 'qwen2.5');
       choose('Effort', 'low');
@@ -456,7 +476,7 @@ describe('the settings dialog', () => {
 
     it('a refused save shows the error of the configuration, and the fields keep the values that the user typed', async () => {
       const service = waitingService();
-      AISettings.openDialog(openaiAnswer(), statusAnswer(''), service);
+      AISettings.openDialog(openaiAnswer(), statusAnswer(), service);
       type('Model', '');
       type('Cheap model', 'typed-cheap-model');
 
@@ -472,7 +492,7 @@ describe('the settings dialog', () => {
 
     it('a second refused save shows its error in the place of the first', async () => {
       const service = waitingService();
-      AISettings.openDialog(openaiAnswer(), statusAnswer(''), service);
+      AISettings.openDialog(openaiAnswer(), statusAnswer(), service);
 
       buttonNamed('Save').click();
       service.pendingSaves[0].reject(new Error('EMOD_AI_EFFORT has an invalid value "ultra"'));
@@ -487,7 +507,7 @@ describe('the settings dialog', () => {
 
     it('a Save pressed again while a save runs sends no second request, and Save sends again once the save is answered', async () => {
       const service = waitingService();
-      AISettings.openDialog(openaiAnswer(), statusAnswer(''), service);
+      AISettings.openDialog(openaiAnswer(), statusAnswer(), service);
 
       buttonNamed('Save').click();
       buttonNamed('Save').click();
@@ -501,20 +521,20 @@ describe('the settings dialog', () => {
 
     it('a save answered after its dialog closed leaves the dialog opened since then as the one dialog', async () => {
       const first = waitingService();
-      AISettings.openDialog(openaiAnswer(), statusAnswer(''), first);
+      AISettings.openDialog(openaiAnswer(), statusAnswer(), first);
       buttonNamed('Save').click();
       press('Escape');
-      AISettings.openDialog(openaiAnswer(), statusAnswer(''), waitingService());
+      AISettings.openDialog(openaiAnswer(), statusAnswer(), waitingService());
 
       first.pendingSaves[0].resolve(openaiAnswer());
       await flush();
-      AISettings.openDialog(openaiAnswer(), statusAnswer(''), waitingService());
+      AISettings.openDialog(openaiAnswer(), statusAnswer(), waitingService());
 
       expect(dialogs()).toHaveLength(1);
     });
 
     it('a dialog with an error offers no Save', () => {
-      AISettings.openDialog({ error: 'reading config file /x: is a directory' }, statusAnswer(''), waitingService());
+      AISettings.openDialog({ error: 'reading config file /x: is a directory' }, statusAnswer(), waitingService());
 
       expect(buttonNamed('Save')).toBeUndefined();
       expect(buttonNamed('Close')).toBeDefined();
@@ -528,7 +548,7 @@ describe('the settings dialog', () => {
 
     it('Check sends the value of each field to the service, also values that are not saved', () => {
       const service = waitingService();
-      AISettings.openDialog(openaiAnswer(), statusAnswer(''), service);
+      AISettings.openDialog(openaiAnswer(), statusAnswer(), service);
 
       type('Model', 'qwen2.5');
       choose('Effort', 'low');
@@ -546,7 +566,7 @@ describe('the settings dialog', () => {
 
     it('shows the text of the answer with its input tokens and its output tokens', async () => {
       const service = waitingService();
-      AISettings.openDialog(openaiAnswer(), statusAnswer(''), service);
+      AISettings.openDialog(openaiAnswer(), statusAnswer(), service);
 
       buttonNamed('Check').click();
       service.pendingChecks[0].resolve(checkAnswer('Hello there, friend.', 1207, 38));
@@ -558,7 +578,7 @@ describe('the settings dialog', () => {
 
     it('shows the error of an answer that holds one, and keeps the dialog open', async () => {
       const service = waitingService();
-      AISettings.openDialog(openaiAnswer(), statusAnswer(''), service);
+      AISettings.openDialog(openaiAnswer(), statusAnswer(), service);
 
       buttonNamed('Check').click();
       service.pendingChecks[0].reject(new Error('http://localhost:11434/v1/chat/completions answered 404 Not Found: model "qwen9" not found'));
@@ -570,7 +590,7 @@ describe('the settings dialog', () => {
 
     it('shows that the check runs until its answer arrives', async () => {
       const service = waitingService();
-      AISettings.openDialog(openaiAnswer(), statusAnswer(''), service);
+      AISettings.openDialog(openaiAnswer(), statusAnswer(), service);
 
       buttonNamed('Check').click();
       const whileRunning = dialogText();
@@ -583,7 +603,7 @@ describe('the settings dialog', () => {
 
     it('a second check shows its result in the place of the first', async () => {
       const service = waitingService();
-      AISettings.openDialog(openaiAnswer(), statusAnswer(''), service);
+      AISettings.openDialog(openaiAnswer(), statusAnswer(), service);
 
       buttonNamed('Check').click();
       service.pendingChecks[0].reject(new Error('model "qwen9" not found'));
@@ -598,7 +618,7 @@ describe('the settings dialog', () => {
 
     it('Check leaves the fields as they are', async () => {
       const service = waitingService();
-      AISettings.openDialog(openaiAnswer(), statusAnswer(''), service);
+      AISettings.openDialog(openaiAnswer(), statusAnswer(), service);
       type('Model', 'qwen2.5');
       type('Cheap model', 'typed-cheap-model');
       const before = fieldValues();
@@ -613,7 +633,7 @@ describe('the settings dialog', () => {
 
     it('a Check pressed again while a check runs sends no second request, and Check sends again once the check is answered', async () => {
       const service = waitingService();
-      AISettings.openDialog(openaiAnswer(), statusAnswer(''), service);
+      AISettings.openDialog(openaiAnswer(), statusAnswer(), service);
 
       buttonNamed('Check').click();
       buttonNamed('Check').click();
@@ -679,7 +699,7 @@ describe('the settings dialog', () => {
     });
 
     it('a dialog with an error offers no Check', () => {
-      AISettings.openDialog({ error: 'reading config file /x: is a directory' }, statusAnswer(''), waitingService());
+      AISettings.openDialog({ error: 'reading config file /x: is a directory' }, statusAnswer(), waitingService());
 
       expect(buttonNamed('Check')).toBeUndefined();
       expect(buttonNamed('Close')).toBeDefined();

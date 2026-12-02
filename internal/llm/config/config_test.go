@@ -628,6 +628,28 @@ func TestRequireAPIKey(t *testing.T) {
 	})
 }
 
+func TestAPIKeySources(t *testing.T) {
+	t.Run("sources", func(t *testing.T) {
+		t.Run("names EMOD_AI_API_KEY for each provider when it holds a key", func(t *testing.T) {
+			sources := config.APIKeySources(mapEnv(map[string]string{"EMOD_AI_API_KEY": "emod-key", "ANTHROPIC_API_KEY": "anthropic-key", "OPENAI_API_KEY": "openai-key"}))
+
+			require.Equal(t, map[string]string{"anthropic": "EMOD_AI_API_KEY", "openai": "EMOD_AI_API_KEY"}, sources)
+		})
+
+		t.Run("names the variable of each provider when only that variable holds a key", func(t *testing.T) {
+			sources := config.APIKeySources(mapEnv(map[string]string{"ANTHROPIC_API_KEY": "anthropic-key", "OPENAI_API_KEY": "openai-key"}))
+
+			require.Equal(t, map[string]string{"anthropic": "ANTHROPIC_API_KEY", "openai": "OPENAI_API_KEY"}, sources)
+		})
+
+		t.Run("answers no source for a provider whose variable holds no key", func(t *testing.T) {
+			sources := config.APIKeySources(mapEnv(map[string]string{"OPENAI_API_KEY": "openai-key"}))
+
+			require.Equal(t, map[string]string{"anthropic": "", "openai": "OPENAI_API_KEY"}, sources)
+		})
+	})
+}
+
 func TestSettings(t *testing.T) {
 	t.Run("with variables", func(t *testing.T) {
 		t.Run("gives each setting the value of its variable, and names the variable", func(t *testing.T) {

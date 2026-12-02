@@ -84,7 +84,7 @@ func (s *AIService) Status() string {
 
 	cfg, err := config.ResolveSettings(read, s.getenv)
 	if errors.Is(err, config.ErrNotConfigured) {
-		b, _ := json.Marshal(status{})
+		b, _ := json.Marshal(status{APIKeySources: config.APIKeySources(s.getenv)})
 		return string(b)
 	}
 	if err != nil {
@@ -92,12 +92,12 @@ func (s *AIService) Status() string {
 	}
 
 	b, _ := json.Marshal(status{
-		Configured:   true,
-		Provider:     cfg.Provider,
-		Model:        cfg.Model,
-		Host:         cfg.Host(),
-		TestedTier:   cfg.InTestedTier(),
-		APIKeySource: cfg.APIKeySource,
+		Configured:    true,
+		Provider:      cfg.Provider,
+		Model:         cfg.Model,
+		Host:          cfg.Host(),
+		TestedTier:    cfg.InTestedTier(),
+		APIKeySources: config.APIKeySources(s.getenv),
 	})
 
 	return string(b)
@@ -221,12 +221,12 @@ type settings struct {
 }
 
 type status struct {
-	Configured   bool   `json:"configured"`
-	Provider     string `json:"provider"`
-	Model        string `json:"model"`
-	Host         string `json:"host"`
-	TestedTier   bool   `json:"tested_tier"`
-	APIKeySource string `json:"api_key_source"`
+	Configured    bool              `json:"configured"`
+	Provider      string            `json:"provider"`
+	Model         string            `json:"model"`
+	Host          string            `json:"host"`
+	TestedTier    bool              `json:"tested_tier"`
+	APIKeySources map[string]string `json:"api_key_sources"`
 }
 
 type check struct {

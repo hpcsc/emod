@@ -60,10 +60,10 @@ const STYLE = `
   font-size: 11px;
 }
 .ai-settings-variable code,
-.ai-settings-key code {
+.ai-settings-api-key code {
   font-family: "SF Mono", "Fira Code", Menlo, Consolas, monospace;
 }
-.ai-settings-key {
+.ai-settings-api-key {
   display: grid;
   grid-template-columns: 96px 1fr;
   column-gap: 10px;
@@ -153,7 +153,7 @@ function addDialog(settings, status, service) {
     dialog.appendChild(element('p', { className: 'ai-settings-error', textContent: settings.error }));
   } else {
     controls = addFields(dialog, settings);
-    addKeySource(dialog, status);
+    addAPIKeySource(dialog, status, settings, controls.provider);
   }
 
   const actions = element('div', { className: 'ai-settings-actions' });
@@ -299,7 +299,7 @@ function addFields(dialog, settings) {
   });
 
   function showFieldsOfChosenProvider() {
-    const chosen = provider.control.value || settings.provider.default;
+    const chosen = chosenProvider(provider.control, settings);
     rows.forEach(function(entry) {
       entry.row.hidden = entry.field.providers.indexOf(chosen) === -1;
       showDefault(entry.control, settings[entry.field.key].defaults[chosen]);
@@ -316,23 +316,31 @@ function addFields(dialog, settings) {
   return controls;
 }
 
-function addKeySource(dialog, status) {
+function addAPIKeySource(dialog, status, settings, providerControl) {
   if (status.error) {
     dialog.appendChild(element('p', { className: 'ai-settings-error', textContent: status.error }));
     return;
   }
 
-  const line = element('p', { className: 'ai-settings-key' });
+  const line = element('p', { className: 'ai-settings-api-key' });
   line.appendChild(element('span', { textContent: 'API key' }));
   const source = element('span');
-  if (status.api_key_source) {
-    source.appendChild(document.createTextNode('from '));
-    source.appendChild(element('code', { textContent: status.api_key_source }));
-  } else {
-    source.textContent = 'No key is set in the environment';
-  }
   line.appendChild(source);
   dialog.appendChild(line);
+
+  function showSourceOfChosenProvider() {
+    const variable = status.api_key_sources[chosenProvider(providerControl, settings)];
+    source.textContent = variable ? 'from ' : 'No key is set in the environment';
+    if (variable) {
+      source.appendChild(element('code', { textContent: variable }));
+    }
+  }
+  providerControl.addEventListener('change', showSourceOfChosenProvider);
+  showSourceOfChosenProvider();
+}
+
+function chosenProvider(providerControl, settings) {
+  return providerControl.value || settings.provider.default;
 }
 
 function valuesOf(controls) {

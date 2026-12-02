@@ -1463,8 +1463,8 @@ describe('the shell asking for the AI settings', () => {
       .querySelector('input');
   }
 
-  function statusAnswer(source) {
-    return { configured: true, provider: 'openai', model: 'llama3.1', host: 'the OpenAI API', tested_tier: false, api_key_source: source };
+  function statusAnswer(openaiSource) {
+    return { configured: true, provider: 'openai', model: 'llama3.1', host: 'the OpenAI API', tested_tier: false, api_key_sources: { anthropic: '', openai: openaiSource } };
   }
 
   function buttonNamed(name) {
@@ -1518,7 +1518,7 @@ describe('the shell asking for the AI settings', () => {
     it('shows the source that the service answers at each open, also after a save', async () => {
       stub.answers.Settings = JSON.stringify(settingsAnswer('llama3.1'));
       stub.answers.SaveSettings = JSON.stringify(settingsAnswer('llama3.1'));
-      stub.answers.Status = JSON.stringify(statusAnswer('ANTHROPIC_API_KEY'));
+      stub.answers.Status = JSON.stringify(statusAnswer('EMOD_AI_API_KEY'));
       await requestSettings();
       const beforeSave = dialogs()[0].textContent;
 
@@ -1528,7 +1528,7 @@ describe('the shell asking for the AI settings', () => {
       await requestSettings();
 
       expect([beforeSave, dialogs()[0].textContent]).toEqual([
-        expect.stringContaining('from ANTHROPIC_API_KEY'),
+        expect.stringContaining('from EMOD_AI_API_KEY'),
         expect.stringContaining('from OPENAI_API_KEY'),
       ]);
     });

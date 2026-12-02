@@ -155,27 +155,20 @@ func ResolveSettings(settings Settings, getenv func(string) string) (Config, err
 	cheapModel := settings.CheapModel.Value
 	effortLevel := settings.Effort.Value
 	endpoint := settings.Endpoint.Value
-	apiKey := getenv(keyAPIKey)
+	emodAPIKey := getenv(keyAPIKey)
 
-	if provider+model+cheapModel+effortLevel+endpoint+apiKey == "" {
+	if provider+model+cheapModel+effortLevel+endpoint+emodAPIKey == "" {
 		return Config{}, ErrNotConfigured
 	}
 
 	if provider == "" {
 		provider = defaultProvider
 	}
-	providerAPIKey, known := apiKeyVariables[provider]
-	if !known {
+	if _, known := apiKeyVariables[provider]; !known {
 		return Config{}, fmt.Errorf("%s has an invalid value %q: accepted providers are %s and %s", keyProvider, provider, ProviderAnthropic, ProviderOpenAI)
 	}
 
-	apiKeySource := keyAPIKey
-	if apiKey == "" {
-		apiKey, apiKeySource = getenv(providerAPIKey), providerAPIKey
-	}
-	if apiKey == "" {
-		apiKeySource = ""
-	}
+	apiKey, apiKeySource := apiKeyOf(provider, getenv)
 
 	effort, err := parseEffort(effortLevel)
 	if err != nil {
@@ -208,6 +201,15 @@ func RequireAPIKey(cfg Config) error {
 		return fmt.Errorf("an API key is required: set %s or %s in the environment", keyAPIKey, apiKeyVariables[cfg.Provider])
 	}
 	return nil
+}
+
+func APIKeySources(getenv func(string) string) map[string]string {
+	sources := map[string]string{}
+	for provider := range apiKeyVariables {
+		_, sources[provider] = apiKeyOf(provider, getenv)
+	}
+
+	return sources
 }
 
 func ReadSettings(getenv func(string) string, filePath string) (Settings, error) {
@@ -269,6 +271,18 @@ func readSetting(getenv func(string) string, fileValues map[string]string, key s
 		return Setting{Value: v, Variable: key}
 	}
 	return Setting{Value: fileValues[key]}
+}
+
+func apiKeyOf(provider string, getenv func(string) string) (apiKey, source string) {
+	if value := getenv(keyAPIKey); value != "" {
+		return value, keyAPIKey
+	}
+	variable := apiKeyVariables[provider]
+	if value := getenv(variable); value != "" {
+		return value, variable
+	}
+
+	return "", ""
 }
 
 func defaultModel(provider string) string {

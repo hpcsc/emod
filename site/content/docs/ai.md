@@ -164,8 +164,8 @@ the same order as `emod ai status`.
 
 - A setting that an environment variable gives is read-only in the dialog, and the dialog names the
   variable. The variable wins over the config file, so Save does not change that setting.
-- Below the fields, the dialog shows the source of the API key, for example `from ANTHROPIC_API_KEY`, or
-  that no key is set in the environment. The dialog never shows the key.
+- Below the fields, the dialog shows the source of the API key for the provider in the dialog, for example
+  `from ANTHROPIC_API_KEY`, or that no key is set in the environment. The dialog never shows the key.
 - **Check** sends one small request with the values of the dialog, also before you save them. The dialog
   shows the answer of the model and its tokens, or the error of the provider. Check changes no field and
   writes no file.

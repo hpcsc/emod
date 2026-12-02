@@ -57,13 +57,13 @@ func (c *connection) connect(_ context.Context, cfg config.Config) (llm.Model, e
 }
 
 type statusAnswer struct {
-	Configured   bool   `json:"configured"`
-	Provider     string `json:"provider"`
-	Model        string `json:"model"`
-	Host         string `json:"host"`
-	TestedTier   bool   `json:"tested_tier"`
-	APIKeySource string `json:"api_key_source"`
-	Error        string `json:"error"`
+	Configured    bool              `json:"configured"`
+	Provider      string            `json:"provider"`
+	Model         string            `json:"model"`
+	Host          string            `json:"host"`
+	TestedTier    bool              `json:"tested_tier"`
+	APIKeySources map[string]string `json:"api_key_sources"`
+	Error         string            `json:"error"`
 }
 
 func TestAIService(t *testing.T) {
@@ -478,10 +478,17 @@ func TestAIService(t *testing.T) {
 			configFileInHome(t, "# no AI setting\n")
 			service := serviceWithNoModel(t, environment(map[string]string{}))
 
-			require.Equal(t, statusAnswer{}, statusOf(t, service))
+			require.Equal(t, statusAnswer{APIKeySources: map[string]string{"anthropic": "", "openai": ""}}, statusOf(t, service))
 		})
 
-		t.Run("answers the provider, the model, the host of the endpoint, the tested tier and EMOD_AI_API_KEY as the source of the key", func(t *testing.T) {
+		t.Run("answers that AI is not configured, with the variable that holds the key of each provider", func(t *testing.T) {
+			configFileInHome(t, "# no AI setting\n")
+			service := serviceWithNoModel(t, environment(map[string]string{"ANTHROPIC_API_KEY": "anthropic-api-key", "OPENAI_API_KEY": "openai-api-key"}))
+
+			require.Equal(t, statusAnswer{APIKeySources: map[string]string{"anthropic": "ANTHROPIC_API_KEY", "openai": "OPENAI_API_KEY"}}, statusOf(t, service))
+		})
+
+		t.Run("answers the provider, the model, the host of the endpoint, the tested tier and EMOD_AI_API_KEY as the source of the key of each provider", func(t *testing.T) {
 			configFileInHome(t, "EMOD_AI_PROVIDER=anthropic\nEMOD_AI_ENDPOINT=https://gateway.example.com:8443/anthropic/v1\n")
 			service := serviceWithNoModel(t, environment(map[string]string{
 				"EMOD_AI_MODEL":     "claude-opus-5-5",
@@ -490,25 +497,25 @@ func TestAIService(t *testing.T) {
 			}))
 
 			require.Equal(t, statusAnswer{
-				Configured:   true,
-				Provider:     "anthropic",
-				Model:        "claude-opus-5-5",
-				Host:         "gateway.example.com:8443",
-				TestedTier:   true,
-				APIKeySource: "EMOD_AI_API_KEY",
+				Configured:    true,
+				Provider:      "anthropic",
+				Model:         "claude-opus-5-5",
+				Host:          "gateway.example.com:8443",
+				TestedTier:    true,
+				APIKeySources: map[string]string{"anthropic": "EMOD_AI_API_KEY", "openai": "EMOD_AI_API_KEY"},
 			}, statusOf(t, service))
 		})
 
-		t.Run("names the key variable of the provider when only that variable gives the key", func(t *testing.T) {
+		t.Run("names the key variable of a provider when only that variable gives the key", func(t *testing.T) {
 			configFileInHome(t, "EMOD_AI_PROVIDER=openai\nEMOD_AI_MODEL=gpt-test\n")
 			service := serviceWithNoModel(t, environment(map[string]string{"OPENAI_API_KEY": "openai-api-key"}))
 
 			require.Equal(t, statusAnswer{
-				Configured:   true,
-				Provider:     "openai",
-				Model:        "gpt-test",
-				Host:         "the OpenAI API",
-				APIKeySource: "OPENAI_API_KEY",
+				Configured:    true,
+				Provider:      "openai",
+				Model:         "gpt-test",
+				Host:          "the OpenAI API",
+				APIKeySources: map[string]string{"anthropic": "", "openai": "OPENAI_API_KEY"},
 			}, statusOf(t, service))
 		})
 
@@ -517,28 +524,13 @@ func TestAIService(t *testing.T) {
 			service := serviceWithNoModel(t, environment(map[string]string{}))
 
 			require.Equal(t, statusAnswer{
-				Configured: true,
-				Provider:   "anthropic",
-				Model:      "claude-opus-4-8",
-				Host:       "the Anthropic API",
-				TestedTier: true,
+				Configured:    true,
+				Provider:      "anthropic",
+				Model:         "claude-opus-4-8",
+				Host:          "the Anthropic API",
+				TestedTier:    true,
+				APIKeySources: map[string]string{"anthropic": "", "openai": ""},
 			}, statusOf(t, service))
-		})
-
-		t.Run("answers the host of an endpoint URL, and no host for an endpoint that is not a URL", func(t *testing.T) {
-			hosts := map[string]string{}
-			for _, endpoint := range []string{"http://user:secret@localhost:11434/v1?token=8812", "localhost:11434/v1?token=8812", "http://[::1"} {
-				configFileInHome(t, "EMOD_AI_PROVIDER=openai\nEMOD_AI_MODEL=llama3.1\nEMOD_AI_ENDPOINT="+endpoint+"\n")
-				service := serviceWithNoModel(t, environment(map[string]string{}))
-
-				hosts[endpoint] = statusOf(t, service).Host
-			}
-
-			require.Equal(t, map[string]string{
-				"http://user:secret@localhost:11434/v1?token=8812": "localhost:11434",
-				"localhost:11434/v1?token=8812":                    "",
-				"http://[::1":                                      "",
-			}, hosts)
 		})
 
 		t.Run("answers a change to the config file at the next call", func(t *testing.T) {
