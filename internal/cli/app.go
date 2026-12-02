@@ -8,6 +8,7 @@ import (
 
 	"github.com/hpcsc/emod/internal/diagram"
 	"github.com/hpcsc/emod/internal/llm/config"
+	"github.com/hpcsc/emod/internal/llm/provider"
 	"github.com/hpcsc/emod/internal/query"
 	"github.com/hpcsc/emod/internal/release"
 	"github.com/hpcsc/emod/internal/version"
@@ -359,7 +360,7 @@ func NewApp() *urfave.Command {
 					&urfave.StringFlag{Name: "ai-endpoint", Usage: "Gateway URL to send model calls through (EMOD_AI_ENDPOINT)"},
 				},
 				Action: func(ctx context.Context, cmd *urfave.Command) error {
-					return reportExitError(RunAI(ctx, aiConfigLoader(cmd), connectModel))
+					return reportExitError(RunAI(ctx, aiConfigLoader(cmd), provider.Connect))
 				},
 				Commands: []*urfave.Command{
 					{

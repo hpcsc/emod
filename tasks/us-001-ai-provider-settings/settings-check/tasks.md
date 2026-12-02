@@ -88,13 +88,13 @@ the model, the cheap model and the effort of the configuration. `emod ai` connec
 output does not change. `connectModel` leaves `internal/cli`.
 
 **Acceptance Criteria:**
-- [ ] An `anthropic` configuration gives a model that sends its request to the endpoint of the
+- [x] An `anthropic` configuration gives a model that sends its request to the endpoint of the
   configuration with the key of the configuration, through a local `httptest` server.
-- [ ] An `openai` configuration gives a model that does the same through a local `httptest` server.
-- [ ] An error of the constructor of an adapter is answered as the error of `Connect`.
-- [ ] `internal/cli` holds no code that builds an adapter, and `TestAI` passes with no change to its
+- [x] An `openai` configuration gives a model that does the same through a local `httptest` server.
+- [x] An error of the constructor of an adapter is answered as the error of `Connect`.
+- [x] `internal/cli` holds no code that builds an adapter, and `TestAI` passes with no change to its
   expected values.
-- [ ] `TestIsolation` of `internal/llm` passes.
+- [x] `TestIsolation` of `internal/llm` passes.
 
 **Affected Files/Modules:**
 - `internal/llm/provider/provider.go` — new: `Connect`
