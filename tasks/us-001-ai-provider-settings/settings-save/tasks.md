@@ -255,12 +255,12 @@ When the configuration refuses the settings, the dialog shows the error and stay
 that the user typed.
 
 **Acceptance Criteria:**
-- [ ] Save sends the values of the fields of the dialog to `AIService.SaveSettings`.
-- [ ] A save that writes the file closes the dialog.
-- [ ] A refused save shows the error of the configuration in the dialog, and the fields keep the values
+- [x] Save sends the values of the fields of the dialog to `AIService.SaveSettings`.
+- [x] A save that writes the file closes the dialog.
+- [x] A refused save shows the error of the configuration in the dialog, and the fields keep the values
   that the user typed.
-- [ ] A Save pressed again while one save runs sends no second request.
-- [ ] `TestBindingNames` passes with `SaveSettings` called from `platform.desktop.js`.
+- [x] A Save pressed again while one save runs sends no second request.
+- [x] `TestBindingNames` passes with `SaveSettings` called from `platform.desktop.js`.
 
 **Affected Files/Modules:**
 - `internal/frontend/desktop/platform.desktop.js` — the function that calls `AIService.SaveSettings`

@@ -62,14 +62,34 @@ function buttonNamed(name) {
   return [...dialogs()[0].querySelectorAll('button')].find((button) => button.textContent === name);
 }
 
-function openOverPage() {
+function openOverPage(host) {
   document.body.innerHTML = '<button id="canvas-control">Fit</button>';
   document.getElementById('canvas-control').focus();
   const before = { body: document.body.innerHTML, head: document.head.innerHTML };
 
-  AISettings.openDialog(openaiAnswer());
+  AISettings.openDialog(openaiAnswer(), host);
 
   return before;
+}
+
+function type(name, value) {
+  const input = fieldLabelled(name);
+  input.value = value;
+  input.dispatchEvent(new Event('input', { bubbles: true }));
+}
+
+function flush() {
+  return new Promise((resolve) => setTimeout(resolve, 0));
+}
+
+function waitingHost() {
+  const host = { sent: [], answers: [] };
+  host.saveSettings = (values) => {
+    host.sent.push(values);
+    return new Promise((resolve, reject) => host.answers.push({ resolve: resolve, reject: reject }));
+  };
+
+  return host;
 }
 
 afterEach(() => {
@@ -354,6 +374,104 @@ describe('the settings dialog', () => {
       press('Escape');
 
       expect(dialogs()).toHaveLength(0);
+    });
+  });
+
+  describe('save', () => {
+    it('Save sends the value of each field to the host', () => {
+      const host = waitingHost();
+      AISettings.openDialog(openaiAnswer(), host);
+
+      type('Model', 'qwen2.5');
+      choose('Effort', 'low');
+      buttonNamed('Save').click();
+
+      expect(host.sent).toEqual([{
+        provider: { value: 'openai' },
+        endpoint: { value: 'http://localhost:11434/v1' },
+        model: { value: 'qwen2.5' },
+        cheap_model: { value: '' },
+        effort: { value: 'low' },
+      }]);
+    });
+
+    it('a save that writes the file closes the dialog and gives the focus back', async () => {
+      const host = waitingHost();
+      const before = openOverPage(host);
+
+      buttonNamed('Save').click();
+      host.answers[0].resolve(openaiAnswer());
+      await flush();
+
+      expect(dialogs()).toHaveLength(0);
+      expect({ body: document.body.innerHTML, head: document.head.innerHTML }).toEqual(before);
+      expect(document.activeElement.id).toBe('canvas-control');
+    });
+
+    it('a refused save shows the error of the configuration, and the fields keep the values that the user typed', async () => {
+      const host = waitingHost();
+      AISettings.openDialog(openaiAnswer(), host);
+      type('Model', '');
+      type('Cheap model', 'typed-cheap-model');
+
+      buttonNamed('Save').click();
+      host.answers[0].reject(new Error('EMOD_AI_MODEL is required for the openai provider'));
+      await flush();
+
+      expect(dialogs()).toHaveLength(1);
+      expect(dialogs()[0].querySelector('[role="alert"]').textContent).toBe('EMOD_AI_MODEL is required for the openai provider');
+      expect([fieldLabelled('Provider').value, fieldLabelled('Model').value, fieldLabelled('Cheap model').value])
+        .toEqual(['openai', '', 'typed-cheap-model']);
+    });
+
+    it('a second refused save shows its error in the place of the first', async () => {
+      const host = waitingHost();
+      AISettings.openDialog(openaiAnswer(), host);
+
+      buttonNamed('Save').click();
+      host.answers[0].reject(new Error('EMOD_AI_EFFORT has an invalid value "ultra"'));
+      await flush();
+      buttonNamed('Save').click();
+      host.answers[1].reject(new Error('EMOD_AI_PROVIDER has an invalid value "bedrock"'));
+      await flush();
+
+      expect([...dialogs()[0].querySelectorAll('[role="alert"]')].map((line) => line.textContent))
+        .toEqual(['EMOD_AI_PROVIDER has an invalid value "bedrock"']);
+    });
+
+    it('a Save pressed again while a save runs sends no second request, and Save sends again once the save is answered', async () => {
+      const host = waitingHost();
+      AISettings.openDialog(openaiAnswer(), host);
+
+      buttonNamed('Save').click();
+      buttonNamed('Save').click();
+      const whileRunning = host.sent.length;
+      host.answers[0].reject(new Error('EMOD_AI_MODEL is required for the openai provider'));
+      await flush();
+      buttonNamed('Save').click();
+
+      expect([whileRunning, host.sent.length]).toEqual([1, 2]);
+    });
+
+    it('a save answered after its dialog closed leaves the dialog opened since then as the one dialog', async () => {
+      const first = waitingHost();
+      AISettings.openDialog(openaiAnswer(), first);
+      buttonNamed('Save').click();
+      press('Escape');
+      AISettings.openDialog(openaiAnswer(), waitingHost());
+
+      first.answers[0].resolve(openaiAnswer());
+      await flush();
+      AISettings.openDialog(openaiAnswer(), waitingHost());
+
+      expect(dialogs()).toHaveLength(1);
+    });
+
+    it('a dialog with an error offers no Save', () => {
+      AISettings.openDialog({ error: 'reading config file /x: is a directory' }, waitingHost());
+
+      expect(buttonNamed('Save')).toBeUndefined();
+      expect(buttonNamed('Close')).toBeDefined();
     });
   });
 

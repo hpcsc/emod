@@ -558,7 +558,19 @@ Events.On('ai:settings-requested', openSettings);
 function openSettings() {
   return AIService.Settings().then(JSON.parse).catch(function(err) {
     return { error: err.message || String(err) };
-  }).then(AISettings.openDialog);
+  }).then(function(settings) {
+    AISettings.openDialog(settings, { saveSettings: saveSettings });
+  });
+}
+
+function saveSettings(values) {
+  return AIService.SaveSettings(JSON.stringify(values)).then(function(raw) {
+    const saved = JSON.parse(raw);
+    if (saved.error) {
+      throw new Error(saved.error);
+    }
+    return saved;
+  });
 }
 
 export { parseEmod, exportEmod, applyDiagram, tokenizeEmod, droppedFiles, saveFile, setWindowTitle, setWindowModified, rememberOpenedFile, watchOpenFile, resolveUnsavedEdits, resolveExternalChange, onFileOpened, onFilesDropped, onSaveRequested, onLeaveRequested, onOpenFileChanged, initialState, ready, isReady };

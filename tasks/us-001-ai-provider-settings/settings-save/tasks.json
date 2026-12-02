@@ -84,7 +84,7 @@
     },
     {
       "n": 5,
-      "done": false,
+      "done": true,
       "title": "Save the settings from the dialog",
       "language": "JavaScript",
       "testable": true,

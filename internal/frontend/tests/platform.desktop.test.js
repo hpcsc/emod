@@ -1497,4 +1497,58 @@ describe('the shell asking for the AI settings', () => {
 
     expect(dialogs()[0].textContent).toContain('the shell did not answer');
   });
+
+  describe('save', () => {
+    function saveButton() {
+      return [...dialogs()[0].querySelectorAll('button')].find((button) => button.textContent === 'Save');
+    }
+
+    function refusal() {
+      return dialogs()[0].querySelector('[role="alert"]').textContent;
+    }
+
+    it('Save sends the values of the dialog to the service, and a save that the service accepts closes the dialog', async () => {
+      stub.answers.Settings = JSON.stringify(settingsAnswer('llama3.1'));
+      stub.answers.SaveSettings = JSON.stringify(settingsAnswer('qwen2.5'));
+      await requestSettings();
+      modelField().value = 'qwen2.5';
+
+      saveButton().click();
+      await flush();
+
+      expect(stub.calls.map((call) => call[0])).toEqual(['Settings', 'SaveSettings']);
+      expect(JSON.parse(stub.calls[1][1])).toEqual({
+        provider: { value: 'openai' },
+        endpoint: { value: '' },
+        model: { value: 'qwen2.5' },
+        cheap_model: { value: '' },
+        effort: { value: '' },
+      });
+      expect(dialogs()).toHaveLength(0);
+    });
+
+    it('shows the error of an envelope that refuses the save, and keeps the dialog open', async () => {
+      stub.answers.Settings = JSON.stringify(settingsAnswer('llama3.1'));
+      stub.answers.SaveSettings = JSON.stringify({ error: 'EMOD_AI_EFFORT has an invalid value "ultra": accepted levels are low, medium, high, xhigh' });
+      await requestSettings();
+
+      saveButton().click();
+      await flush();
+
+      expect(dialogs()).toHaveLength(1);
+      expect(refusal()).toBe('EMOD_AI_EFFORT has an invalid value "ultra": accepted levels are low, medium, high, xhigh');
+    });
+
+    it('shows the reason when the call to save fails, and keeps the dialog open', async () => {
+      stub.answers.Settings = JSON.stringify(settingsAnswer('llama3.1'));
+      stub.answers.SaveSettings = new Error('the shell did not answer');
+      await requestSettings();
+
+      saveButton().click();
+      await flush();
+
+      expect(dialogs()).toHaveLength(1);
+      expect(refusal()).toBe('the shell did not answer');
+    });
+  });
 });

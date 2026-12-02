@@ -102,14 +102,14 @@ const STYLE = `
 
 let openedDialog = null;
 
-function openDialog(settings) {
+function openDialog(settings, host) {
   if (openedDialog) {
     openedDialog.close();
   }
-  openedDialog = addDialog(settings);
+  openedDialog = addDialog(settings, host);
 }
 
-function addDialog(settings) {
+function addDialog(settings, host) {
   const focusBefore = document.activeElement;
 
   const backdrop = element('div', { className: 'ai-settings-backdrop' });
@@ -122,17 +122,21 @@ function addDialog(settings) {
   dialog.appendChild(element('h2', { id: 'ai-settings-title', textContent: 'AI settings' }));
   backdrop.appendChild(dialog);
 
+  let controls = null;
   if (settings.error) {
     dialog.appendChild(element('p', { className: 'ai-settings-error', textContent: settings.error }));
   } else {
-    addFields(dialog, settings);
+    controls = addFields(dialog, settings);
   }
 
   const actions = element('div', { className: 'ai-settings-actions' });
+  dialog.appendChild(actions);
+  if (controls) {
+    addSaveButton(dialog, actions, controls, host, close);
+  }
   const closeButton = element('button', { type: 'button', textContent: 'Close' });
   closeButton.addEventListener('click', close);
   actions.appendChild(closeButton);
-  dialog.appendChild(actions);
 
   function keepKey(event) {
     event.stopPropagation();
@@ -152,7 +156,13 @@ function addDialog(settings) {
   document.body.appendChild(backdrop);
   (dialog.querySelector('input, select') || dialog).focus();
 
+  let closed = false;
+
   function close() {
+    if (closed) {
+      return;
+    }
+    closed = true;
     document.removeEventListener('keydown', keepKey, true);
     document.removeEventListener('focusin', keepFocus, true);
     backdrop.remove();
@@ -161,6 +171,36 @@ function addDialog(settings) {
   }
 
   return { close: close };
+}
+
+function addSaveButton(dialog, actions, controls, host, close) {
+  const saveButton = element('button', { type: 'button', textContent: 'Save' });
+  saveButton.addEventListener('click', save);
+  actions.appendChild(saveButton);
+
+  let saving = false;
+  let refusal = null;
+
+  function save() {
+    if (saving) {
+      return undefined;
+    }
+    saving = true;
+
+    return host.saveSettings(valuesOf(controls)).then(close, function(err) {
+      showRefusal(err.message || String(err));
+    }).finally(function() {
+      saving = false;
+    });
+  }
+
+  function showRefusal(message) {
+    if (!refusal) {
+      refusal = element('p', { className: 'ai-settings-error', role: 'alert' });
+      dialog.insertBefore(refusal, actions);
+    }
+    refusal.textContent = message;
+  }
 }
 
 function addFields(dialog, settings) {
@@ -183,6 +223,22 @@ function addFields(dialog, settings) {
   }
   provider.control.addEventListener('change', showFieldsOfChosenProvider);
   showFieldsOfChosenProvider();
+
+  const controls = { provider: provider.control };
+  rows.forEach(function(entry) {
+    controls[entry.field.key] = entry.control;
+  });
+
+  return controls;
+}
+
+function valuesOf(controls) {
+  const values = {};
+  Object.keys(controls).forEach(function(key) {
+    values[key] = { value: controls[key].value };
+  });
+
+  return values;
 }
 
 function fieldRow(field, setting) {
