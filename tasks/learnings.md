@@ -1914,3 +1914,52 @@ in this repo; append only learnings that generalise beyond the task that surface
 - Observed: task 5 — us-001-settings-save
 - Learning: A temporary probe.js in cmd/emod-desktop/frontend/static, loaded from index.html, can emit a shell event (ai:settings-requested), drive the dialog, read files through FileService.Read and write its findings with FileService.Write to a scratch path, so the check needs no CGO, no screenshot and no console. Build with task build:desktop, then add the probe and go build -tags production to another binary; run it with a scratch HOME and remove the probe after.
 - Apply when: checking a dialog, a save or another frontend flow of the desktop app in the built webview, where a jsdom suite with stub bindings cannot see the real binding round trip
+
+## A Wails v3 bound method whose first parameter is context.Context gets the context of the call, and its JS binding leaves it out
+- Type: constraint
+- Recorded: 2026-12-02
+- Observed: task 4
+- Learning: AIService.CheckSettings(ctx, request) generates CheckSettings(request) in cmd/emod-desktop/frontend/bindings/github.com/hpcsc/emod/internal/desktop/aiservice.js (read after task build:desktop), so bindings-stub.js and platform.desktop.js call it with the request alone, and the context ends when the page cancels the promise. The breakdown rated this medium certainty because no bound method took a context before; it was routine.
+- Apply when: adding a bound method to a service in internal/desktop that waits on a model or on the network
+
+## testing/synctest pins a deadline and a cancel of a model call with no real clock
+- Type: pattern
+- Recorded: 2026-12-02
+- Observed: task 4
+- Learning: Run the call inside synctest.Test with llm.NewUnresponsive(), which waits on ctx.Done(). With no deadline the bubble panics 'deadlock: all goroutines in bubble are blocked', so the test fails at once; with a deadline, time.Since(start) equals it exactly, which pins its length and not only the error text. For a cancel, start the call in a goroutine, call synctest.Wait(), cancel, then read the answer. Call t.Setenv and configFileInHome outside the bubble.
+- Apply when: testing a timeout or a cancel of a model call, or of another call that waits on a context
+
+## AIService hides the API key in the connection that NewAIService wraps, so a new model-calling method gets it for free
+- Type: convention
+- Recorded: 2026-12-02
+- Observed: task 4
+- Learning: NewAIService wraps the connect it gets: each llm.Model it returns is an apiKeyHidingModel that replaces the API key with [API key] in the text and the errors of Generate, and a connection error gets the same rule (apiKey.hideIn). A new method calls s.connect and hides nothing by hand. Two limits were decided in tasks/us-001-ai-provider-settings/decisions.md entry 11: a key shorter than 8 characters stays in the text, because a local server takes a placeholder such as ollama, and a masked form that a provider writes, such as sk-proj-****WXYZ, reaches the page.
+- Apply when: adding Edit, Ask, Review or another model-calling method to desktop.AIService, or when a design check or an audit raises an echo of the API key
+
+## A design-check fix that adds or renames a type records a new note, and each note gets its own design check
+- Type: recurring-finding
+- Recorded: 2026-12-02
+- Observed: this run
+- Learning: In us-001-settings-check two departures from the plan (the wire types status and check) became seven design checks: the fix for check added modelWithoutAPIKey, the check of that renamed it, and the check of the rename split out apiKey and renamed again. Each check cost one agent of about 80k tokens. Settle the type and its name before you record the note: answer a finding inside the existing types where one can hold the rule, and read naming.md and section 8 of go/architecture-principles.md before you name a new type.
+- Apply when: answering a design-check finding with a new type or a rename
+
+## Audit refuters run in a copy with no internal/frontend/node_modules and no internal/frontend/generated
+- Type: constraint
+- Recorded: 2026-12-02
+- Observed: this run
+- Learning: In each of the three rounds of us-001-settings-check the refuters could not run vitest, because npm ci needed an approval that nobody gave, and could not build internal/frontend, internal/pipeline, internal/viewer or cmd/emod, which embed generated/*. So each JS finding and gap rested on a static read, and the rounds repeated the gap. Run the JS check of a finding yourself, with vitest and an injected defect, before you act on it or report it as reproduced.
+- Apply when: reading audit findings or coverage_gaps about the JS in internal/frontend, or about a package that embeds internal/frontend/generated
+
+## This machine has no Ollama, so a stand-in OpenAI chat server on port 11434 checks the desktop Check
+- Type: constraint
+- Recorded: 2026-12-02
+- Observed: task 5
+- Learning: ollama is not installed and nothing listens on 11434. A python3 http.server of about 30 lines answered POST /v1/chat/completions for the model llama3.1 with choices and usage, answered 404 {"error":{"message":"model \"x\" not found, try pulling it first"}} for other models, and logged the path, the model and the Authorization header. With a probe module in the built app, it showed both answers, the tokens, the error and the key that Check sent. Run it with /usr/bin/python3 -I from the scratchpad, and stop it after the probe.
+- Apply when: a task's verification names a local Ollama server or another OpenAI-compatible endpoint
+
+## An accepted Save closes the AI settings dialog, so a criterion about what the dialog shows after a save holds only at the next open
+- Type: constraint
+- Recorded: 2026-12-02
+- Observed: task 3
+- Learning: The settings-save deliverable made an accepted Save close the dialog. Task 3 of settings-check asked that the dialog show the source of the API key after each save, which can only mean the next open: the dialog asks AIService.Status at each open, and the test opens it again after a save.
+- Apply when: decomposing a story that adds to the AI settings dialog, or writing a criterion about what the dialog shows after Save
