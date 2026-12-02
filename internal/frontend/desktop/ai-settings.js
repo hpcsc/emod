@@ -49,6 +49,15 @@ const STYLE = `
 .ai-settings label[hidden] {
   display: none;
 }
+.ai-settings-error {
+  margin: 0;
+  padding: 8px 10px;
+  border: 1px solid #e6b0aa;
+  border-radius: 4px;
+  background: #fdedec;
+  color: #922b21;
+  overflow-wrap: anywhere;
+}
 .ai-settings input,
 .ai-settings select {
   min-width: 0;
@@ -100,6 +109,38 @@ function openDialog(settings) {
   dialog.appendChild(element('h2', { id: 'ai-settings-title', textContent: 'AI settings' }));
   backdrop.appendChild(dialog);
 
+  if (settings.error) {
+    dialog.appendChild(element('p', { className: 'ai-settings-error', textContent: settings.error }));
+  } else {
+    addFields(dialog, settings);
+  }
+
+  const actions = element('div', { className: 'ai-settings-actions' });
+  const closeButton = element('button', { type: 'button', textContent: 'Close' });
+  closeButton.addEventListener('click', close);
+  actions.appendChild(closeButton);
+  dialog.appendChild(actions);
+
+  backdrop.addEventListener('keydown', function(event) {
+    event.stopPropagation();
+    if (event.key === 'Escape') {
+      close();
+    }
+  });
+
+  document.body.appendChild(backdrop);
+  (dialog.querySelector('select') || dialog).focus();
+
+  function close() {
+    backdrop.remove();
+    shown = null;
+    focusBefore.focus();
+  }
+
+  return { close: close };
+}
+
+function addFields(dialog, settings) {
   const provider = control(PROVIDER_FIELD, settings.provider);
   dialog.appendChild(row(PROVIDER_FIELD, provider));
 
@@ -118,30 +159,6 @@ function openDialog(settings) {
   }
   provider.addEventListener('change', showFieldsOfChosenProvider);
   showFieldsOfChosenProvider();
-
-  const actions = element('div', { className: 'ai-settings-actions' });
-  const closeButton = element('button', { type: 'button', textContent: 'Close' });
-  closeButton.addEventListener('click', close);
-  actions.appendChild(closeButton);
-  dialog.appendChild(actions);
-
-  backdrop.addEventListener('keydown', function(event) {
-    event.stopPropagation();
-    if (event.key === 'Escape') {
-      close();
-    }
-  });
-
-  document.body.appendChild(backdrop);
-  provider.focus();
-
-  function close() {
-    backdrop.remove();
-    shown = null;
-    focusBefore.focus();
-  }
-
-  return { close: close };
 }
 
 function row(field, fieldControl) {

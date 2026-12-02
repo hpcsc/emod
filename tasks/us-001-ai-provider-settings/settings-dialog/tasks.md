@@ -230,16 +230,16 @@ guard requires each field that the dialog reads off the settings answer to be a 
 `ai_service.go` writes.
 
 **Acceptance Criteria:**
-- [ ] The menu bar has an AI menu with the item Settings…, before the Window menu and the Help menu.
-- [ ] Settings… opens the dialog with the settings that `AIService.Settings` answers at that time.
-- [ ] An error answer opens the dialog with the error in it.
-- [ ] `TestShellEventNames`, `TestBindingNames` and `TestServiceRegistrations` pass with `AIService` and
+- [x] The menu bar has an AI menu with the item Settings…, before the Window menu and the Help menu.
+- [x] Settings… opens the dialog with the settings that `AIService.Settings` answers at that time.
+- [x] An error answer opens the dialog with the error in it.
+- [x] `TestShellEventNames`, `TestBindingNames` and `TestServiceRegistrations` pass with `AIService` and
   `ai:settings-requested` in them.
-- [ ] A guard fails when `build:desktop` does not copy a module that `platform.desktop.js` imports by a
+- [x] A guard fails when `build:desktop` does not copy a module that `platform.desktop.js` imports by a
   relative path. The guard reads the import, the source of the copy and its destination.
-- [ ] A guard fails when the dialog reads a field of the settings answer that `ai_service.go` does not
+- [x] A guard fails when the dialog reads a field of the settings answer that `ai_service.go` does not
   write.
-- [ ] The export block of `platform.desktop.js` is unchanged, and `TestDesktopIsolation` passes.
+- [x] The export block of `platform.desktop.js` is unchanged, and `TestDesktopIsolation` passes.
 
 **Affected Files/Modules:**
 - `cmd/emod-desktop/main.go` — the AI menu with Settings…; the registration of `AIService`

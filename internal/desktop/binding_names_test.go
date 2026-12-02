@@ -187,6 +187,25 @@ func TestServiceWireKeys(t *testing.T) {
 		require.Subset(t, written, read,
 			"platform.desktop.js reads a field of the saved file that file_service.go does not write")
 	})
+
+	t.Run("the settings dialog reads each setting the service writes, and no other", func(t *testing.T) {
+		written := jsonKeysWrittenFor(t, "ai_service.go", "settings")
+		read := settingsReadBy(t, "../frontend/desktop/ai-settings.js")
+
+		require.NotEmpty(t, written, "ai_service.go must tag the settings it puts on the wire")
+		require.ElementsMatch(t, written, read,
+			"ai-settings.js reads a setting that ai_service.go does not write, or shows no field for one it writes")
+	})
+
+	t.Run("every field the settings dialog reads off a setting is a key the service writes", func(t *testing.T) {
+		written := jsonKeysWrittenFor(t, "ai_service.go", "setting")
+		read := fieldsReadBy(t, "../frontend/desktop/ai-settings.js", `\bsetting`)
+
+		require.NotEmpty(t, written, "ai_service.go must tag the fields of a setting it puts on the wire")
+		require.NotEmpty(t, read, "ai-settings.js must read the fields of a setting")
+		require.Subset(t, written, read,
+			"ai-settings.js reads a field of a setting that ai_service.go does not write")
+	})
 }
 
 func jsonKeysWrittenFor(t *testing.T, path, structName string) []string {
@@ -199,6 +218,15 @@ func jsonKeysWrittenFor(t *testing.T, path, structName string) []string {
 	require.Len(t, body, 2, path+" must declare "+structName)
 
 	return uniqueMatchesIn(body[1], regexp.MustCompile("`json:\"(\\w+)\""))
+}
+
+func settingsReadBy(t *testing.T, path string) []string {
+	t.Helper()
+
+	fieldTableKeys := uniqueMatches(t, path, regexp.MustCompile(`\bkey: '(\w+)'`))
+	named := fieldsReadBy(t, path, `\bsettings`)
+
+	return uniqueMatchesIn(strings.Join(append(fieldTableKeys, named...), " "), regexp.MustCompile(`(\w+)`))
 }
 
 func fieldsReadBy(t *testing.T, path, receiver string) []string {

@@ -8,7 +8,7 @@
 export const calls = [];
 export const answers = {
   ParseEmod: '{}', ExportJSON: '{}', ExportEmod: '{}', ApplyDiagram: '{}', TokenizeEmod: '{}', Read: '{}', Write: '{}',
-  SetModified: undefined, Record: undefined, Open: '{}', Take: '', Watch: undefined, Stop: undefined,
+  SetModified: undefined, Record: undefined, Open: '{}', Take: '', Watch: undefined, Stop: undefined, Settings: '{}',
 };
 
 export const ModelService = {
@@ -96,4 +96,11 @@ function watchRequest(name, request, answer) {
 export const OpenFileWatch = {
   Watch: (path) => watchRequest('Watch', path, answers.Watch),
   Stop: () => watchRequest('Stop', '', answers.Stop),
+};
+
+export const AIService = {
+  Settings: () => {
+    calls.push(['Settings']);
+    return answers.Settings instanceof Error ? Promise.reject(answers.Settings) : Promise.resolve(answers.Settings);
+  },
 };

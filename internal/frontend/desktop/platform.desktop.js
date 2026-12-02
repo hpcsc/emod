@@ -4,7 +4,8 @@
 // web viewer and into the CLI binary. The desktop build assembles it into its
 // own frontend directory as platform.js.
 import { Application, Dialogs, Events, System, Window } from '/wails/runtime.js';
-import { FileService, ModelService, OpenFileWatch, OpenRequests, RecentFiles, WindowService } from '../bindings/github.com/hpcsc/emod/internal/desktop/index.js';
+import { AIService, FileService, ModelService, OpenFileWatch, OpenRequests, RecentFiles, WindowService } from '../bindings/github.com/hpcsc/emod/internal/desktop/index.js';
+import { showSettingsDialog } from './ai-settings.js';
 
 // The Go core is linked into the binary, so there is nothing to fetch and
 // nothing to wait for. The browser implementation's ready/isReady exist to gate
@@ -513,6 +514,14 @@ function takeOpenRequest(announced) {
       return Promise.reject(err);
     });
   });
+}
+
+Events.On('ai:settings-requested', openSettings);
+
+function openSettings() {
+  return AIService.Settings().then(JSON.parse).catch(function(err) {
+    return { error: err.message || String(err) };
+  }).then(showSettingsDialog);
 }
 
 // A gesture that has to name a model and then read it before it can deliver.

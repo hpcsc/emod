@@ -67,7 +67,7 @@
     },
     {
       "n": 4,
-      "done": false,
+      "done": true,
       "title": "Open the settings dialog from AI \u25b8 Settings\u2026",
       "language": "JavaScript",
       "testable": true,

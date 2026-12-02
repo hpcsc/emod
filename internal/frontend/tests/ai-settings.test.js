@@ -1,4 +1,4 @@
-import { describe, it, expect, afterEach } from 'vitest';
+import { describe, it, expect, afterEach, beforeAll, beforeEach } from 'vitest';
 import { readFileSync } from 'fs';
 import { resolve } from 'path';
 import { showSettingsDialog } from '../desktop/ai-settings.js';
@@ -204,10 +204,10 @@ describe('the settings dialog', () => {
       expect(document.activeElement).toBe(other);
     });
 
-    it('takes the focus into the dialog when it opens', () => {
+    it('takes the focus to the provider when it opens', () => {
       openOverPage();
 
-      expect(dialogs()[0].contains(document.activeElement)).toBe(true);
+      expect(document.activeElement).toBe(fieldLabelled('Provider'));
     });
 
     it('keeps the keys pressed in the dialog from the page', () => {
@@ -233,6 +233,66 @@ describe('the settings dialog', () => {
 
       expect(dialogs()).toHaveLength(1);
       expect(fieldLabelled('Model').value).toBe('qwen2.5');
+    });
+  });
+
+  describe('the AI menu', () => {
+    let stub;
+    let runtime;
+    beforeAll(async () => {
+      stub = await import('./bindings-stub.js');
+      runtime = await import('./wails-runtime-stub.js');
+      await import('../desktop/platform.desktop.js');
+    });
+
+    beforeEach(() => {
+      stub.calls.length = 0;
+    });
+
+    function requestSettings() {
+      return runtime.listeners['ai:settings-requested']();
+    }
+
+    it('Settings… opens the dialog with the settings that the service answers at that time', async () => {
+      stub.answers.Settings = JSON.stringify(openaiAnswer());
+      await requestSettings();
+      expect(fieldLabelled('Model').value).toBe('llama3.1');
+
+      const changed = openaiAnswer();
+      changed.model.value = 'qwen2.5';
+      stub.answers.Settings = JSON.stringify(changed);
+      await requestSettings();
+
+      expect(stub.calls).toEqual([['Settings'], ['Settings']]);
+      expect(dialogs()).toHaveLength(1);
+      expect(fieldLabelled('Model').value).toBe('qwen2.5');
+    });
+
+    it('an error answer opens the dialog with the error in it and no field', async () => {
+      stub.answers.Settings = JSON.stringify({ error: 'config file /home/u/.config/emod/config holds EMOD_AI_API_KEY: remove the line' });
+
+      await requestSettings();
+
+      expect(dialogs()).toHaveLength(1);
+      expect(dialogs()[0].textContent).toContain('config file /home/u/.config/emod/config holds EMOD_AI_API_KEY');
+      expect(dialogs()[0].querySelectorAll('input, select')).toHaveLength(0);
+    });
+
+    it('a call to the service that fails opens the dialog with the reason', async () => {
+      stub.answers.Settings = new Error('the shell did not answer');
+
+      await requestSettings();
+
+      expect(dialogs()[0].textContent).toContain('the shell did not answer');
+    });
+
+    it('the error answer can be closed like the settings', async () => {
+      stub.answers.Settings = JSON.stringify({ error: 'reading config file /x: is a directory' });
+      await requestSettings();
+
+      press('Escape');
+
+      expect(dialogs()).toHaveLength(0);
     });
   });
 

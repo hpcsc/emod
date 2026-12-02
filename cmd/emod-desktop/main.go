@@ -60,6 +60,18 @@ func applicationMenu(window *application.WebviewWindow, openRecent *application.
 	fileItems.AddSeparator()
 	menu.FindByLabel("File").GetSubmenu().Prepend(fileItems)
 
+	settings := application.NewMenuItem("Settings…").
+		OnClick(func(*application.Context) {
+			window.EmitEvent("ai:settings-requested")
+		})
+	ai := application.NewSubmenu("AI", application.NewMenuFromItems(settings))
+	// Menu has no insert, so Window and Help move to the end, after AI.
+	windowMenu := menu.FindByRole(application.WindowMenu)
+	helpMenu := menu.FindByRole(application.HelpMenu)
+	menu.RemoveMenuItem(windowMenu)
+	menu.RemoveMenuItem(helpMenu)
+	menu.Append(application.NewMenuFromItems(ai, windowMenu, helpMenu))
+
 	return menu
 }
 
@@ -160,6 +172,9 @@ func main() {
 		openRequests.Hold(event.Context().Filename())
 		window.EmitEvent("file:open-from-os-requested")
 	})
+
+	aiService := desktop.NewAIService(os.Getenv)
+	app.RegisterService(application.NewService(aiService))
 
 	openFileWatch := desktop.NewOpenFileWatch(&openFileEvents{window: window})
 	app.RegisterService(application.NewService(openFileWatch))
