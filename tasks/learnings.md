@@ -1886,3 +1886,31 @@ in this repo; append only learnings that generalise beyond the task that surface
 - Observed: task 2 — us-001-settings-save
 - Learning: A darwin deny-delete ACL ('/bin/chmod +a "$USER deny delete"') fails the rename, darwin only. A lowered RLIMIT_FSIZE fails the write of the working file part way with EFBIG on darwin and Linux, because the Go runtime ignores SIGXFSZ; it must run in a child test process (TestMain checks an environment variable, the leaf runs os.Args[0]), because in the test process the limit also stops go test writing testlog.txt ('file too large') in a cached run, while -count=1 hides it. internal/llm/config/write_unix_test.go has both shapes.
 - Apply when: testing the cleanup or the error arm of a write through a working file and a rename, or about to accept a mutant on such an arm as untestable
+
+## clerk mutants runs the tests in the package folder, so a mutant that loses a path join writes files there
+- Type: constraint
+- Recorded: 2026-12-02
+- Observed: task 2 — us-001-settings-save
+- Learning: A mutant that drops the join of a relative path resolves it against the working directory of the test, which is the real package folder, and the write lands there: one left internal/llm/config/other as an untracked file. A leaf that resolves relative paths calls t.Chdir(t.TempDir()) to a scratch folder that is not the folder of the link, so the stray write lands in a temp folder and the leaf can still fail.
+- Apply when: writing a test of code that resolves a relative path, a link or a working-directory-relative name, or finding an untracked file in a package folder after clerk mutants
+
+## A relative link resolved by hand joins its folder's real path, and a link-to-link leaf puts its hops at different depths
+- Type: recurring-finding
+- Recorded: 2026-12-02
+- Observed: task 2 — us-001-settings-save
+- Learning: filepath.Join cleans '..' by text, so joining a relative link to the text of its folder lands on another file when a folder above the link is itself a link; join it to filepath.EvalSymlinks of the folder of the link (config.resolveLinks). A leaf for a chain of relative links must put the hops at different depths, or a hop resolved against the wrong folder reaches the same file and the leaf cannot fail; two audit rounds raised these. desktop.resolveLinks joins by text for a link that names no file.
+- Apply when: following symbolic links by hand, such as a write that renames over the file that a link names, or writing a leaf about a chain of links
+
+## A criterion about the next call of a consumer that a later deliverable adds is guarded in that deliverable
+- Type: convention
+- Recorded: 2026-12-02
+- Observed: us-001-settings-save
+- Learning: US-001 says 'the next AI call of the app uses them with no restart', but in settings-save the desktop app makes no AI call: the first is Check in settings-check. settings-save could only guard that AIService.Settings answers the saved values from the same service, a proxy. Plan the guard of such a clause onto the deliverable that adds the consumer, and name the proxy in the earlier one.
+- Apply when: decomposing a story into deliverables when a criterion names a call, a reader or a consumer that a later deliverable builds, or closing such a criterion before that consumer exists
+
+## A probe module reports what it saw in the built app by writing JSON through FileService.Write
+- Type: pattern
+- Recorded: 2026-12-02
+- Observed: task 5 — us-001-settings-save
+- Learning: A temporary probe.js in cmd/emod-desktop/frontend/static, loaded from index.html, can emit a shell event (ai:settings-requested), drive the dialog, read files through FileService.Read and write its findings with FileService.Write to a scratch path, so the check needs no CGO, no screenshot and no console. Build with task build:desktop, then add the probe and go build -tags production to another binary; run it with a scratch HOME and remove the probe after.
+- Apply when: checking a dialog, a save or another frontend flow of the desktop app in the built webview, where a jsdom suite with stub bindings cannot see the real binding round trip
