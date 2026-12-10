@@ -850,15 +850,13 @@ func TestMCP(t *testing.T) {
 			require.Equal(t, map[string]any{"diagnostics": []any{}}, result.StructuredContent)
 		})
 
-		for _, path := range []string{"site/content/docs/mcp.md", "README.md"} {
-			t.Run(path+" shows the emod entry of the .mcp.json of the repository", func(t *testing.T) {
-				entry := repositoryRegistrations(t).MCPServers["emod"]
+		t.Run("the docs show the emod entry of the .mcp.json of the repository", func(t *testing.T) {
+			entry := repositoryRegistrations(t).MCPServers["emod"]
 
-				documented := documentedRegistrations(t, fileText(t, filepath.Join(repoRoot(t), path)))
+			documented := documentedRegistrations(t, fileText(t, filepath.Join(repoRoot(t), "site/content/docs/mcp.md")))
 
-				require.Contains(t, documented, entry)
-			})
-		}
+			require.Contains(t, documented, entry)
+		})
 
 		t.Run("the docs register emod mcp with a root in Claude Code, Claude Desktop, Cursor and Zed, and say that it needs no API key", func(t *testing.T) {
 			page := fileText(t, filepath.Join(repoRoot(t), "site/content/docs/mcp.md"))

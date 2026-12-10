@@ -6918,64 +6918,64 @@ describe('what a render hands the pipeline', () => {
 describe('the documentation of the source panel', () => {
   const read = (path) => readFileSync(resolve(__dirname, '../../..', path), 'utf-8').replace(/\s+/g, ' ');
 
-  it('says in the README that the panel revalidates once typing pauses, marks a stale diagram, and lists what emod validate reports', () => {
-    const paragraph = read('README.md').split('**The source panel**')[1].split('**')[0];
+  it('says in docs/desktop.md that the panel revalidates once typing pauses, marks a stale diagram, and lists what emod validate reports', () => {
+    const paragraph = read('docs/desktop.md').split('**The source panel**')[1].split('**')[0];
 
     expect(paragraph).toContain('Once typing pauses');
     expect(paragraph).toContain('`emod validate`');
     expect(paragraph).toContain('marked out of date');
   });
 
-  it('says in the README that a gutter marks each line carrying a diagnostic by its severity', () => {
-    const paragraph = read('README.md').split('**The source panel**')[1].split('**')[0];
+  it('says in docs/desktop.md that a gutter marks each line carrying a diagnostic by its severity', () => {
+    const paragraph = read('docs/desktop.md').split('**The source panel**')[1].split('**')[0];
 
     expect(paragraph).toContain('marks each line that carries a diagnostic, coloured for the most severe one there');
   });
 
-  it('says in the README that clicking a diagnostic puts the caret at its line and column', () => {
-    const paragraph = read('README.md').split('**The source panel**')[1].split('**')[0];
+  it('says in docs/desktop.md that clicking a diagnostic puts the caret at its line and column', () => {
+    const paragraph = read('docs/desktop.md').split('**The source panel**')[1].split('**')[0];
 
     expect(paragraph).toContain("puts the source panel's caret at the line and column the diagnostic names");
     expect(paragraph).toContain('applies to the whole file');
   });
 
-  it('says in the README that the panel colours its text as an editor running emod lsp does, and edits as a text field', () => {
-    const paragraph = read('README.md').split('**The source panel**')[1].split('**')[0];
+  it('says in docs/desktop.md that the panel colours its text as an editor running emod lsp does, and edits as a text field', () => {
+    const paragraph = read('docs/desktop.md').split('**The source panel**')[1].split('**')[0];
 
     expect(paragraph).toContain('The text is coloured as an editor running `emod lsp` colours it');
     expect(paragraph).toContain('Selecting, copying, pasting and undo work as in any text field');
   });
 
-  it("says in the README that the caret's line shows its diagnostics under the text", () => {
-    const paragraph = read('README.md').split('**The source panel**')[1].split('**')[0];
+  it("says in docs/desktop.md that the caret's line shows its diagnostics under the text", () => {
+    const paragraph = read('docs/desktop.md').split('**The source panel**')[1].split('**')[0];
 
     expect(paragraph).toContain('With the caret on a line that carries diagnostics, a line under the text shows each of them');
   });
 
-  it('says in the README that a diagram edit is written into the panel, that Save writes it, and that the first one lays out a file in the emod fmt layout', () => {
-    const paragraph = read('README.md').split('**The source panel**')[1].split('**')[0];
+  it('says in docs/desktop.md that a diagram edit is written into the panel, that Save writes it, and that the first one lays out a file in the emod fmt layout', () => {
+    const paragraph = read('docs/desktop.md').split('**The source panel**')[1].split('**')[0];
 
     expect(paragraph).toContain('is written into the source panel, and Save writes it');
     expect(paragraph).toContain('Dragging a block onto another slice moves it there, in the diagram and in the source');
     expect(paragraph).toContain('takes that layout on its first diagram edit, and the bar along the bottom says so');
   });
 
-  it('says in the README that Save writes the diagram edits and Export the diagram alone, and not that the two are still to be reconciled', () => {
-    const readme = read('README.md');
-    const paragraph = readme.split('Save and Export answer different questions.')[1].split('**')[0];
+  it('says in docs/desktop.md that Save writes the diagram edits and Export the diagram alone, and not that the two are still to be reconciled', () => {
+    const doc = read('docs/desktop.md');
+    const paragraph = doc.split('Save and Export answer different questions.')[1].split('**')[0];
 
     expect(paragraph).toContain('where every diagram edit has already been written');
     expect(paragraph).not.toContain('still to come');
-    expect(readme.split('What it does not do yet:')[1].split('.')[0]).not.toContain('diagram edit');
+    expect(doc.split('What it does not do yet:')[1].split('.')[0]).not.toContain('diagram edit');
   });
 
-  it('says in the README that a conflict between the diagram and the panel offers either side, and not that typing replaces a diagram edit', () => {
-    const readme = read('README.md');
-    const afterRender = readme.split('**Render** stays below the panel')[1].split('**')[0];
+  it('says in docs/desktop.md that a conflict between the diagram and the panel offers either side, and not that typing replaces a diagram edit', () => {
+    const doc = read('docs/desktop.md');
+    const afterRender = doc.split('**Render** stays below the panel')[1].split('**')[0];
 
     expect(afterRender).toContain('says that the two disagree and offers Keep diagram edits and Keep source edits');
     expect(afterRender).toContain('counts the diagram edits as unsaved');
-    expect(readme).not.toContain('typing replaces any change made on the diagram');
+    expect(doc).not.toContain('typing replaces any change made on the diagram');
   });
 
   it("says in the architecture page that GetTokens is the source panel's, and that the panel's colours come from it through tokenizeEmod", () => {

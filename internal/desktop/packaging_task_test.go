@@ -97,22 +97,22 @@ func TestPackagingTask(t *testing.T) {
 				"that macOS reads around the executable the linker already signed")
 	})
 
-	t.Run("the README names the bundle the task builds", func(t *testing.T) {
-		require.Contains(t, readRepoFile(t, "README.md"), strings.TrimPrefix(bundlePath, "./"),
-			"the README tells a reader to open a bundle package:desktop does not build")
+	t.Run("the desktop doc names the bundle the task builds", func(t *testing.T) {
+		require.Contains(t, readRepoFile(t, "docs/desktop.md"), strings.TrimPrefix(bundlePath, "./"),
+			"docs/desktop.md tells a reader to open a bundle package:desktop does not build")
 	})
 
 	// The story's headline behaviour, and the paragraph a later edit is most
 	// likely to shorten away. Its tokens are the three button labels, read out of
-	// the frontend rather than written here, so the README cannot go on promising
+	// the frontend rather than written here, so docs/desktop.md cannot go on promising
 	// a question whose buttons have been renamed.
-	t.Run("the README says what a double-click does to a model already open", func(t *testing.T) {
+	t.Run("the desktop doc says what a double-click does to a model already open", func(t *testing.T) {
 		// Scoped to the paragraph rather than the file: every label it names is
 		// also in the paragraph about dropping a file, so asserting them over the
-		// whole README passes with this paragraph deleted.
-		paragraph := captureIn(t, readRepoFile(t, "README.md"),
+		// whole doc passes with this paragraph deleted.
+		paragraph := captureIn(t, readRepoFile(t, "docs/desktop.md"),
 			regexp.MustCompile(`(?s)(\*\*Double-clicking [^\n]*\n.*?)\n\n`),
-			"the README must tell a reader that double-clicking a model opens it in emod")
+			"docs/desktop.md must tell a reader that double-clicking a model opens it in emod")
 
 		for _, label := range unsavedEditLabels(t) {
 			require.Contains(t, paragraph, label,
@@ -121,10 +121,10 @@ func TestPackagingTask(t *testing.T) {
 		}
 	})
 
-	t.Run("the README says what a change on disk does to the open file", func(t *testing.T) {
-		paragraph := captureIn(t, readRepoFile(t, "README.md"),
+	t.Run("the desktop doc says what a change on disk does to the open file", func(t *testing.T) {
+		paragraph := captureIn(t, readRepoFile(t, "docs/desktop.md"),
 			regexp.MustCompile(`(?s)(\*\*A change another program makes to the open file\*\*.*?)\n\n`),
-			"the README must tell a reader what the app does when another program changes the open file")
+			"docs/desktop.md must tell a reader what the app does when another program changes the open file")
 
 		for _, label := range externalChangeLabels(t) {
 			require.Contains(t, paragraph, label,
@@ -133,37 +133,37 @@ func TestPackagingTask(t *testing.T) {
 		}
 	})
 
-	t.Run("the README says what makes macOS open a model in emod", func(t *testing.T) {
-		readme := readRepoFile(t, "README.md")
+	t.Run("the desktop doc says what makes macOS open a model in emod", func(t *testing.T) {
+		doc := readRepoFile(t, "docs/desktop.md")
 
-		require.Contains(t, readme, exportedIdentifier(t),
+		require.Contains(t, doc, exportedIdentifier(t),
 			"a reader whose double-click does nothing needs the type name to check against, and it is "+
 				"the one the bundle exports rather than a name this file could invent")
-		require.Contains(t, readme, "mdls -name kMDItemContentType",
+		require.Contains(t, doc, "mdls -name kMDItemContentType",
 			"the association is invisible until macOS has seen the bundle, so the reader needs the one "+
 				"command that says whether it has")
 	})
 
-	t.Run("the README says how to reach emod for a JSON file, and what it costs", func(t *testing.T) {
-		readme := readRepoFile(t, "README.md")
+	t.Run("the desktop doc says how to reach emod for a JSON file, and what it costs", func(t *testing.T) {
+		doc := readRepoFile(t, "docs/desktop.md")
 
-		require.Contains(t, readme, "Open With",
+		require.Contains(t, doc, "Open With",
 			"emod is offered for .json rather than given it, so this menu is the only way to reach it")
-		require.Contains(t, readme, "Get Info",
+		require.Contains(t, doc, "Get Info",
 			"the Finder route that changes which application opens a file starts here")
-		require.Contains(t, readme, "Change All",
+		require.Contains(t, doc, "Change All",
 			"and this is the button that changes it for every .json on the machine, which a reader "+
 				"must choose deliberately rather than meet by accident")
 	})
 
-	t.Run("the README gives a downloaded copy its way past Gatekeeper", func(t *testing.T) {
-		readme := readRepoFile(t, "README.md")
+	t.Run("the desktop doc gives a downloaded copy its way past Gatekeeper", func(t *testing.T) {
+		doc := readRepoFile(t, "docs/desktop.md")
 
-		require.Contains(t, readme, "xattr -dr com.apple.quarantine",
+		require.Contains(t, doc, "xattr -dr com.apple.quarantine",
 			"an unsigned bundle that arrived through a browser will not open until the "+
 				"quarantine attribute is gone, and this command is the only way out that does "+
 				"not depend on a settings pane's wording")
-		require.Contains(t, readme, "Open Anyway",
+		require.Contains(t, doc, "Open Anyway",
 			"the other way out is the one a reader who will not open a terminal needs")
 	})
 }

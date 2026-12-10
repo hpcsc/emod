@@ -37,4 +37,4 @@ task build:desktop   # assembles the frontend, generates bindings, builds
 
 The desktop app reaches the Go pipeline directly instead of through WebAssembly, and can open,
 watch and save `.emod` files through the operating system. Packaging it as a macOS app is
-described in the [repository README](https://github.com/hpcsc/emod#desktop-app).
+described in [docs/desktop.md](https://github.com/hpcsc/emod/blob/main/docs/desktop.md).
