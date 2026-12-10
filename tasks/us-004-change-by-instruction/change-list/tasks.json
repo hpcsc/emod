@@ -48,7 +48,7 @@
     },
     {
       "n": 3,
-      "done": false,
+      "done": true,
       "title": "Propose a change about a focus, with its list of changes",
       "language": "Go",
       "testable": true,

@@ -52,6 +52,56 @@ func addCurrency() edit.Request {
 	return edit.Request{Instruction: "Add the currency of the payment.", Source: cleanSource, Filename: filename}
 }
 
+const extendHoldSliceWithSpecs = `    slice "Extend a Hold" {
+      command "ExtendHold" {
+        description = "Guest keeps a held room for one more day"
+
+        fields {
+          holdId = required(string)
+        }
+      }
+
+      event "HoldExtended" {
+        type = "com.hotel.reservations.hold-extended"
+
+        fields {
+          holdId     = required(string)
+          roomId     = required(string)
+          extendedAt = required(timestamp)
+        }
+      }
+
+      flow = <<-FLOW
+        command -> event:    ExtendHold -> HoldExtended
+        command -> rejected: ExtendHold -> HoldExtendedOnce
+      FLOW
+
+      spec "extends an outstanding hold" {
+        given = [RoomHeld({ holdId = "H-3391" })]
+        when  = ExtendHold({ holdId = "H-3391" })
+        then  = [HoldExtended({ holdId = "H-3391", roomId = "204", extendedAt = "2026-07-31T09:00:00Z" })]
+      }
+
+      spec "refuses a second extension" {
+        given = [RoomHeld({ holdId = "H-3391" }), HoldExtended({ holdId = "H-3391" })]
+        when  = ExtendHold({ holdId = "H-3391" })
+        then  = rejected(HoldExtendedOnce)
+      }
+    }
+
+`
+
+func hotelWithHoldExtensionAndSpecs(t *testing.T) string {
+	t.Helper()
+	extended := replaced(t, hotel(t), "      HoldReleasedOnce          = \"A hold is released exactly once\"\n",
+		"      HoldReleasedOnce          = \"A hold is released exactly once\"\n"+holdExtendedOnce)
+	return replaced(t, extended, `    slice "Release Hold" {`, extendHoldSliceWithSpecs+`    slice "Release Hold" {`)
+}
+
+func extendHold(t *testing.T, focus *edit.Focus) edit.Request {
+	return edit.Request{Instruction: "A guest can extend a hold once, by one more day.", Source: hotel(t), Filename: "hotel.emod", Focus: focus}
+}
+
 func lines(diff, prefix string) []string {
 	var matching []string
 	for _, line := range strings.Split(diff, "\n") {
@@ -190,6 +240,55 @@ func TestPropose(t *testing.T) {
 		})
 	})
 
+	t.Run("changes", func(t *testing.T) {
+		t.Run("a proposal that adds the invariant HoldExtendedOnce and the slice Extend a Hold, with RoomHeld as the focus, lists both as added and in focus", func(t *testing.T) {
+			proposed := hotelWithHoldExtensionAndSpecs(t)
+			require.Empty(t, oracle.Check(proposed, "hotel.emod"))
+			model := llm.NewFake(answer(fenced(proposed), 1, 1))
+
+			proposal, err := edit.Propose(context.Background(), model, llm.EffortMedium, extendHold(t, &edit.Focus{Kind: "event", Name: "RoomHeld"}))
+			require.NoError(t, err)
+
+			require.Equal(t, []edit.Change{
+				inFocus("added", "invariant", "HoldExtendedOnce"),
+				inFocus("added", "slice", "Extend a Hold"),
+				inFocus("added", "command", "ExtendHold"),
+				inFocus("added", "event", "HoldExtended"),
+				inFocus("added", "spec", "extends an outstanding hold"),
+				inFocus("added", "spec", "refuses a second extension"),
+			}, proposal.Changes)
+		})
+
+		t.Run("a proposal that also changes the screen ReservationForm, with RoomHeld as the focus, marks the screen outside the focus", func(t *testing.T) {
+			proposed := replaced(t, hotelWithHoldExtensionAndSpecs(t), "screen \"ReservationForm\" {\n}\n", "screen \"ReservationForm\" {\n  description = \"Books a room\"\n}\n")
+			require.Empty(t, oracle.Check(proposed, "hotel.emod"))
+			model := llm.NewFake(answer(fenced(proposed), 1, 1))
+
+			proposal, err := edit.Propose(context.Background(), model, llm.EffortMedium, extendHold(t, &edit.Focus{Kind: "event", Name: "RoomHeld"}))
+			require.NoError(t, err)
+
+			require.Equal(t, []edit.Change{
+				outside("changed", "screen", "ReservationForm"),
+				inFocus("added", "invariant", "HoldExtendedOnce"),
+				inFocus("added", "slice", "Extend a Hold"),
+				inFocus("added", "command", "ExtendHold"),
+				inFocus("added", "event", "HoldExtended"),
+				inFocus("added", "spec", "extends an outstanding hold"),
+				inFocus("added", "spec", "refuses a second extension"),
+			}, proposal.Changes)
+		})
+
+		t.Run("a proposal whose source equals the sent source lists no change", func(t *testing.T) {
+			model := llm.NewFake(answer(fenced(hotel(t)), 1, 1))
+
+			proposal, err := edit.Propose(context.Background(), model, llm.EffortMedium, extendHold(t, &edit.Focus{Kind: "event", Name: "RoomHeld"}))
+			require.NoError(t, err)
+
+			require.True(t, proposal.Converged)
+			require.Empty(t, proposal.Changes)
+		})
+	})
+
 	t.Run("notes", func(t *testing.T) {
 		t.Run("an answer with no text outside its fenced block has empty notes", func(t *testing.T) {
 			model := llm.NewFake(answer("\n"+fenced(currencySource)+"\n", 1, 1))
@@ -270,6 +369,34 @@ func TestPropose(t *testing.T) {
 			content := model.Requests()[0].Messages[0].Content
 			require.Contains(t, content, source)
 			require.Contains(t, content, "Add the currency of the payment.")
+		})
+
+		t.Run("with a focus, the user turn names the kind and the name of the focus", func(t *testing.T) {
+			unfocused := llm.NewFake(answer(fenced(hotel(t)), 1, 1))
+			_, err := edit.Propose(context.Background(), unfocused, llm.EffortMedium, extendHold(t, nil))
+			require.NoError(t, err)
+			focused := llm.NewFake(answer(fenced(hotel(t)), 1, 1))
+			_, err = edit.Propose(context.Background(), focused, llm.EffortMedium, extendHold(t, &edit.Focus{Kind: "event", Name: "RoomHeld"}))
+			require.NoError(t, err)
+
+			without := unfocused.Requests()[0].Messages[0].Content
+			with := focused.Requests()[0].Messages[0].Content
+			require.Greater(t, strings.Count(with, "RoomHeld"), strings.Count(without, "RoomHeld"))
+			require.Greater(t, strings.Count(with, "event"), strings.Count(without, "event"))
+		})
+
+		t.Run("with no focus, the user turn holds no line that the user turn with a focus does not hold", func(t *testing.T) {
+			unfocused := llm.NewFake(answer(fenced(hotel(t)), 1, 1))
+			_, err := edit.Propose(context.Background(), unfocused, llm.EffortMedium, extendHold(t, nil))
+			require.NoError(t, err)
+			focused := llm.NewFake(answer(fenced(hotel(t)), 1, 1))
+			_, err = edit.Propose(context.Background(), focused, llm.EffortMedium, extendHold(t, &edit.Focus{Kind: "event", Name: "RoomHeld"}))
+			require.NoError(t, err)
+
+			withFocus := strings.Split(focused.Requests()[0].Messages[0].Content, "\n")
+			for _, line := range strings.Split(unfocused.Requests()[0].Messages[0].Content, "\n") {
+				require.Contains(t, withFocus, line)
+			}
 		})
 
 		t.Run("each request to the model has the effort given", func(t *testing.T) {

@@ -24,11 +24,13 @@ type Request struct {
 	Instruction string
 	Source      string
 	Filename    string
+	Focus       *Focus
 }
 
 type Proposal struct {
 	Source    string
 	Diff      string
+	Changes   []Change
 	Added     []*diagnostic.Entry
 	Removed   []*diagnostic.Entry
 	Converged bool
@@ -38,7 +40,7 @@ type Proposal struct {
 }
 
 func Propose(ctx context.Context, model llm.Model, effort llm.Effort, request Request) (Proposal, error) {
-	baseline := oracle.Check(request.Source, request.Filename)
+	sent, baseline := oracle.Run(request.Source, request.Filename)
 	outcome, err := repair.Generate(ctx, model, llm.GenerateRequest{
 		System:   grounding.Text() + "\n" + editPrompt,
 		Messages: []llm.Message{{Role: "user", Content: userTurn(request)}},
@@ -52,10 +54,12 @@ func Propose(ctx context.Context, model llm.Model, effort llm.Effort, request Re
 	if strings.TrimSpace(outcome.Source) != "" {
 		removed = diagnostic.Removed(baseline, oracle.Check(outcome.Source, request.Filename))
 	}
+	proposed, _ := oracle.Parse(outcome.Source, request.Filename)
 
 	return Proposal{
 		Source:    outcome.Source,
 		Diff:      textdiff.Unified(request.Source, outcome.Source),
+		Changes:   Changes(sent, proposed, request.Focus),
 		Added:     relabeled(outcome.Diagnostics, request.Filename),
 		Removed:   removed,
 		Converged: outcome.Converged,
@@ -72,6 +76,9 @@ func userTurn(request Request) string {
 	}
 	fmt.Fprintf(&builder, "The emod source of the model:\n\n```hcl\n%s\n```\n\n", strings.TrimSuffix(request.Source, "\n"))
 	fmt.Fprintf(&builder, "The instruction:\n\n%s\n", request.Instruction)
+	if request.Focus != nil {
+		fmt.Fprintf(&builder, "\nThe user selected the %s %s in the diagram. The instruction is about that element.\n", request.Focus.Kind, request.Focus.Name)
+	}
 	return builder.String()
 }
 

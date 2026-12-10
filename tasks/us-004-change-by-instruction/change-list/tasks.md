@@ -185,12 +185,12 @@ the element that the instruction is about; with none, the prompt names no focus.
 of changes from the sent source to its source, each marked in or outside the focus.
 
 **Acceptance Criteria:**
-- [ ] With the event `RoomHeld` as the focus, the user turn names the kind and the name of the focus.
-- [ ] With no focus, the user turn names no element as the focus, and no leaf pins the sentences of the
+- [x] With the event `RoomHeld` as the focus, the user turn names the kind and the name of the focus.
+- [x] With no focus, the user turn names no element as the focus, and no leaf pins the sentences of the
   prompt.
-- [ ] A proposal that adds the invariant `HoldExtendedOnce` and the slice `Extend a Hold`, with `RoomHeld` as
+- [x] A proposal that adds the invariant `HoldExtendedOnce` and the slice `Extend a Hold`, with `RoomHeld` as
   the focus, lists both as added and in focus.
-- [ ] A proposal whose source equals the sent source lists no change.
+- [x] A proposal whose source equals the sent source lists no change.
 
 **Affected Files/Modules:**
 - `internal/ai/edit/edit.go` — the focus in the request and the prompt, the changes in the proposal
