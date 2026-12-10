@@ -331,6 +331,10 @@ function mount(container, store, edit) {
       shownProposal = null;
     }
   }
+
+  function showAttempt() {}
+
+  return { showAttempt: showAttempt };
 }
 
 function proposalView(proposal, focus, decisions) {

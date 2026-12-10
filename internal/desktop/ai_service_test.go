@@ -1930,6 +1930,22 @@ func TestAIMenuImplementation(t *testing.T) {
 	})
 }
 
+func TestAIProgressListenerImplementation(t *testing.T) {
+	t.Run("the shell gives the AI service the listener that emits each report to the page as ai:progress", func(t *testing.T) {
+		source, err := os.ReadFile("../../cmd/emod-desktop/main.go")
+		require.NoError(t, err)
+
+		service := regexp.MustCompile(`desktop\.NewAIService\(([^\n]*)\)\n`).FindStringSubmatch(string(source))
+		require.Len(t, service, 2, "main.go must build the AI service with desktop.NewAIService")
+		require.Contains(t, service[1], "&aiProgressEvents{window: window}",
+			"an AI service with no listener shows the page no attempt of a call")
+
+		attemptEnded := methodBody(t, "../../cmd/emod-desktop/ai_progress_events.go", "aiProgressEvents", "AttemptEnded")
+		require.Contains(t, attemptEnded, `EmitEvent("ai:progress", report)`,
+			"the page decodes the report of an attempt as the service wrote it")
+	})
+}
+
 var (
 	paymentSource  = test.BillingPayments
 	currencySource = strings.Replace(test.BillingPayments, "          amount = required(int)\n        }\n      }\n\n      flow",

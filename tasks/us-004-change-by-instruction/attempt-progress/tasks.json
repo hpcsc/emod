@@ -47,7 +47,7 @@
     },
     {
       "n": 3,
-      "done": false,
+      "done": true,
       "title": "Emit `ai:progress` from the shell and give it to the AI panel",
       "language": "Go",
       "testable": true,

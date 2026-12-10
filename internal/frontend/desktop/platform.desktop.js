@@ -571,6 +571,8 @@ function mountAIPanel(store) {
 
 Events.On('ai:panel-requested', togglePanel);
 
+Events.On('ai:progress', function(event) { return AIPanel.showAttempt(JSON.parse(event.data)); });
+
 function togglePanel() {
   return answerOf(AIService.Status()).then(function(status) {
     AIPanel.showStatus(status);

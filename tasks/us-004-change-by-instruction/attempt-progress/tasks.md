@@ -171,10 +171,10 @@ the connection that hides the API key.
 panel.
 
 **Acceptance Criteria:**
-- [ ] `TestShellEventNames` passes, with `ai:progress` emitted by `cmd/emod-desktop` and subscribed to by
+- [x] `TestShellEventNames` passes, with `ai:progress` emitted by `cmd/emod-desktop` and subscribed to by
   `platform.desktop.js`.
-- [ ] An `ai:progress` event in `platform.desktop.test.js` reaches the panel as the decoded report.
-- [ ] `task build:desktop` and the production build of `cmd/emod-desktop` succeed.
+- [x] An `ai:progress` event in `platform.desktop.test.js` reaches the panel as the decoded report.
+- [x] `task build:desktop` and the production build of `cmd/emod-desktop` succeed.
 
 **Affected Files/Modules:**
 - `cmd/emod-desktop/ai_progress_events.go` — new: the listener that emits `ai:progress`

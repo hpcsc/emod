@@ -7,10 +7,12 @@ import { describe, it, expect, vi, beforeAll, beforeEach, afterEach } from 'vite
 let desktop;
 let stub;
 let runtime;
+let panel;
 beforeAll(async () => {
   stub = await import('./bindings-stub.js');
   runtime = await import('./wails-runtime-stub.js');
   desktop = await import('../desktop/platform.desktop.js');
+  panel = await import('../desktop/ai-panel.js');
 });
 
 beforeEach(async () => {
@@ -1767,6 +1769,41 @@ describe('a Send in the AI panel', () => {
 
       expect({ open: isPanelOpen(), lines: panelLines() }).toEqual({ open: true, lines: ['AI', 'openai · llama3.1 · localhost:11434', 'This session: 14210 input tokens, 5120 output tokens'] });
     });
+  });
+});
+
+describe('the shell reporting an attempt of an AI call', () => {
+  const REPORT = {
+    call: 3,
+    attempt: 1,
+    max_attempts: 4,
+    added: [{ file: 'hotel.emod', line: 9, rule: 'command-past-tense', severity: 'warning', message: 'command "HoldExtended" appears to be past tense' }],
+  };
+
+  afterEach(() => {
+    document.body.innerHTML = '';
+  });
+
+  it('gives the AI panel the report that the shell emits, decoded', async () => {
+    await mountWithStatus(configuredStatus());
+    const shown = [];
+    const showAttempt = vi.spyOn(panel.AIPanel, 'showAttempt').mockImplementation((report) => shown.push(report));
+
+    try {
+      await Promise.resolve(runtime.listeners['ai:progress']({ data: JSON.stringify(REPORT) })).then(flush);
+    } finally {
+      showAttempt.mockRestore();
+    }
+
+    expect(shown).toEqual([REPORT]);
+  });
+
+  it('throws nothing for a report when no AI panel is mounted', async () => {
+    vi.resetModules();
+    const unmountedRuntime = await import('./wails-runtime-stub.js');
+    await import('../desktop/platform.desktop.js');
+
+    expect(() => unmountedRuntime.listeners['ai:progress']({ data: JSON.stringify(REPORT) })).not.toThrow();
   });
 });
 

@@ -82,7 +82,7 @@ function mount(store, service) {
   panel.appendChild(header);
   const whereModelSourceGoes = element('p', { className: 'ai-panel-model-source' });
   panel.appendChild(whereModelSourceGoes);
-  AIChat.mount(panel, store, function(request) {
+  const chat = AIChat.mount(panel, store, function(request) {
     return editAfterStatus(service, request);
   });
   row.appendChild(panel);
@@ -90,6 +90,7 @@ function mount(store, service) {
   mounted = {
     row: row,
     panel: panel,
+    chat: chat,
     providerModelHost: providerModelHost,
     sessionTokensLine: sessionTokensLine,
     notice: notice,
@@ -151,6 +152,13 @@ function showStatusAfterSave(status) {
   }
 }
 
+function showAttempt(report) {
+  if (!isMounted()) {
+    return;
+  }
+  mounted.chat.showAttempt(report);
+}
+
 function toggle() {
   if (!isMounted()) {
     return;
@@ -194,5 +202,6 @@ export const AIPanel = {
   mount,
   showStatus,
   showStatusAfterSave,
+  showAttempt,
   toggle,
 };
