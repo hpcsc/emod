@@ -51,7 +51,7 @@
     },
     {
       "n": 3,
-      "done": false,
+      "done": true,
       "title": "Put on the store whether the diagram holds an edit that the source panel does not hold",
       "language": "JavaScript",
       "testable": true,

@@ -3,6 +3,7 @@ export function createStore() {
     diagnostics: [],
     diagramStale: false,
     conflict: false,
+    unappliedDiagramEdit: false,
     nodes: [],
     edges: [],
     modelName: '',

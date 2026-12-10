@@ -445,6 +445,18 @@ function init() {
     return latestDiagramEdit !== handledDiagramEdit;
   }
 
+  let reportedConflict = store.conflict;
+
+  function reportDiagramEditChange() {
+    const unapplied = diagramHasUnappliedEdit();
+    if (unapplied === store.unappliedDiagramEdit && store.conflict === reportedConflict) {
+      return;
+    }
+    store.unappliedDiagramEdit = unapplied;
+    reportedConflict = store.conflict;
+    bus.emit('diagram-edit:changed', { store });
+  }
+
   // Typing over a diagram edit the panel does not hold yet puts both surfaces
   // in conflict at once, before the pause in typing redraws the diagram from
   // the panel and discards that edit.
@@ -480,6 +492,7 @@ function init() {
     if (s !== store || drawnSource === null) return;
     latestDiagramEdit++;
     applyUnappliedDiagramEdits();
+    reportDiagramEditChange();
   }
 
   bus.on('diagram:edited', countDiagramEdit);
@@ -555,6 +568,7 @@ function init() {
     if (!store.conflict) {
       UI.showConflict(store);
     }
+    reportDiagramEditChange();
     reportModified();
   }
 
@@ -585,6 +599,7 @@ function init() {
     handledDiagramEdit = latestDiagramEdit;
     keepDiagramEditsAsked = false;
     UI.hideConflict(store);
+    reportDiagramEditChange();
   }
 
   store.dom.keepDiagramEditsBtn.addEventListener("click", keepDiagramEdits);
@@ -601,6 +616,7 @@ function init() {
     latestRender++;
     handledDiagramEdit = edit;
     UI.hideConflict(store);
+    reportDiagramEditChange();
 
     reportDiagnostics(answer.diagnostics || [], true);
     if (answer.parsed === false) {

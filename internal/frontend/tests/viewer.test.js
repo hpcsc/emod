@@ -2323,6 +2323,124 @@ describe('a diagram edit reaching the source panel', () => {
     await flush();
   }
 
+  describe('whether the diagram holds an edit that the source panel does not hold', () => {
+    const typed = billingSource + '# mine\n';
+    let pageStore;
+    let changes;
+    const recordChange = ({ store: s }) => {
+      if (s === pageStore) changes.push({ unapplied: s.unappliedDiagramEdit, conflict: s.conflict });
+    };
+    const shownState = () => ({ unapplied: pageStore.unappliedDiagramEdit, conflict: pageStore.conflict });
+
+    beforeEach(() => {
+      pageStore = null;
+      changes = [];
+      platform.mountAIPanel.mockImplementationOnce((s) => { pageStore = s; });
+      bus.on('diagram-edit:changed', recordChange);
+    });
+
+    afterEach(() => {
+      bus.off('diagram-edit:changed', recordChange);
+    });
+
+    async function refusedEdit() {
+      await openEditable();
+      applyQueue.push(Promise.reject(new Error('the pipeline refused the edit')));
+      fromMenu(sliceHeader('slice-1'), 'add-command');
+      await settle();
+    }
+
+    it('is true from an edit on the canvas until the applied source reaches the source panel', async () => {
+      await openEditable();
+      const apply = heldApply();
+
+      fromMenu(sliceHeader('slice-1'), 'add-command');
+      const whileApplying = shownState();
+      apply.answer(appliedAnswer(editableDiagram()));
+      await settle();
+
+      expect({ whileApplying, after: shownState(), panel: panelText() }).toEqual({
+        whileApplying: { unapplied: true, conflict: false },
+        after: { unapplied: false, conflict: false },
+        panel: appliedSource,
+      });
+    });
+
+    it('is false after Keep Source Edits, which takes the conflict down too', async () => {
+      await openEditable();
+      const apply = heldApply();
+      fromMenu(sliceHeader('slice-1'), 'add-command');
+      typeIntoPanel(typed);
+      apply.answer(appliedAnswer(editableDiagram()));
+      await settle();
+      const inConflict = shownState();
+
+      document.getElementById('keep-source-edits').click();
+      await settle();
+
+      expect({ inConflict, after: shownState(), panel: panelText() }).toEqual({
+        inConflict: { unapplied: true, conflict: true },
+        after: { unapplied: false, conflict: false },
+        panel: typed,
+      });
+    });
+
+    it('is false after a reload of the file from disk', async () => {
+      await refusedEdit();
+      const refused = shownState();
+      externalChangeAnswer = 'reload';
+
+      await changeOnDisk('/models/billing.emod', changedBilling(billingOnDisk));
+      await settle();
+
+      expect({ refused, after: shownState(), panel: panelText() }).toEqual({
+        refused: { unapplied: true, conflict: false },
+        after: { unapplied: false, conflict: false },
+        panel: billingOnDisk,
+      });
+    });
+
+    it('is false after an open of another file', async () => {
+      await refusedEdit();
+      const refused = shownState();
+      const hotel = 'emod = 1\n\nmodel "Hotel" {\n}\n';
+      unsavedEditsAnswer = 'discard';
+
+      deliverFile({ name: 'hotel.emod', path: '/models/hotel.emod', content: hotel });
+      await settle();
+
+      expect({ refused, after: shownState(), panel: panelText() }).toEqual({
+        refused: { unapplied: true, conflict: false },
+        after: { unapplied: false, conflict: false },
+        panel: hotel,
+      });
+    });
+
+    it('emits one event with the store for each change of it or of the conflict, and none for a pan', async () => {
+      await openEditable();
+      dragBy(document.getElementById('diagram-canvas'), 60, 60);
+      const afterPan = changes.length;
+      const apply = heldApply();
+
+      fromMenu(sliceHeader('slice-1'), 'add-command');
+      typeIntoPanel(typed);
+      apply.answer(appliedAnswer(editableDiagram()));
+      await settle();
+      typeIntoPanel(typed + '# more\n');
+      document.getElementById('keep-source-edits').click();
+      await settle();
+
+      expect({ afterPan, changes }).toEqual({
+        afterPan: 0,
+        changes: [
+          { unapplied: true, conflict: false },
+          { unapplied: true, conflict: true },
+          { unapplied: false, conflict: false },
+        ],
+      });
+    });
+  });
+
   describe('each canvas edit', () => {
     it.each([
       ['adding a command from a slice menu', () => fromMenu(sliceHeader('slice-1'), 'add-command'),

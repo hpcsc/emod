@@ -216,12 +216,12 @@ the edit or the edit is discarded. The viewer emits one bus event, with the stor
 `store.conflict` changes. Nothing else in the viewer behaves differently.
 
 **Acceptance Criteria:**
-- [ ] A drag of a node on an opened model makes it true before the apply answers, and false when the
+- [x] A drag of a node on an opened model makes it true before the apply answers, and false when the
   applied source reaches the source panel.
-- [ ] Keep Source Edits, a reload from disk and an open of another file make it false.
-- [ ] Each change of it, and each change of `store.conflict`, emits one event with the store; a gesture that
+- [x] Keep Source Edits, a reload from disk and an open of another file make it false.
+- [x] Each change of it, and each change of `store.conflict`, emits one event with the store; a gesture that
   changes neither emits none.
-- [ ] Every other leaf of the viewer suite passes unchanged.
+- [x] Every other leaf of the viewer suite passes unchanged.
 
 **Affected Files/Modules:**
 - `internal/frontend/static/store.js` — the field of the unapplied diagram edit
