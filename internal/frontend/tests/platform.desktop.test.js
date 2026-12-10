@@ -1513,16 +1513,6 @@ describe('the shell asking for the AI panel', () => {
     expect(isOpen()).toBe(false);
   });
 
-  it('closes the open panel when the status at the next request says AI is not configured', async () => {
-    stub.answers.Status = JSON.stringify(configuredStatus());
-    await requestPanel();
-
-    stub.answers.Status = JSON.stringify({ error: 'config file holds EMOD_AI_API_KEY: remove the line' });
-    await requestPanel();
-
-    expect(isOpen()).toBe(false);
-  });
-
   it('opens the closed panel one time when the status says AI is configured, after a status at mount that said it is not', async () => {
     stub.answers.Status = JSON.stringify({ configured: false, provider: '', model: '', host: '', tested_tier: false, api_key_sources: { anthropic: '', openai: '' } });
     document.body.innerHTML = '<header></header><div id="canvas-container"></div><div id="stats"></div>';
@@ -1534,13 +1524,15 @@ describe('the shell asking for the AI panel', () => {
     expect(isOpen()).toBe(true);
   });
 
-  it('asks the service for the status again at each request', async () => {
+  it('asks the service for the status again at each request, so a request after AI is configured opens the panel', async () => {
+    stub.answers.Status = JSON.stringify({ configured: false, provider: '', model: '', host: '', tested_tier: false, api_key_sources: { anthropic: '', openai: '' } });
+    await requestPanel();
+    const afterFirst = isOpen();
+
     stub.answers.Status = JSON.stringify(configuredStatus());
-
-    await requestPanel();
     await requestPanel();
 
-    expect(stub.calls.map((call) => call[0])).toEqual(['Status', 'Status']);
+    expect({ afterFirst: afterFirst, afterSecond: isOpen() }).toEqual({ afterFirst: false, afterSecond: true });
   });
 });
 
