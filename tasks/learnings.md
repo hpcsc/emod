@@ -2033,3 +2033,31 @@ in this repo; append only learnings that generalise beyond the task that surface
 - Observed: task 3,5 — us-003-panel-header
 - Learning: The design check and the final audit pass each raised a UI name that reused a word another package owns: endpoint (config.Config.Endpoint, EMOD_AI_ENDPOINT, the Endpoint field of the settings dialog) for the provider · model · host line of the AI panel, and statement (ast.Invariant.Statement, the statement field of the export) for the line that says where the model source goes. The panel names them providerModelHost and whereModelSourceGoes.
 - Apply when: naming an element, a function, a CSS class or a test group in internal/frontend/desktop, or writing the words list of a design.yaml for an AI story
+
+## Wails runs each binding call of a desktop service on its own goroutine, so two bindings that write one file need one lock
+- Type: constraint
+- Recorded: 2026-12-10
+- Observed: task 3 — us-002-api-key-field
+- Learning: AIService.SaveSettings and ClearAPIKey both read, change and write ~/.config/emod/credentials.json, and the dialog can start a Clear while a Save runs, so the audit reproduced a lost update. One lock (a chan struct{} of capacity 1, not a sync.Mutex, so that synctest sees a waiting writer as blocked) holds the whole body, the menu update included; the test holds the first call in a fake AIMenu that waits on a channel and asserts the file in both orders, a clear while a save runs and a save while a clear runs, because one order alone does not catch a writer that skips the lock.
+- Apply when: adding a second binding to a service in internal/desktop that writes a file or a store that another binding writes, or testing such a lock
+
+## task test runs npm ci in a worktree with no task fingerprint, so a node_modules linked to the main checkout must move aside first
+- Type: constraint
+- Recorded: 2026-12-10
+- Observed: task 6 — us-002-api-key-field
+- Learning: test:viewer depends on test:viewer:deps, which runs npm ci when .task holds no checksum of package-lock.json, as in a fresh worktree; npm ci removes node_modules, and through a symlink to the main checkout that can reach the main checkout's packages. Link node_modules only for a direct npx vitest run, and move the link aside to the scratchpad before task test, so that npm ci installs a real node_modules in the worktree.
+- Apply when: linking internal/frontend/node_modules into a worktree or a scratch copy to run vitest, and then running task test, task test:viewer or the suite step of a run
+
+## A move between the two parts of the key store reads the credentials file directly, never through Key
+- Type: pattern
+- Recorded: 2026-12-10
+- Observed: task 2 — us-002-api-key-field
+- Learning: KeyStore.Key prefers the OS credential store, so a move written as Save(Key()) writes the old key of the OS credential store again and deletes a newer copy that the credentials file held; and a move written through Save rewrites the file when the OS credential store still fails. KeyStore.moveIntoOSCredentialStore reads the copy of the file, calls keyring.Set itself, and removes the copy only after Set succeeds; two audit rounds each found one of these defects.
+- Apply when: writing a move, a migration or a cleanup between the OS credential store and ~/.config/emod/credentials.json, or any store that a reader layers over another
+
+## A desktop task that adds a source or a write of an AI setting changes internal/llm/config too, so plan config.go into it
+- Type: convention
+- Recorded: 2026-12-10
+- Observed: task 2 — us-002-api-key-field
+- Learning: The api-key-field breakdown listed only internal/desktop files for the typed key, the key source and Clear, but the design check moved each rule into config, because the order of the sources and the name of a key belong to it: Settings.TypedKey for ResolveSettings, SaveAPIKey, APIKeySource, APIKeyVariable and ClearAPIKey. AIService only calls them. The deliverable grew from 11 files to 16, past the orchestrator's re-cut line of 15.
+- Apply when: decomposing a story that adds a field, a source, a save or a clear of an AI setting to the desktop settings dialog or to desktop.AIService, or counting the files of such a deliverable
