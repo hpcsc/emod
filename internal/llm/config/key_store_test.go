@@ -151,17 +151,17 @@ func TestKeyStore(t *testing.T) {
 	})
 
 	t.Run("save", func(t *testing.T) {
-		t.Run("puts the key in the OS credential store, answers it as the source, and Key then answers it", func(t *testing.T) {
+		t.Run("puts the key in the OS credential store, and Key then answers it with the OS credential store as the source", func(t *testing.T) {
 			keyring.MockInit()
 			path := missingFile(t)
 			keys := keyStore(t, map[string]string{}, path)
 
-			source, err := keys.Save("anthropic", "api.anthropic.com", "sk-ant-typed")
+			err := keys.Save("anthropic", "api.anthropic.com", "sk-ant-typed")
 
 			require.NoError(t, err)
-			key, keySource, err := keys.Key("anthropic", "api.anthropic.com")
+			key, source, err := keys.Key("anthropic", "api.anthropic.com")
 			require.NoError(t, err)
-			require.Equal(t, []string{"the OS credential store", "sk-ant-typed", "the OS credential store"}, []string{source, key, keySource})
+			require.Equal(t, []string{"sk-ant-typed", "the OS credential store"}, []string{key, source})
 			require.NoFileExists(t, path)
 		})
 
@@ -170,10 +170,10 @@ func TestKeyStore(t *testing.T) {
 			path := credentialsFile(t, `{"anthropic/api.anthropic.com": "sk-ant-old", "anthropic/gateway.example.com": "sk-ant-gateway", "openai/api.anthropic.com": "sk-for-openai"}`)
 			keys := keyStore(t, map[string]string{}, path)
 
-			source, err := keys.Save("anthropic", "api.anthropic.com", "sk-ant-typed")
+			err := keys.Save("anthropic", "api.anthropic.com", "sk-ant-typed")
 
 			require.NoError(t, err)
-			require.Equal(t, "the OS credential store", source)
+			require.Equal(t, map[string]string{"anthropic/api.anthropic.com": "sk-ant-typed"}, osKeys(t, "anthropic/api.anthropic.com"))
 			require.Equal(t, map[string]string{"anthropic/gateway.example.com": "sk-ant-gateway", "openai/api.anthropic.com": "sk-for-openai"}, credentialsIn(t, path))
 		})
 
@@ -183,21 +183,20 @@ func TestKeyStore(t *testing.T) {
 			path := credentialsFile(t, original)
 			keys := keyStore(t, map[string]string{}, path)
 
-			_, err := keys.Save("anthropic", "api.anthropic.com", "sk-ant-typed")
+			err := keys.Save("anthropic", "api.anthropic.com", "sk-ant-typed")
 
 			require.NoError(t, err)
 			require.Equal(t, original, contentOf(t, path))
 		})
 
-		t.Run("writes the key to the credentials file when the OS credential store fails, keeps each other name, and answers the path", func(t *testing.T) {
+		t.Run("writes the key to the credentials file when the OS credential store fails, and keeps each other name", func(t *testing.T) {
 			keyring.MockInitWithError(errors.New("the secret service is not running"))
 			path := credentialsFile(t, `{"anthropic/api.anthropic.com": "sk-ant-old", "openai/api.openai.com": "sk-openai"}`)
 			keys := keyStore(t, map[string]string{}, path)
 
-			source, err := keys.Save("anthropic", "api.anthropic.com", "sk-ant-typed")
+			err := keys.Save("anthropic", "api.anthropic.com", "sk-ant-typed")
 
 			require.NoError(t, err)
-			require.Equal(t, path, source)
 			require.Equal(t, map[string]string{"anthropic/api.anthropic.com": "sk-ant-typed", "openai/api.openai.com": "sk-openai"}, credentialsIn(t, path))
 		})
 
@@ -206,7 +205,7 @@ func TestKeyStore(t *testing.T) {
 			path := filepath.Join(t.TempDir(), "emod", "credentials.json")
 			keys := keyStore(t, map[string]string{}, path)
 
-			_, err := keys.Save("openai", "openrouter.ai", "sk-or-typed")
+			err := keys.Save("openai", "openrouter.ai", "sk-or-typed")
 
 			require.NoError(t, err)
 			key, source, err := keys.Key("openai", "openrouter.ai")
@@ -226,7 +225,7 @@ func TestKeyStore(t *testing.T) {
 			require.NoError(t, os.Symlink("../dotfiles/credentials.json", path))
 			keys := keyStore(t, map[string]string{}, path)
 
-			_, err := keys.Save("anthropic", "api.anthropic.com", "sk-ant-typed")
+			err := keys.Save("anthropic", "api.anthropic.com", "sk-ant-typed")
 
 			require.NoError(t, err)
 			require.Equal(t, "../dotfiles/credentials.json", linkOf(t, path))
@@ -239,11 +238,10 @@ func TestKeyStore(t *testing.T) {
 			path := credentialsFile(t, `{"anthropic/api.anthropic.com": "sk-ant-old"}`)
 			keys := keyStore(t, map[string]string{"EMOD_AI_KEY_STORE": "file"}, path)
 
-			anthropicSource, anthropicErr := keys.Save("anthropic", "api.anthropic.com", "sk-ant-typed")
-			openaiSource, openaiErr := keys.Save("openai", "api.openai.com", "sk-openai-typed")
+			anthropicErr := keys.Save("anthropic", "api.anthropic.com", "sk-ant-typed")
+			openaiErr := keys.Save("openai", "api.openai.com", "sk-openai-typed")
 
 			require.NoError(t, errors.Join(anthropicErr, openaiErr))
-			require.Equal(t, []string{path, path}, []string{anthropicSource, openaiSource})
 			require.Equal(t, map[string]string{"anthropic/api.anthropic.com": "sk-ant-typed", "openai/api.openai.com": "sk-openai-typed"}, credentialsIn(t, path))
 			require.Equal(t, map[string]string{"anthropic/api.anthropic.com": "sk-ant-in-the-os", "openai/api.openai.com": ""}, osKeys(t, "anthropic/api.anthropic.com", "openai/api.openai.com"))
 		})
@@ -254,7 +252,7 @@ func TestKeyStore(t *testing.T) {
 			path := credentialsFile(t, original)
 			keys := keyStore(t, map[string]string{}, path)
 
-			_, err := keys.Save("anthropic", "api.anthropic.com", "sk-ant-typed")
+			err := keys.Save("anthropic", "api.anthropic.com", "sk-ant-typed")
 
 			require.ErrorContains(t, err, "credentials file "+path+" could not be parsed")
 			require.NotContains(t, err.Error(), "sk-ant-typed")
@@ -267,9 +265,9 @@ func TestKeyStore(t *testing.T) {
 			path := missingFile(t)
 			keys := keyStore(t, map[string]string{}, path)
 
-			_, err := keys.Save("openai", "", "sk-openai-typed")
+			err := keys.Save("openai", "", "sk-openai-typed")
 
-			require.ErrorContains(t, err, "no host")
+			require.ErrorContains(t, err, "an API key needs an endpoint with a host")
 			require.NotContains(t, err.Error(), "sk-openai-typed")
 			require.NoFileExists(t, path)
 			require.Equal(t, map[string]string{"openai/": ""}, osKeys(t, "openai/"))
@@ -282,7 +280,7 @@ func TestKeyStore(t *testing.T) {
 			path := credentialsFile(t, original)
 			keys := keyStore(t, map[string]string{}, path)
 
-			_, err := keys.Save("anthropic", "api.anthropic.com", "")
+			err := keys.Save("anthropic", "api.anthropic.com", "")
 
 			require.ErrorContains(t, err, "empty API key")
 			require.Equal(t, original, contentOf(t, path))

@@ -29,6 +29,8 @@ const (
 
 	testedTierNotice = `Notice: emod tests its AI features on Claude through the anthropic provider. With this provider,
 emod checks the structure of each answer, but it does not measure the quality of the judgement.`
+
+	typedKeySource = "the typed key"
 )
 
 var apiKeyVariables = map[string]string{
@@ -99,6 +101,7 @@ type Settings struct {
 	Model      Setting
 	CheapModel Setting
 	Effort     Setting
+	TypedKey   string
 }
 
 func (s Settings) WithVariables(getenv func(string) string) Settings {
@@ -119,7 +122,15 @@ func (s Settings) WithVariables(getenv func(string) string) Settings {
 		Model:      read(keyModel),
 		CheapModel: read(keyCheapModel),
 		Effort:     read(keyEffort),
+		TypedKey:   s.TypedKey,
 	}
+}
+
+func (s Settings) provider() string {
+	if s.Provider.Value == "" {
+		return defaultProvider
+	}
+	return s.Provider.Value
 }
 
 // Flags carries string overrides supplied on the command line. An empty string
@@ -172,24 +183,29 @@ func ResolveSettings(settings Settings, getenv func(string) string, keys KeyStor
 	emodAPIKey := getenv(keyAPIKey)
 	settingSet := provider+model+cheapModel+effortLevel+endpoint+emodAPIKey != ""
 
-	if provider == "" {
-		provider = defaultProvider
-	}
+	provider = settings.provider()
 	if _, known := apiKeyVariables[provider]; !known {
 		return Config{}, fmt.Errorf("%s has an invalid value %q: accepted providers are %s and %s", keyProvider, provider, ProviderAnthropic, ProviderOpenAI)
 	}
 
 	apiKey, apiKeySource := apiKeyOf(provider, getenv)
 	if apiKey == "" || !settingSet {
-		storedKey, storedSource, err := keys.Key(provider, keyStoreHost(provider, endpoint))
+		host := keyStoreHost(provider, endpoint)
+		key, source, err := keys.Key(provider, host)
 		if err != nil {
 			return Config{}, err
 		}
-		if storedKey == "" && !settingSet {
+		if apiKey == "" && settings.TypedKey != "" {
+			if host == "" {
+				return Config{}, errNoHost
+			}
+			key, source = settings.TypedKey, typedKeySource
+		}
+		if key == "" && !settingSet {
 			return Config{}, ErrNotConfigured
 		}
 		if apiKey == "" {
-			apiKey, apiKeySource = storedKey, storedSource
+			apiKey, apiKeySource = key, source
 		}
 	}
 
@@ -249,6 +265,20 @@ func APIKeySources(getenv func(string) string, keys KeyStore, endpoint string) (
 	return sources, nil
 }
 
+func SaveAPIKey(settings Settings, getenv func(string) string, keys KeyStore) error {
+	provider := settings.provider()
+	if variableKey, _ := apiKeyOf(provider, getenv); variableKey != "" {
+		return nil
+	}
+
+	host := keyStoreHost(provider, settings.Endpoint.Value)
+	if settings.TypedKey == "" {
+		return keys.moveIntoOSCredentialStore(provider, host)
+	}
+
+	return keys.Save(provider, host, settings.TypedKey)
+}
+
 func ReadSettings(getenv func(string) string, filePath string) (Settings, error) {
 	fileValues, err := readFile(filePath)
 	if err != nil {
@@ -267,10 +297,7 @@ func ReadSettings(getenv func(string) string, filePath string) (Settings, error)
 		Effort:     read(keyEffort),
 	}
 
-	named := settings.Provider.Value
-	if named == "" {
-		named = defaultProvider
-	}
+	named := settings.provider()
 	setDefaults := func(setting *Setting, defaultFor func(provider string) string) {
 		setting.Default = defaultFor(named)
 		setting.Defaults = map[string]string{}

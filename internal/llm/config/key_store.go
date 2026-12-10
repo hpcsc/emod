@@ -17,6 +17,8 @@ const (
 	osCredentialStore = "the OS credential store"
 )
 
+var errNoHost = errors.New("an API key needs an endpoint with a host, because the key store keeps each key under the name <provider>/<host>: write the endpoint as a URL, such as http://localhost:11434/v1")
+
 type KeyStore struct {
 	path     string
 	fileOnly bool
@@ -52,34 +54,28 @@ func (s KeyStore) Key(provider, host string) (key, source string, err error) {
 	return "", "", nil
 }
 
-func (s KeyStore) Save(provider, host, key string) (source string, err error) {
+func (s KeyStore) Save(provider, host, key string) error {
 	if host == "" {
-		return "", errors.New("an API key cannot be saved for an endpoint with no host: the key store keeps each key under the name <provider>/<host>")
+		return errNoHost
 	}
 	if key == "" {
-		return "", errors.New("an empty API key cannot be saved")
+		return errors.New("an empty API key cannot be saved")
 	}
 	fileKeys, err := s.readFile()
 	if err != nil {
-		return "", err
+		return err
 	}
 
 	name := s.name(provider, host)
 	if !s.fileOnly && keyring.Set(keyStoreService, name, key) == nil {
-		if err := s.removeFromFile(fileKeys, name); err != nil {
-			return "", err
-		}
-		return osCredentialStore, nil
+		return s.removeFromFile(fileKeys, name)
 	}
 
 	if fileKeys == nil {
 		fileKeys = map[string]string{}
 	}
 	fileKeys[name] = key
-	if err := s.writeFile(fileKeys); err != nil {
-		return "", err
-	}
-	return s.path, nil
+	return s.writeFile(fileKeys)
 }
 
 func (s KeyStore) Clear(provider, host string) error {
@@ -92,6 +88,24 @@ func (s KeyStore) Clear(provider, host string) error {
 	if !s.fileOnly {
 		_ = keyring.Delete(keyStoreService, name)
 	}
+	return s.removeFromFile(fileKeys, name)
+}
+
+func (s KeyStore) moveIntoOSCredentialStore(provider, host string) error {
+	if s.fileOnly || host == "" {
+		return nil
+	}
+
+	fileKeys, err := s.readFile()
+	if err != nil {
+		return err
+	}
+	name := s.name(provider, host)
+	key := fileKeys[name]
+	if key == "" || keyring.Set(keyStoreService, name, key) != nil {
+		return nil
+	}
+
 	return s.removeFromFile(fileKeys, name)
 }
 

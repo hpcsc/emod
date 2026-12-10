@@ -3,6 +3,7 @@
 package config_test
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
 	"testing"
@@ -778,6 +779,73 @@ func TestResolveSettings(t *testing.T) {
 			}
 		})
 	})
+
+	t.Run("typed key", func(t *testing.T) {
+		t.Run("takes the typed key before the key of the key store, and a variable before the typed key", func(t *testing.T) {
+			cases := []struct {
+				name   string
+				env    map[string]string
+				key    string
+				source string
+			}{
+				{name: "no variable", env: map[string]string{}, key: "sk-ant-typed", source: "the typed key"},
+				{name: "EMOD_AI_API_KEY", env: map[string]string{"EMOD_AI_API_KEY": "emod-key"}, key: "emod-key", source: "EMOD_AI_API_KEY"},
+				{name: "ANTHROPIC_API_KEY", env: map[string]string{"ANTHROPIC_API_KEY": "anthropic-key"}, key: "anthropic-key", source: "ANTHROPIC_API_KEY"},
+			}
+
+			for _, tc := range cases {
+				t.Run(tc.name, func(t *testing.T) {
+					keyring.MockInit()
+					require.NoError(t, keyring.Set("emod", "anthropic/api.anthropic.com", "sk-ant-stored"))
+					settings := config.Settings{Provider: config.Setting{Value: "anthropic"}, TypedKey: "sk-ant-typed"}
+
+					cfg, err := config.ResolveSettings(settings, mapEnv(tc.env), keyStore(t, map[string]string{}, missingFile(t)))
+
+					require.NoError(t, err)
+					require.Equal(t, []string{tc.key, tc.source}, []string{cfg.APIKey, cfg.APIKeySource})
+				})
+			}
+		})
+
+		t.Run("resolves a typed key alone to the defaults of the anthropic provider", func(t *testing.T) {
+			cfg, err := config.ResolveSettings(config.Settings{TypedKey: "sk-ant-typed"}, mapEnv(map[string]string{}), noKeys(t))
+
+			require.NoError(t, err)
+			require.Equal(t, config.Config{
+				Provider:     "anthropic",
+				Model:        "claude-opus-4-8",
+				CheapModel:   "claude-haiku-4-5",
+				Effort:       llm.EffortMedium,
+				APIKey:       "sk-ant-typed",
+				APIKeySource: "the typed key",
+			}, cfg)
+		})
+
+		t.Run("answers ErrNotConfigured for a typed key alone when a variable of the provider gives the key", func(t *testing.T) {
+			_, err := config.ResolveSettings(config.Settings{TypedKey: "sk-ant-typed"}, mapEnv(map[string]string{"ANTHROPIC_API_KEY": "anthropic-key"}), noKeys(t))
+
+			require.ErrorIs(t, err, config.ErrNotConfigured)
+		})
+
+		t.Run("refuses a typed key for an endpoint with no host, without the key", func(t *testing.T) {
+			settings := config.Settings{Provider: config.Setting{Value: "openai"}, Endpoint: config.Setting{Value: "localhost:11434/v1"}, Model: config.Setting{Value: "llama3.1"}, TypedKey: "sk-typed-4417"}
+
+			_, err := config.ResolveSettings(settings, mapEnv(map[string]string{}), noKeys(t))
+
+			require.ErrorContains(t, err, "an API key needs an endpoint with a host")
+			require.NotContains(t, err.Error(), "4417")
+		})
+
+		t.Run("refuses a credentials file that does not parse, also with a typed key", func(t *testing.T) {
+			keyring.MockInit()
+			path := credentialsFile(t, `{"openai/api.openai.com": "sk-openai-4417"`)
+			settings := config.Settings{Provider: config.Setting{Value: "anthropic"}, TypedKey: "sk-ant-typed"}
+
+			_, err := config.ResolveSettings(settings, mapEnv(map[string]string{}), keyStore(t, map[string]string{}, path))
+
+			require.ErrorContains(t, err, "credentials file "+path+" could not be parsed")
+		})
+	})
 }
 
 func TestRequireAPIKey(t *testing.T) {
@@ -899,8 +967,168 @@ func TestAPIKeySources(t *testing.T) {
 	})
 }
 
+func TestSaveAPIKey(t *testing.T) {
+	t.Run("typed key", func(t *testing.T) {
+		t.Run("saves the typed key under the provider and the host of the endpoint", func(t *testing.T) {
+			cases := []struct {
+				name     string
+				settings config.Settings
+				saved    string
+			}{
+				{name: "the anthropic provider by default with no endpoint", settings: config.Settings{TypedKey: "sk-typed"}, saved: "anthropic/api.anthropic.com"},
+				{name: "the openai provider with no endpoint", settings: config.Settings{Provider: config.Setting{Value: "openai"}, TypedKey: "sk-typed"}, saved: "openai/api.openai.com"},
+				{name: "an endpoint URL, in lower case", settings: config.Settings{Provider: config.Setting{Value: "openai"}, Endpoint: config.Setting{Value: "https://Gateway.Example.com:8443/v1"}, TypedKey: "sk-typed"}, saved: "openai/gateway.example.com:8443"},
+			}
+
+			for _, tc := range cases {
+				t.Run(tc.name, func(t *testing.T) {
+					keyring.MockInit()
+
+					err := config.SaveAPIKey(tc.settings, mapEnv(map[string]string{}), keyStore(t, map[string]string{}, missingFile(t)))
+
+					require.NoError(t, err)
+					require.Equal(t, map[string]string{tc.saved: "sk-typed"}, osKeys(t, tc.saved))
+				})
+			}
+		})
+
+		t.Run("saves nothing when a variable gives the key of the provider", func(t *testing.T) {
+			for _, variable := range []string{"EMOD_AI_API_KEY", "ANTHROPIC_API_KEY"} {
+				t.Run(variable, func(t *testing.T) {
+					keyring.MockInit()
+					path := missingFile(t)
+
+					err := config.SaveAPIKey(config.Settings{TypedKey: "sk-ant-typed"}, mapEnv(map[string]string{variable: "variable-key"}), keyStore(t, map[string]string{}, path))
+
+					require.NoError(t, err)
+					require.Equal(t, map[string]string{"anthropic/api.anthropic.com": ""}, osKeys(t, "anthropic/api.anthropic.com"))
+					require.NoFileExists(t, path)
+				})
+			}
+		})
+
+		t.Run("saves the typed key when only the variable of another provider is set", func(t *testing.T) {
+			keyring.MockInit()
+
+			err := config.SaveAPIKey(config.Settings{TypedKey: "sk-ant-typed"}, mapEnv(map[string]string{"OPENAI_API_KEY": "openai-key"}), keyStore(t, map[string]string{}, missingFile(t)))
+
+			require.NoError(t, err)
+			require.Equal(t, map[string]string{"anthropic/api.anthropic.com": "sk-ant-typed"}, osKeys(t, "anthropic/api.anthropic.com"))
+		})
+
+		t.Run("refuses a typed key for an endpoint with no host", func(t *testing.T) {
+			keyring.MockInit()
+			settings := config.Settings{Provider: config.Setting{Value: "openai"}, Endpoint: config.Setting{Value: "localhost:11434/v1"}, TypedKey: "sk-typed-4417"}
+
+			err := config.SaveAPIKey(settings, mapEnv(map[string]string{}), keyStore(t, map[string]string{}, missingFile(t)))
+
+			require.ErrorContains(t, err, "an API key needs an endpoint with a host")
+			require.NotContains(t, err.Error(), "4417")
+		})
+	})
+
+	t.Run("no typed key", func(t *testing.T) {
+		t.Run("moves the key of the credentials file into the OS credential store", func(t *testing.T) {
+			keyring.MockInit()
+			path := credentialsFile(t, `{"anthropic/api.anthropic.com": "sk-ant-in-the-file", "openai/api.openai.com": "sk-openai-in-the-file"}`)
+
+			err := config.SaveAPIKey(config.Settings{}, mapEnv(map[string]string{}), keyStore(t, map[string]string{}, path))
+
+			require.NoError(t, err)
+			require.Equal(t, map[string]string{"anthropic/api.anthropic.com": "sk-ant-in-the-file"}, osKeys(t, "anthropic/api.anthropic.com"))
+			require.Equal(t, map[string]string{"openai/api.openai.com": "sk-openai-in-the-file"}, credentialsIn(t, path))
+		})
+
+		t.Run("moves the key of the credentials file over another key that the OS credential store holds under the name", func(t *testing.T) {
+			keyring.MockInit()
+			require.NoError(t, keyring.Set("emod", "anthropic/api.anthropic.com", "sk-ant-old-in-the-os"))
+			path := credentialsFile(t, `{"anthropic/api.anthropic.com": "sk-ant-new-in-the-file"}`)
+
+			err := config.SaveAPIKey(config.Settings{}, mapEnv(map[string]string{}), keyStore(t, map[string]string{}, path))
+
+			require.NoError(t, err)
+			require.Equal(t, map[string]string{"anthropic/api.anthropic.com": "sk-ant-new-in-the-file"}, osKeys(t, "anthropic/api.anthropic.com"))
+			require.Equal(t, map[string]string{}, credentialsIn(t, path))
+		})
+
+		t.Run("keeps a key that only the OS credential store holds, and creates no file", func(t *testing.T) {
+			keyring.MockInit()
+			require.NoError(t, keyring.Set("emod", "anthropic/api.anthropic.com", "sk-ant-in-the-os"))
+			path := missingFile(t)
+
+			err := config.SaveAPIKey(config.Settings{}, mapEnv(map[string]string{}), keyStore(t, map[string]string{}, path))
+
+			require.NoError(t, err)
+			require.Equal(t, map[string]string{"anthropic/api.anthropic.com": "sk-ant-in-the-os"}, osKeys(t, "anthropic/api.anthropic.com"))
+			require.NoFileExists(t, path)
+		})
+
+		t.Run("keeps the key of the credentials file, and the file its bytes, while the OS credential store fails", func(t *testing.T) {
+			keyring.MockInitWithError(errors.New("the secret service is not running"))
+			original := `{"anthropic/api.anthropic.com":"sk-ant-in-the-file"}`
+			path := credentialsFile(t, original)
+
+			err := config.SaveAPIKey(config.Settings{}, mapEnv(map[string]string{}), keyStore(t, map[string]string{}, path))
+
+			require.NoError(t, err)
+			require.Equal(t, original, contentOf(t, path))
+		})
+
+		t.Run("changes no file with EMOD_AI_KEY_STORE=file, or for an endpoint with no host", func(t *testing.T) {
+			cases := []struct {
+				name     string
+				env      map[string]string
+				settings config.Settings
+				original string
+			}{
+				{name: "EMOD_AI_KEY_STORE=file", env: map[string]string{"EMOD_AI_KEY_STORE": "file"}, settings: config.Settings{}, original: `{"anthropic/api.anthropic.com":"sk-ant-in-the-file"}`},
+				{name: "an endpoint with no host", env: map[string]string{}, settings: config.Settings{Provider: config.Setting{Value: "openai"}, Endpoint: config.Setting{Value: "localhost:11434/v1"}}, original: `{"openai/":"sk-openai-no-host"}`},
+			}
+
+			for _, tc := range cases {
+				t.Run(tc.name, func(t *testing.T) {
+					keyring.MockInit()
+					path := credentialsFile(t, tc.original)
+
+					err := config.SaveAPIKey(tc.settings, mapEnv(tc.env), keyStore(t, tc.env, path))
+
+					require.NoError(t, err)
+					require.Equal(t, tc.original, contentOf(t, path))
+					require.Equal(t, map[string]string{"anthropic/api.anthropic.com": "", "openai/": ""}, osKeys(t, "anthropic/api.anthropic.com", "openai/"))
+				})
+			}
+		})
+
+		t.Run("saves nothing and creates no file when the key store holds no key for the name", func(t *testing.T) {
+			keyring.MockInit()
+			path := missingFile(t)
+
+			err := config.SaveAPIKey(config.Settings{Provider: config.Setting{Value: "openai"}}, mapEnv(map[string]string{}), keyStore(t, map[string]string{}, path))
+
+			require.NoError(t, err)
+			require.Equal(t, map[string]string{"openai/api.openai.com": ""}, osKeys(t, "openai/api.openai.com"))
+			require.NoFileExists(t, path)
+		})
+
+		t.Run("answers the error of a credentials file that does not parse", func(t *testing.T) {
+			keyring.MockInit()
+			path := credentialsFile(t, `{"anthropic/api.anthropic.com": "sk-ant-4417"`)
+
+			err := config.SaveAPIKey(config.Settings{}, mapEnv(map[string]string{}), keyStore(t, map[string]string{}, path))
+
+			require.ErrorContains(t, err, "credentials file "+path+" could not be parsed")
+		})
+	})
+}
+
 func TestSettings(t *testing.T) {
 	t.Run("with variables", func(t *testing.T) {
+		t.Run("keeps the typed key, which no variable gives", func(t *testing.T) {
+			settings := config.Settings{Model: config.Setting{Value: "claude-model"}, TypedKey: "sk-ant-typed"}.WithVariables(mapEnv(map[string]string{"EMOD_AI_PROVIDER": "anthropic", "EMOD_AI_API_KEY": "emod-key"}))
+
+			require.Equal(t, "sk-ant-typed", settings.TypedKey)
+		})
+
 		t.Run("gives each setting the value of its variable, and names the variable", func(t *testing.T) {
 			settings := config.Settings{
 				Provider:   config.Setting{Value: "anthropic"},

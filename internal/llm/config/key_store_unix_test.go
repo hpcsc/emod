@@ -21,15 +21,16 @@ func TestKeyStoreOnUnix(t *testing.T) {
 		write             func(keys config.KeyStore) error
 	}{
 		{name: "a save when the OS credential store fails", osCredentialStore: failingOSCredentialStore, write: func(keys config.KeyStore) error {
-			_, err := keys.Save("anthropic", "api.anthropic.com", "sk-ant-typed")
-			return err
+			return keys.Save("anthropic", "api.anthropic.com", "sk-ant-typed")
 		}},
 		{name: "a save that removes the copy of the name", osCredentialStore: keyring.MockInit, write: func(keys config.KeyStore) error {
-			_, err := keys.Save("anthropic", "api.anthropic.com", "sk-ant-typed")
-			return err
+			return keys.Save("anthropic", "api.anthropic.com", "sk-ant-typed")
 		}},
 		{name: "a clear", osCredentialStore: keyring.MockInit, write: func(keys config.KeyStore) error {
 			return keys.Clear("anthropic", "api.anthropic.com")
+		}},
+		{name: "a save with no typed key that moves the copy of the name", osCredentialStore: keyring.MockInit, write: func(keys config.KeyStore) error {
+			return config.SaveAPIKey(config.Settings{}, mapEnv(map[string]string{}), keys)
 		}},
 	}
 
@@ -53,7 +54,7 @@ func TestKeyStoreOnUnix(t *testing.T) {
 			path := missingFile(t)
 			withUmask(t, 0o000)
 
-			_, err := keyStore(t, map[string]string{}, path).Save("anthropic", "api.anthropic.com", "sk-ant-typed")
+			err := keyStore(t, map[string]string{}, path).Save("anthropic", "api.anthropic.com", "sk-ant-typed")
 
 			require.NoError(t, err)
 			require.Equal(t, os.FileMode(0o600), modeOf(t, path))

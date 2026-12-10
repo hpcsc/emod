@@ -214,6 +214,144 @@ func TestAIService(t *testing.T) {
 			})
 		})
 
+		t.Run("api key", func(t *testing.T) {
+			t.Run("saves a typed key in the OS credential store under the provider and the host of the saved endpoint, and the config file and the answer hold no key", func(t *testing.T) {
+				path := configFileInHome(t, "")
+				osCredentialStore(t, map[string]string{})
+				service := serviceWithNoModel(t, environment(map[string]string{}))
+
+				answer := service.SaveSettings(requestOf(t, map[string]string{"provider": "openai", "endpoint": "https://Gateway.example.com/v1", "model": "llama3.1", "api_key": "sk-openai-typed-4417"}))
+
+				require.NotContains(t, answer, "4417")
+				require.Equal(t, "openai", settingsAnswerOf(t, answer).Provider.Value)
+				require.Equal(t, map[string]string{"openai/gateway.example.com": "sk-openai-typed-4417", "openai/api.openai.com": ""}, osKeysOf(t, "openai/gateway.example.com", "openai/api.openai.com"))
+				require.Equal(t, "EMOD_AI_PROVIDER=openai\nEMOD_AI_ENDPOINT=https://Gateway.example.com/v1\nEMOD_AI_MODEL=llama3.1\n", contentOf(t, path))
+			})
+
+			t.Run("accepts a typed key with every setting empty, and AI is then configured with the key under anthropic/api.anthropic.com", func(t *testing.T) {
+				configFileInHome(t, "")
+				osCredentialStore(t, map[string]string{})
+				service := serviceWithNoModel(t, environment(map[string]string{}))
+
+				answer := saveOf(t, service, map[string]string{"api_key": "sk-ant-typed-4417"})
+
+				require.Empty(t, answer.Error)
+				require.Equal(t, map[string]string{"anthropic/api.anthropic.com": "sk-ant-typed-4417"}, osKeysOf(t, "anthropic/api.anthropic.com"))
+				status := statusOf(t, service)
+				require.Equal(t, []any{true, "anthropic", "the OS credential store"}, []any{status.Configured, status.Provider, status.APIKeySources["anthropic"]})
+			})
+
+			t.Run("saves a typed key without the spaces and the line breaks around it", func(t *testing.T) {
+				configFileInHome(t, "")
+				osCredentialStore(t, map[string]string{})
+				service := serviceWithNoModel(t, environment(map[string]string{}))
+
+				answer := saveOf(t, service, map[string]string{"provider": "anthropic", "api_key": " \t sk-ant-typed-4417 \r\n"})
+
+				require.Empty(t, answer.Error)
+				require.Equal(t, map[string]string{"anthropic/api.anthropic.com": "sk-ant-typed-4417"}, osKeysOf(t, "anthropic/api.anthropic.com"))
+			})
+
+			t.Run("keeps the key that the OS credential store holds when no key is typed", func(t *testing.T) {
+				configFileInHome(t, "")
+				osCredentialStore(t, map[string]string{"anthropic/api.anthropic.com": "sk-ant-stored"})
+				service := serviceWithNoModel(t, environment(map[string]string{}))
+
+				answer := saveOf(t, service, map[string]string{"provider": "anthropic", "model": "claude-model", "api_key": ""})
+
+				require.Empty(t, answer.Error)
+				require.Equal(t, map[string]string{"anthropic/api.anthropic.com": "sk-ant-stored"}, osKeysOf(t, "anthropic/api.anthropic.com"))
+			})
+
+			t.Run("moves the key of the credentials file into the OS credential store when no key is typed, and keeps each other name of the file", func(t *testing.T) {
+				configPath := configFileInHome(t, "")
+				osCredentialStore(t, map[string]string{})
+				path := credentialsFileInHome(t, configPath, `{"anthropic/api.anthropic.com": "sk-ant-in-the-file", "openai/api.openai.com": "sk-openai-in-the-file"}`)
+				service := serviceWithNoModel(t, environment(map[string]string{}))
+
+				answer := saveOf(t, service, map[string]string{"provider": "anthropic"})
+
+				require.Empty(t, answer.Error)
+				require.Equal(t, map[string]string{"anthropic/api.anthropic.com": "sk-ant-in-the-file"}, osKeysOf(t, "anthropic/api.anthropic.com"))
+				require.Equal(t, map[string]string{"openai/api.openai.com": "sk-openai-in-the-file"}, credentialsIn(t, path))
+			})
+
+			t.Run("writes a typed key to the credentials file when the OS credential store fails, and Status then names the file", func(t *testing.T) {
+				configPath := configFileInHome(t, "")
+				keyring.MockInitWithError(errors.New("the secret service is not running"))
+				t.Cleanup(keyring.MockInit)
+				path := filepath.Join(filepath.Dir(configPath), "credentials.json")
+				service := serviceWithNoModel(t, environment(map[string]string{}))
+
+				answer := saveOf(t, service, map[string]string{"provider": "anthropic", "api_key": "sk-ant-typed-4417"})
+
+				require.Empty(t, answer.Error)
+				require.Equal(t, map[string]string{"anthropic/api.anthropic.com": "sk-ant-typed-4417"}, credentialsIn(t, path))
+				require.Equal(t, map[string]string{"anthropic": path, "openai": ""}, statusOf(t, service).APIKeySources)
+			})
+
+			t.Run("saves no typed key when a variable gives the key", func(t *testing.T) {
+				for _, variable := range []string{"EMOD_AI_API_KEY", "ANTHROPIC_API_KEY"} {
+					t.Run(variable, func(t *testing.T) {
+						path := configFileInHome(t, "")
+						osCredentialStore(t, map[string]string{})
+						service := serviceWithNoModel(t, environment(map[string]string{variable: "sk-ant-from-the-variable"}))
+
+						answer := saveOf(t, service, map[string]string{"provider": "anthropic", "model": "claude-model", "api_key": "sk-ant-typed-4417"})
+
+						require.Empty(t, answer.Error)
+						require.Equal(t, map[string]string{"anthropic/api.anthropic.com": ""}, osKeysOf(t, "anthropic/api.anthropic.com"))
+						require.Equal(t, "EMOD_AI_PROVIDER=anthropic\nEMOD_AI_MODEL=claude-model\n", contentOf(t, path))
+					})
+				}
+			})
+
+			t.Run("saves the settings of an endpoint with no host when no key is typed", func(t *testing.T) {
+				path := configFileInHome(t, "")
+				osCredentialStore(t, map[string]string{})
+				service := serviceWithNoModel(t, environment(map[string]string{}))
+
+				answer := saveOf(t, service, map[string]string{"provider": "openai", "endpoint": "localhost:11434/v1", "model": "llama3.1"})
+
+				require.Empty(t, answer.Error)
+				require.Equal(t, "EMOD_AI_PROVIDER=openai\nEMOD_AI_ENDPOINT=localhost:11434/v1\nEMOD_AI_MODEL=llama3.1\n", contentOf(t, path))
+			})
+
+			t.Run("refuses a typed key with settings that cannot be saved, saves no key, writes no file, and holds no key in the refusal", func(t *testing.T) {
+				cases := []struct {
+					name        string
+					values      map[string]string
+					credentials string
+					refusal     string
+				}{
+					{name: "an endpoint with no host", values: map[string]string{"provider": "openai", "endpoint": "localhost:11434/v1", "model": "llama3.1"}, refusal: "an API key needs an endpoint with a host"},
+					{name: "an unknown provider", values: map[string]string{"provider": "bedrock", "model": "new-model"}, refusal: `EMOD_AI_PROVIDER has an invalid value "bedrock"`},
+					{name: "a value that the config file cannot hold", values: map[string]string{"provider": "anthropic", "model": " new-model"}, refusal: "the config file cannot hold a value with spaces around it"},
+					{name: "a credentials file that does not parse", values: map[string]string{"provider": "anthropic"}, credentials: `{"openai/api.openai.com": "sk-openai-in-the-file"`, refusal: "could not be parsed"},
+				}
+
+				for _, tc := range cases {
+					t.Run(tc.name, func(t *testing.T) {
+						original := "# my AI settings\nEMOD_AI_PROVIDER=anthropic\nEMOD_AI_MODEL=old-model\n"
+						path := configFileInHome(t, original)
+						osCredentialStore(t, map[string]string{})
+						if tc.credentials != "" {
+							credentialsFileInHome(t, path, tc.credentials)
+						}
+						service := serviceWithNoModel(t, environment(map[string]string{}))
+						tc.values["api_key"] = "sk-typed-4417"
+
+						answer := service.SaveSettings(requestOf(t, tc.values))
+
+						require.Contains(t, settingsAnswerOf(t, answer).Error, tc.refusal)
+						require.NotContains(t, answer, "4417")
+						require.Equal(t, original, contentOf(t, path))
+						require.Equal(t, map[string]string{"anthropic/api.anthropic.com": "", "openai/": "", "bedrock/api.anthropic.com": ""}, osKeysOf(t, "anthropic/api.anthropic.com", "openai/", "bedrock/api.anthropic.com"))
+					})
+				}
+			})
+		})
+
 		t.Run("refusals", func(t *testing.T) {
 			cases := []struct {
 				name    string
@@ -247,6 +385,7 @@ func TestAIService(t *testing.T) {
 			}{
 				{name: "a request that is not valid JSON", request: `{"provider": {"value": "openai"`},
 				{name: "a request with a key that the service does not read", request: `{"provider": {"value": "anthropic"}, "cheapModel": {"value": "new-model"}}`},
+				{name: "a request with the API key under a key that the service does not read", request: `{"provider": {"value": "anthropic"}, "apiKey": {"value": "sk-ant-typed-4417"}}`},
 			}
 
 			for _, tc := range requests {
@@ -259,6 +398,7 @@ func TestAIService(t *testing.T) {
 					require.NoError(t, json.Unmarshal([]byte(service.SaveSettings(tc.request)), &answer))
 
 					require.Contains(t, answer.Error, "reading the settings to save")
+					require.NotContains(t, answer.Error, "4417")
 					require.Equal(t, original, contentOf(t, path))
 				})
 			}
@@ -429,27 +569,39 @@ func TestAIService(t *testing.T) {
 				}
 			})
 
-			t.Run("hides the key of the key store in the answer and in the error of the model", func(t *testing.T) {
+			t.Run("hides the key of the key store and the typed key in the answer and in the error of the model", func(t *testing.T) {
+				sources := []struct {
+					name   string
+					stored map[string]string
+					values map[string]string
+				}{
+					{name: "the key store", stored: map[string]string{"anthropic/api.anthropic.com": "sk-ant-key-4417"}, values: map[string]string{"provider": "anthropic"}},
+					{name: "the typed key", stored: map[string]string{}, values: map[string]string{"provider": "anthropic", "api_key": "sk-ant-key-4417"}},
+				}
 				cases := []struct {
 					name  string
-					model llm.Model
+					model func() llm.Model
 					shown string
 				}{
-					{name: "an answer whose text repeats the key", model: llm.NewFake(llm.Response{Text: "Your key is sk-ant-stored-4417."}), shown: "Your key is [API key]."},
-					{name: "an error of the model that repeats the key", model: llm.NewBroken().WithError(errors.New("the gateway refused the key sk-ant-stored-4417")), shown: "the gateway refused the key [API key]"},
+					{name: "an answer whose text repeats the key", model: func() llm.Model { return llm.NewFake(llm.Response{Text: "Your key is sk-ant-key-4417."}) }, shown: "Your key is [API key]."},
+					{name: "an error of the model that repeats the key", model: func() llm.Model {
+						return llm.NewBroken().WithError(errors.New("the gateway refused the key sk-ant-key-4417"))
+					}, shown: "the gateway refused the key [API key]"},
 				}
 
-				for _, tc := range cases {
-					t.Run(tc.name, func(t *testing.T) {
-						configFileInHome(t, "")
-						osCredentialStore(t, map[string]string{"anthropic/api.anthropic.com": "sk-ant-stored-4417"})
-						service := desktop.NewAIService(environment(map[string]string{}), (&connection{model: tc.model}).connect, nil)
+				for _, source := range sources {
+					for _, tc := range cases {
+						t.Run(tc.name+", with the key of "+source.name, func(t *testing.T) {
+							configFileInHome(t, "")
+							osCredentialStore(t, source.stored)
+							service := desktop.NewAIService(environment(map[string]string{}), (&connection{model: tc.model()}).connect, nil)
 
-						answer := service.CheckSettings(context.Background(), requestOf(t, map[string]string{"provider": "anthropic"}))
+							answer := service.CheckSettings(context.Background(), requestOf(t, source.values))
 
-						require.Contains(t, answer, tc.shown)
-						require.NotContains(t, answer, "4417")
-					})
+							require.Contains(t, answer, tc.shown)
+							require.NotContains(t, answer, "4417")
+						})
+					}
 				}
 			})
 
@@ -514,6 +666,58 @@ func TestAIService(t *testing.T) {
 
 				require.Contains(t, answer.Error, "home directory")
 				require.Equal(t, checkAnswer{Error: answer.Error}, answer)
+				require.Empty(t, connection.configs)
+			})
+		})
+
+		t.Run("api key", func(t *testing.T) {
+			t.Run("connects with the typed key, without the spaces around it, before the key of the key store, and saves no key", func(t *testing.T) {
+				cases := []struct {
+					name   string
+					values map[string]string
+				}{
+					{name: "the anthropic provider", values: map[string]string{"provider": "anthropic", "api_key": " sk-ant-typed-4417\n"}},
+					{name: "no setting", values: map[string]string{"api_key": " sk-ant-typed-4417\n"}},
+				}
+
+				for _, tc := range cases {
+					t.Run(tc.name, func(t *testing.T) {
+						path := configFileInHome(t, "")
+						osCredentialStore(t, map[string]string{"anthropic/api.anthropic.com": "sk-ant-stored"})
+						connection := &connection{model: llm.NewFake(llm.Response{Text: "Hello."})}
+						service := desktop.NewAIService(environment(map[string]string{}), connection.connect, nil)
+
+						answer := checkOf(t, service, tc.values)
+
+						require.Equal(t, checkAnswer{Text: "Hello."}, answer)
+						require.Len(t, connection.configs, 1)
+						require.Equal(t, []string{"anthropic", "sk-ant-typed-4417"}, []string{connection.configs[0].Provider, connection.configs[0].APIKey})
+						require.Equal(t, map[string]string{"anthropic/api.anthropic.com": "sk-ant-stored"}, osKeysOf(t, "anthropic/api.anthropic.com"))
+						require.Empty(t, contentOf(t, path))
+					})
+				}
+			})
+
+			t.Run("connects with the key of a variable before the typed key", func(t *testing.T) {
+				configFileInHome(t, "")
+				connection := &connection{model: llm.NewFake(llm.Response{Text: "Hello."})}
+				service := desktop.NewAIService(environment(map[string]string{"OPENAI_API_KEY": "sk-openai-from-the-variable"}), connection.connect, nil)
+
+				checkOf(t, service, map[string]string{"provider": "openai", "model": "llama3.1", "api_key": "sk-openai-typed-4417"})
+
+				require.Len(t, connection.configs, 1)
+				require.Equal(t, []string{"sk-openai-from-the-variable", "OPENAI_API_KEY"}, []string{connection.configs[0].APIKey, connection.configs[0].APIKeySource})
+			})
+
+			t.Run("answers a refusal of the configuration without the typed key, and connects to no model", func(t *testing.T) {
+				configFileInHome(t, "")
+				connection := &connection{model: llm.NewFake(llm.Response{Text: "Hello."})}
+				service := desktop.NewAIService(environment(map[string]string{}), connection.connect, nil)
+
+				answer := service.CheckSettings(context.Background(), requestOf(t, map[string]string{"provider": "bedrock", "model": "new-model", "api_key": "sk-typed-4417"}))
+
+				require.Contains(t, checkAnswerOf(t, answer).Error, `EMOD_AI_PROVIDER has an invalid value "bedrock"`)
+				require.NotContains(t, answer, "4417")
 				require.Empty(t, connection.configs)
 			})
 		})
@@ -927,6 +1131,18 @@ func TestAIService(t *testing.T) {
 			require.Equal(t, shownMenu{shown: true, configured: true}, *menu)
 		})
 
+		t.Run("an accepted save of only a typed key shows that AI is configured", func(t *testing.T) {
+			configFileInHome(t, "# no AI setting\n")
+			osCredentialStore(t, map[string]string{})
+			menu := &shownMenu{}
+			service := serviceShowing(t, environment(map[string]string{}), menu)
+
+			answer := saveOf(t, service, map[string]string{"api_key": "sk-ant-typed-4417"})
+
+			require.Empty(t, answer.Error)
+			require.Equal(t, shownMenu{shown: true, configured: true}, *menu)
+		})
+
 		t.Run("a refused save shows the menu nothing", func(t *testing.T) {
 			configFileInHome(t, "# no AI setting\n")
 			menu := &shownMenu{}
@@ -1143,4 +1359,46 @@ func contentOf(t *testing.T, path string) string {
 	require.NoError(t, err)
 
 	return string(content)
+}
+
+func settingsAnswerOf(t *testing.T, raw string) settingsAnswer {
+	t.Helper()
+
+	var answer settingsAnswer
+	require.NoError(t, json.Unmarshal([]byte(raw), &answer))
+
+	return answer
+}
+
+func credentialsIn(t *testing.T, path string) map[string]string {
+	t.Helper()
+
+	var fileKeys map[string]string
+	require.NoError(t, json.Unmarshal([]byte(contentOf(t, path)), &fileKeys))
+
+	return fileKeys
+}
+
+func credentialsFileInHome(t *testing.T, configPath, contents string) string {
+	t.Helper()
+
+	path := filepath.Join(filepath.Dir(configPath), "credentials.json")
+	require.NoError(t, os.WriteFile(path, []byte(contents), 0o600))
+
+	return path
+}
+
+func osKeysOf(t *testing.T, names ...string) map[string]string {
+	t.Helper()
+
+	keys := map[string]string{}
+	for _, name := range names {
+		key, err := keyring.Get("emod", name)
+		if !errors.Is(err, keyring.ErrNotFound) {
+			require.NoError(t, err)
+		}
+		keys[name] = key
+	}
+
+	return keys
 }

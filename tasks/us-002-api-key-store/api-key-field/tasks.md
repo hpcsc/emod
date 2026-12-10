@@ -179,23 +179,23 @@ credential store when that works. A Save of the default provider with only a typ
 `CheckSettings` sends the typed key when no variable gives a key. No answer holds the typed key.
 
 **Acceptance Criteria:**
-- [ ] A Save with a typed key puts it in the key store under the provider and the host of the saved
+- [x] A Save with a typed key puts it in the key store under the provider and the host of the saved
   endpoint, and the config file holds no line with the key.
-- [ ] A Save with every setting empty and only a typed key is accepted, and the configuration then takes
+- [x] A Save with every setting empty and only a typed key is accepted, and the configuration then takes
   the key under `anthropic/api.anthropic.com`.
-- [ ] A Save with no typed key keeps the key that the key store holds; with the key in the credentials
+- [x] A Save with no typed key keeps the key that the key store holds; with the key in the credentials
   file and the OS credential store working, the Save moves it into the OS credential store.
-- [ ] With the OS credential store failing, a Save with a typed key writes it to the credentials file, and
+- [x] With the OS credential store failing, a Save with a typed key writes it to the credentials file, and
   `Status` then names the path of the file.
-- [ ] A typed key is saved without the spaces and the line breaks around it.
-- [ ] When a variable gives the key, a Save saves no typed key.
-- [ ] A Save with a typed key for an endpoint with no host, and a Save that the configuration refuses, are
+- [x] A typed key is saved without the spaces and the line breaks around it.
+- [x] When a variable gives the key, a Save saves no typed key.
+- [x] A Save with a typed key for an endpoint with no host, and a Save that the configuration refuses, are
   refused, save no key and write no file.
-- [ ] Check connects with the typed key when no variable gives one, and with the key of the variable
+- [x] Check connects with the typed key when no variable gives one, and with the key of the variable
   otherwise.
-- [ ] No answer of `SaveSettings` or `CheckSettings`, a refusal too, holds the typed key, and a model that
+- [x] No answer of `SaveSettings` or `CheckSettings`, a refusal too, holds the typed key, and a model that
   repeats it shows `[API key]` in its place.
-- [ ] A request with a key that the service does not read is refused, as it is today.
+- [x] A request with a key that the service does not read is refused, as it is today.
 
 **Affected Files/Modules:**
 - `internal/desktop/ai_service.go` — the tagged request type with the API key; `SaveSettings` and

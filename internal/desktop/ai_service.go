@@ -71,10 +71,11 @@ func (s *AIService) Settings() string {
 }
 
 func (s *AIService) SaveSettings(request string) string {
-	saved, err := s.settingsIn(request)
+	values, err := s.fieldValuesIn(request)
 	if err != nil {
 		return pipeline.ErrorJSON("reading the settings to save: " + err.Error())
 	}
+	saved := values.settingsWith(s.getenv)
 
 	path, err := config.Path()
 	if err != nil {
@@ -91,7 +92,12 @@ func (s *AIService) SaveSettings(request string) string {
 	if err := config.WriteSettings(path, saved); err != nil {
 		return pipeline.ErrorJSON(err.Error())
 	}
+
+	keyErr := config.SaveAPIKey(saved, s.getenv, keys)
 	s.showMenu()
+	if keyErr != nil {
+		return pipeline.ErrorJSON(keyErr.Error())
+	}
 
 	return s.Settings()
 }
@@ -108,7 +114,7 @@ func (s *AIService) Status() string {
 }
 
 func (s *AIService) CheckSettings(ctx context.Context, request string) string {
-	requested, err := s.settingsIn(request)
+	values, err := s.fieldValuesIn(request)
 	if err != nil {
 		return pipeline.ErrorJSON("reading the settings to check: " + err.Error())
 	}
@@ -117,7 +123,7 @@ func (s *AIService) CheckSettings(ctx context.Context, request string) string {
 	if err != nil {
 		return pipeline.ErrorJSON(err.Error())
 	}
-	cfg, err := config.ResolveSettings(requested, s.getenv, keys)
+	cfg, err := config.ResolveSettings(values.settingsWith(s.getenv), s.getenv, keys)
 	if err != nil {
 		return pipeline.ErrorJSON(err.Error())
 	}
@@ -155,21 +161,13 @@ func (s *AIService) CheckSettings(ctx context.Context, request string) string {
 	return string(b)
 }
 
-func (s *AIService) settingsIn(request string) (config.Settings, error) {
-	var values settings
+func (s *AIService) fieldValuesIn(request string) (fieldValues, error) {
+	var values fieldValues
 	decoder := json.NewDecoder(strings.NewReader(request))
 	decoder.DisallowUnknownFields()
-	if err := decoder.Decode(&values); err != nil {
-		return config.Settings{}, err
-	}
+	err := decoder.Decode(&values)
 
-	return config.Settings{
-		Provider:   config.Setting{Value: values.Provider.Value},
-		Endpoint:   config.Setting{Value: values.Endpoint.Value},
-		Model:      config.Setting{Value: values.Model.Value},
-		CheapModel: config.Setting{Value: values.CheapModel.Value},
-		Effort:     config.Setting{Value: values.Effort.Value},
-	}.WithVariables(s.getenv), nil
+	return values, err
 }
 
 func (s *AIService) keyStore() (config.KeyStore, error) {
@@ -293,4 +291,28 @@ type check struct {
 	Text         string `json:"text"`
 	InputTokens  int    `json:"input_tokens"`
 	OutputTokens int    `json:"output_tokens"`
+}
+
+type fieldValue struct {
+	Value string `json:"value"`
+}
+
+type fieldValues struct {
+	Provider   fieldValue `json:"provider"`
+	Endpoint   fieldValue `json:"endpoint"`
+	Model      fieldValue `json:"model"`
+	CheapModel fieldValue `json:"cheap_model"`
+	Effort     fieldValue `json:"effort"`
+	APIKey     fieldValue `json:"api_key"`
+}
+
+func (v fieldValues) settingsWith(getenv func(string) string) config.Settings {
+	return config.Settings{
+		Provider:   config.Setting{Value: v.Provider.Value},
+		Endpoint:   config.Setting{Value: v.Endpoint.Value},
+		Model:      config.Setting{Value: v.Model.Value},
+		CheapModel: config.Setting{Value: v.CheapModel.Value},
+		Effort:     config.Setting{Value: v.Effort.Value},
+		TypedKey:   strings.TrimSpace(v.APIKey.Value),
+	}.WithVariables(getenv)
 }

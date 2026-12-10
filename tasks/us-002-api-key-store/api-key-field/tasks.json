@@ -24,7 +24,7 @@
     },
     {
       "n": 2,
-      "done": false,
+      "done": true,
       "title": "Save the typed API key through `AIService.SaveSettings`, and check with it through `AIService.CheckSettings`",
       "language": "Go",
       "testable": true,
