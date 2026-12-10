@@ -122,17 +122,17 @@ area of the diagram, and the detail panel does not cover the AI panel. The marku
 panel are in the module.
 
 **Acceptance Criteria:**
-- [ ] `mount` adds one panel, closed. A second `mount` adds no second panel.
-- [ ] After a status that says AI is configured, `toggle` opens the closed panel, and the next `toggle`
+- [x] `mount` adds one panel, closed. A second `mount` adds no second panel.
+- [x] After a status that says AI is configured, `toggle` opens the closed panel, and the next `toggle`
   closes it.
-- [ ] With no status, with a status that says AI is not configured, and with a status that holds an
+- [x] With no status, with a status that says AI is not configured, and with a status that holds an
   error, `toggle` opens no panel.
-- [ ] A status that says AI is not configured, or that holds an error, closes an open panel.
-- [ ] While the panel is open, the panel and `#canvas-container` are in one row, with the panel at the
+- [x] A status that says AI is not configured, or that holds an error, closes an open panel.
+- [x] While the panel is open, the panel and `#canvas-container` are in one row, with the panel at the
   right. (The suite checks the structure. Task 3 checks the layout in the built app.)
-- [ ] The module imports neither the Wails runtime nor the generated bindings, and no file of
+- [x] The module imports neither the Wails runtime nor the generated bindings, and no file of
   `internal/frontend/static/` changes.
-- [ ] A guard fails when `ai-panel.js` reads a field of the status that `ai_service.go` does not write.
+- [x] A guard fails when `ai-panel.js` reads a field of the status that `ai_service.go` does not write.
 
 **Affected Files/Modules:**
 - `internal/frontend/desktop/ai-panel.js` — new: `AIPanel` with `mount`, `showStatus` and `toggle`, and

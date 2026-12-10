@@ -1,11 +1,11 @@
 {
-  "story": "AI ▸ Show AI Panel opens a panel beside the diagram in the desktop app while AI is configured",
+  "story": "AI \u25b8 Show AI Panel opens a panel beside the diagram in the desktop app while AI is configured",
   "story_id": "desktop-ai-panel/US-003",
   "tasks_file": "tasks/us-003-ai-panel-host/ai-panel/tasks.md",
   "tasks": [
     {
       "n": 1,
-      "done": false,
+      "done": true,
       "title": "Show an AI panel beside the diagram that opens only while AI is configured",
       "language": "JavaScript",
       "testable": true,
@@ -41,7 +41,9 @@
         "internal/desktop/frontend_assembly_test.go:16-40",
         "internal/frontend/static/viewer.js:147-199"
       ],
-      "depends_on": [1],
+      "depends_on": [
+        1
+      ],
       "affected_files": [
         "internal/frontend/static/platform.js",
         "internal/frontend/static/platform.browser.js",
@@ -56,7 +58,7 @@
     {
       "n": 3,
       "done": false,
-      "title": "Open and close the AI panel from AI ▸ Show AI Panel",
+      "title": "Open and close the AI panel from AI \u25b8 Show AI Panel",
       "language": "JavaScript",
       "testable": true,
       "certainty": "high",
@@ -68,7 +70,9 @@
         "tasks/learnings.md:1911-1916",
         "tasks/learnings.md:1862-1867"
       ],
-      "depends_on": [2],
+      "depends_on": [
+        2
+      ],
       "affected_files": [
         "cmd/emod-desktop/main.go",
         "internal/frontend/desktop/platform.desktop.js",
@@ -92,7 +96,9 @@
         "internal/desktop/ai_service_test.go:476-530",
         "tasks/learnings.md:1049-1053"
       ],
-      "depends_on": [3],
+      "depends_on": [
+        3
+      ],
       "affected_files": [
         "internal/desktop/ai_service.go",
         "internal/desktop/ai_service_test.go",
@@ -115,7 +121,10 @@
         "task:3",
         "tasks/learnings.md:1055-1059"
       ],
-      "depends_on": [3, 4],
+      "depends_on": [
+        3,
+        4
+      ],
       "affected_files": [
         "internal/frontend/desktop/platform.desktop.js",
         "internal/frontend/desktop/ai-panel.js",
