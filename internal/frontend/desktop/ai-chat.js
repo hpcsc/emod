@@ -174,7 +174,7 @@ function mount(container, store, edit) {
   let latestCall = null;
   let shownAttempts = null;
   let shownProposal = null;
-  const acceptedProposals = [];
+  let acceptedProposals = [];
 
   instructionField.addEventListener('input', showWhichButtonsAreOn);
   instructionField.addEventListener('keydown', function(event) {
@@ -186,7 +186,7 @@ function mount(container, store, edit) {
   sendButton.addEventListener('click', sendTypedInstruction);
   bus.on('diagram-edit:changed', forThisStore(followDiagramEdit));
   bus.on('source:changed', forThisStore(showWhichButtonsAreOn));
-  bus.on('model:updated', forThisStore(showWhichButtonsAreOn));
+  bus.on('model:updated', forThisStore(followModelUpdate));
   bus.on('model:saved', forThisStore(followSave));
 
   function forThisStore(follow) {
@@ -245,10 +245,20 @@ function mount(container, store, edit) {
     showWhichButtonsAreOn();
   }
 
+  function followModelUpdate() {
+    acceptedProposals = acceptedProposals.filter(function(accepted) { return sameFile(accepted.file, store.currentFile); });
+    showWhichButtonsAreOn();
+  }
+
   function followSave({ previousFile }) {
     if (latestCall && sameFile(latestCall.file, previousFile)) {
       latestCall.file = store.currentFile;
     }
+    acceptedProposals.forEach(function(accepted) {
+      if (sameFile(accepted.file, previousFile)) {
+        accepted.file = store.currentFile;
+      }
+    });
     showWhichButtonsAreOn();
   }
 
@@ -335,7 +345,7 @@ function mount(container, store, edit) {
     removeProposal();
     const sourceBefore = store.dom.sourceInput.value;
     bus.emit('ai:apply', { store: store, source: proposal.source });
-    acceptedProposals.push({ sourceBefore: sourceBefore, sourceAfter: store.dom.sourceInput.value });
+    acceptedProposals.push({ sourceBefore: sourceBefore, sourceAfter: store.dom.sourceInput.value, file: store.currentFile });
   }
 
   function undo() {
@@ -349,7 +359,7 @@ function mount(container, store, edit) {
   function undoAvailable() {
     const last = acceptedProposals[acceptedProposals.length - 1];
 
-    return last !== undefined && !diagramEditUnresolved() && store.dom.sourceInput.value === last.sourceAfter;
+    return last !== undefined && !diagramEditUnresolved() && store.dom.sourceInput.value === last.sourceAfter && sameFile(store.currentFile, last.file);
   }
 
   function sendAgain() {

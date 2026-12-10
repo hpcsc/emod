@@ -29,7 +29,7 @@
     },
     {
       "n": 2,
-      "done": false,
+      "done": true,
       "title": "Keep the accepted proposals with the model through a save, and end them when another file opens",
       "language": "JavaScript",
       "testable": true,

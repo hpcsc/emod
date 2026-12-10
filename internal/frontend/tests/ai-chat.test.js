@@ -1190,6 +1190,82 @@ describe('the chat of the AI panel', () => {
       });
     });
 
+    it('after a Save As to another folder, Undo puts back the text from before the Accept', async () => {
+      const store = hotelStore();
+      const { chat } = chatAnswering(store, [HOTEL_GROUP_SOURCE]);
+      await sendAndClick('Accept');
+
+      saveAt(store, { name: 'hotel-copy.emod', path: '/archive/hotel-copy.emod', content: HOTEL_GROUP_SOURCE });
+      chat.undo();
+
+      expect(appliedSources()).toEqual([HOTEL_GROUP_SOURCE, HOTEL_SOURCE]);
+    });
+
+    it('after a first save of pasted source, Undo puts back the text from before the Accept', async () => {
+      const store = pageStore(HOTEL_SOURCE, null);
+      const { chat } = chatAnswering(store, [HOTEL_GROUP_SOURCE]);
+      await sendAndClick('Accept');
+
+      saveAt(store, { name: 'hotel.emod', path: '/models/hotel.emod', content: HOTEL_GROUP_SOURCE });
+      chat.undo();
+
+      expect(appliedSources()).toEqual([HOTEL_GROUP_SOURCE, HOTEL_SOURCE]);
+    });
+
+    it('after a Save to the same path, Undo puts back the text from before the Accept', async () => {
+      const store = hotelStore();
+      const { chat } = chatAnswering(store, [HOTEL_GROUP_SOURCE]);
+      await sendAndClick('Accept');
+
+      saveAt(store, { name: 'hotel.emod', path: '/models/hotel.emod', content: HOTEL_GROUP_SOURCE });
+      chat.undo();
+
+      expect(appliedSources()).toEqual([HOTEL_GROUP_SOURCE, HOTEL_SOURCE]);
+    });
+
+    it('after a reload of the open file with other text Undo emits nothing, and the reload keeps the accepted proposal for when the source panel holds its text again', async () => {
+      const store = hotelStore();
+      const { chat } = chatAnswering(store, [HOTEL_GROUP_SOURCE]);
+      await sendAndClick('Accept');
+
+      openFile(store, { name: 'hotel.emod', path: '/models/hotel.emod', content: TYPED_SOURCE });
+      chat.undo();
+      const afterReload = appliedSources();
+      writeSourcePanel(store, HOTEL_GROUP_SOURCE);
+      chat.undo();
+
+      expect({ afterReload: afterReload, applies: appliedSources() }).toEqual({
+        afterReload: [HOTEL_GROUP_SOURCE],
+        applies: [HOTEL_GROUP_SOURCE, HOTEL_SOURCE],
+      });
+    });
+
+    it('after an open of another file that holds the text of the Accept Undo emits nothing, and still emits nothing when the first file opens again with that text', async () => {
+      const store = hotelStore();
+      const { chat } = chatAnswering(store, [HOTEL_GROUP_SOURCE]);
+      await sendAndClick('Accept');
+
+      openFile(store, { name: 'hotels.emod', path: '/archive/hotels.emod', content: HOTEL_GROUP_SOURCE });
+      chat.undo();
+      openFile(store, { name: 'hotel.emod', path: '/models/hotel.emod', content: HOTEL_GROUP_SOURCE });
+      chat.undo();
+
+      expect(appliedSources()).toEqual([HOTEL_GROUP_SOURCE]);
+    });
+
+    it('while another file is open with no event that says so Undo emits nothing, also after a save of that file', async () => {
+      const store = hotelStore();
+      const { chat } = chatAnswering(store, [HOTEL_GROUP_SOURCE]);
+      await sendAndClick('Accept');
+
+      store.currentFile = { name: 'hotels.emod', path: '/archive/hotels.emod', content: HOTEL_GROUP_SOURCE };
+      chat.undo();
+      saveAt(store, { name: 'hotels.emod', path: '/archive/hotels.emod', content: HOTEL_GROUP_SOURCE });
+      chat.undo();
+
+      expect(appliedSources()).toEqual([HOTEL_GROUP_SOURCE]);
+    });
+
     it('an Undo while a call runs puts back the text, and the answer of the call then shows out of date', async () => {
       const store = hotelStore();
       const held = heldEdit();

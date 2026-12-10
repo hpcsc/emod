@@ -214,14 +214,14 @@ until the panel holds the text that the last accepted proposal wrote again. An o
 accepted proposal: `undo` does nothing after it, also when the first file opens again.
 
 **Acceptance Criteria:**
-- [ ] After an Accept on `hotel.emod` and a Save As to another folder, `undo` puts back the text from before
+- [x] After an Accept on `hotel.emod` and a Save As to another folder, `undo` puts back the text from before
   the Accept.
-- [ ] After an Accept on pasted source with no open file and a first save of it, `undo` puts back the text
+- [x] After an Accept on pasted source with no open file and a first save of it, `undo` puts back the text
   from before the Accept.
-- [ ] After an Accept and a reload of the same file with other text, `undo` emits nothing.
-- [ ] After an Accept and an open of another file that holds the text that the Accept wrote, `undo` emits
+- [x] After an Accept and a reload of the same file with other text, `undo` emits nothing.
+- [x] After an Accept and an open of another file that holds the text that the Accept wrote, `undo` emits
   nothing; after the first file opens again with that text, `undo` still emits nothing.
-- [ ] After an Accept and a Save to the same path, `undo` puts back the text from before the Accept.
+- [x] After an Accept and a Save to the same path, `undo` puts back the text from before the Accept.
 
 **Affected Files/Modules:**
 - `internal/frontend/desktop/ai-chat.js` — the file of each accepted proposal, followed on a save and ended
