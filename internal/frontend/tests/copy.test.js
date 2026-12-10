@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeEach } from 'vitest';
 import { installSVGGeometry } from './svg-env.js';
-import { pointsAlong } from './arrow-geometry.js';
+import { pathEnds, pointsAlong } from './arrow-geometry.js';
 
 installSVGGeometry();
 
@@ -364,8 +364,46 @@ describe('copies in a slice with a translation, an automation and a command', ()
 
       expect(boxesCrossed(model, svg, positions, 'sl4', 'cmd4', 'copyPlanned')).toEqual([]);
     });
+
+    it('draw no two arrows between the translation, the automation and the row under them across each other', () => {
+      const { svg } = render(enterPhase());
+      const arrows = [
+        ['copyDue', 'auto4'], ['auto4', 'cmd4'], ['copyPhases', 'trans4'], ['trans4', 'cmd4'],
+      ].map(([source, target]) => ({ name: source + ' to ' + target, ...pathEnds(arrowBetween(svg, source, target)) }));
+
+      const crossings = [];
+      arrows.forEach((a, i) => {
+        arrows.slice(i + 1).forEach((b) => {
+          if (segmentsCross(a, b)) crossings.push(a.name + ' across ' + b.name);
+        });
+      });
+      expect(crossings).toEqual([]);
+    });
+  });
+
+  describe('ordered', () => {
+    it('put each copy of a view under the translation or the automation that reads it, and the command they both issue between the copies', () => {
+      const { positions } = render(enterPhase());
+      const leftToRight = (ids) => [...ids].sort((a, b) => positions[a].x - positions[b].x);
+
+      expect({
+        processors: leftToRight(['auto4', 'trans4']),
+        commandRow: leftToRight(['copyDue', 'cmd4', 'copyPhases']),
+      }).toEqual({
+        processors: ['trans4', 'auto4'],
+        commandRow: ['copyPhases', 'cmd4', 'copyDue'],
+      });
+    });
   });
 });
+
+// Whether two straight arrows cross each other at a point that is not an end
+// of either.
+function segmentsCross(a, b) {
+  const turn = (p, q, r) => Math.sign((q.x - p.x) * (r.y - p.y) - (q.y - p.y) * (r.x - p.x));
+  return turn(a.start, a.end, b.start) * turn(a.start, a.end, b.end) < 0 &&
+    turn(b.start, b.end, a.start) * turn(b.start, b.end, a.end) < 0;
+}
 
 describe('copies of every kind in one slice', () => {
   function oneOfEachKind() {

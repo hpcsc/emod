@@ -433,6 +433,29 @@ test.describe('copies in a slice with a translation and an automation', () => {
     expect(await Promise.all(['view_copy-1', 'view_copy-2', 'event_copy-2'].map(top)))
       .toEqual([command, command, event]);
   });
+
+  test('put each copy of a view under the translation or the automation that reads it, and the command they both issue between the copies', async ({ page }) => {
+    await open(page);
+    await render(page, ENTER_PHASE);
+    await expect(block(page, 'view_copy-1')).toContainText('DueTimeLimitsView');
+    await expect(block(page, 'view_copy-2')).toContainText('CurrentPhasesView');
+
+    const leftToRight = async (nodeIds) => {
+      const middles = await Promise.all(nodeIds.map(async (nodeId) => {
+        const box = await block(page, nodeId).boundingBox();
+        return box.x + box.width / 2;
+      }));
+      return nodeIds.map((nodeId, i) => [nodeId, middles[i]]).sort((a, b) => a[1] - b[1]).map(([nodeId]) => nodeId);
+    };
+
+    expect({
+      processors: await leftToRight(['auto-1', 'trans-1']),
+      commandRow: await leftToRight(['view_copy-1', 'command-3', 'view_copy-2']),
+    }).toEqual({
+      processors: ['trans-1', 'auto-1'],
+      commandRow: ['view_copy-2', 'command-3', 'view_copy-1'],
+    });
+  });
 });
 
 test.describe('the arrows around a view', () => {

@@ -157,21 +157,44 @@ function computeLayout(store) {
       });
     }
 
-    function placeRow(items, height) {
-      if (!items.length) return;
-      const count = items.length;
+    function rowSlots(count) {
       const itemWidth = count > 1 ? (sSliceWidth - 20 - (count - 1) * L.sideGap) / count : sBoxWidth;
       const startX = xPos + (sSliceWidth - itemWidth * count - (count - 1) * L.sideGap) / 2;
+      return Array.from({ length: count }, function(_, idx) {
+        return { x: startX + idx * (itemWidth + L.sideGap), w: itemWidth };
+      });
+    }
+
+    function placeRow(items, height) {
+      if (!items.length) return;
+      const slots = rowSlots(items.length);
       items.forEach(function(item, idx) {
         positions[item.id] = {
-          x: startX + idx * (itemWidth + L.sideGap), y: blockY,
-          w: itemWidth, h: height,
+          x: slots[idx].x, y: blockY,
+          w: slots[idx].w, h: height,
           node: item,
         };
       });
       // A taller row reaches into the gap under it rather than pushing the next
       // row down, so the rows of neighbouring slices stay level.
       blockY += L.boxHeight + gap;
+    }
+
+    function orderUnderJoined(row) {
+      const slots = rowSlots(row.length);
+      function middle(box) { return box.x + box.w / 2; }
+      return row
+        .map(function(node, idx) {
+          const joined = [];
+          store.edges.forEach(function(e) {
+            if (e.source === node.id && topRow.has(e.target)) joined.push(middle(positions[e.target]));
+            if (e.target === node.id && topRow.has(e.source)) joined.push(middle(positions[e.source]));
+          });
+          const x = joined.length ? joined.reduce(function(sum, at) { return sum + at; }, 0) / joined.length : middle(slots[idx]);
+          return { node: node, x: x };
+        })
+        .sort(function(a, b) { return a.x - b.x; })
+        .map(function(entry) { return entry.node; });
     }
 
     const topRowEmpty = sl.children.length > 0 && shows.length === 0 && processors.length === 0;
@@ -183,7 +206,7 @@ function computeLayout(store) {
       placeColumn(views);
       placeRow(eventCopies, L.boxHeight);
     } else {
-      placeRow(commandRow, L.boxHeight);
+      placeRow(orderUnderJoined(commandRow), L.boxHeight);
       placeColumn(commands.slice(1));
       placeRow(eventRow, L.boxHeight);
       placeColumn(views);
