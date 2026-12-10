@@ -2089,3 +2089,17 @@ in this repo; append only learnings that generalise beyond the task that surface
 - Observed: desktop-ai-panel US-004 edit-service
 - Learning: clerk design note answers {recorded, note}, not {ok, name}; a jq filter on ok and name printed null, the note was called again, and the run had D1 and D2 for one change. clerk design has no verb to remove a note, and each note needs its own design check, which cost a second reviewer agent.
 - Apply when: recording a design change with clerk design note, especially when the reply is piped through jq
+
+## A 'nothing throws with no panel mounted' criterion has no test for a desktop module whose state lives inside mount
+- Type: recurring-finding
+- Recorded: 2026-12-10
+- Observed: task 1 — us-004-instruction-proposal
+- Learning: The instruction-proposal breakdown put 'with no panel mounted, nothing that the chat adds throws' on the chat task, from the vi.resetModules learning about ai-panel.js. AIChat keeps all its state in the closure of mount and has no entry point before it, and its Send chain catches every throw, so the leaf written for the criterion could not fail and the audit removed it. Put a before-mount criterion only on an exported function that a caller can reach before mount.
+- Apply when: decomposing a task that adds or changes a module in internal/frontend/desktop, such as the chat, and writing a criterion about what happens with no panel mounted or after the panel left the page
+
+## A built-app check of AIService.Edit opens the model with file:open-recent-requested and answers with notes and a fenced block that passes validate and lint
+- Type: pattern
+- Recorded: 2026-12-10
+- Observed: task 3 — us-004-instruction-proposal
+- Learning: A probe module emits Events.Emit('file:open-recent-requested', path) to open a model with its file name, because RecentFiles.Open reads any model path; setting the source textarea leaves store.currentFile null. The stand-in OpenAI server answers /v1/chat/completions with the notes, then a fenced hcl block of the whole model, checked first with emod validate and emod lint, so the repair loop converges on attempt 1; a key-leak check must search for a key string that no scratch path of the probe holds.
+- Apply when: checking the AI panel's Edit, Accept, Try Again or the progress of attempts in the built desktop app with a probe module and a stand-in OpenAI server
