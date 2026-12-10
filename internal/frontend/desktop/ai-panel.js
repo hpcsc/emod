@@ -51,6 +51,9 @@ const STYLE = `
   background: #f4f6f8;
   overflow-wrap: anywhere;
 }
+.ai-panel-model-source:empty {
+  display: none;
+}
 `;
 
 let mounted = null;
@@ -77,10 +80,25 @@ function mount(store, service) {
   panel.appendChild(header);
   const whereModelSourceGoes = element('p', { className: 'ai-panel-model-source' });
   panel.appendChild(whereModelSourceGoes);
-  AIChat.mount(panel, store, service.edit);
+  AIChat.mount(panel, store, function(request) {
+    return editAfterStatus(service, request);
+  });
   row.appendChild(panel);
 
-  mounted = { row: row, panel: panel, providerModelHost: providerModelHost, notice: notice, whereModelSourceGoes: whereModelSourceGoes, status: null };
+  mounted = { row: row, panel: panel, providerModelHost: providerModelHost, notice: notice, whereModelSourceGoes: whereModelSourceGoes, status: null, callSent: false };
+}
+
+function editAfterStatus(service, request) {
+  return service.status().then(function(status) {
+    showStatus(status);
+    if (!configured(status)) {
+      return { error: status.error || 'AI is not configured, so the instruction was not sent.' };
+    }
+    mounted.callSent = true;
+    showWhereModelSourceGoes(status);
+
+    return service.edit(request);
+  });
 }
 
 function showStatus(status) {
@@ -119,9 +137,13 @@ function showHeader(status) {
 }
 
 function showWhereModelSourceGoes(status) {
-  mounted.whereModelSourceGoes.textContent = status.host
-    ? 'Each AI call sends the model source to ' + status.host + '.'
-    : 'No AI call can reach a server with this endpoint. The endpoint must have the form http://host:port/path.';
+  if (!status.host) {
+    mounted.whereModelSourceGoes.textContent = 'No AI call can reach a server with this endpoint. The endpoint must have the form http://host:port/path.';
+  } else if (mounted.callSent) {
+    mounted.whereModelSourceGoes.textContent = '';
+  } else {
+    mounted.whereModelSourceGoes.textContent = 'Each AI call sends the model source to ' + status.host + '.';
+  }
 }
 
 function setOpen(open) {

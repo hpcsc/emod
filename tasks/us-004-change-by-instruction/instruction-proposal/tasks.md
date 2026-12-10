@@ -182,13 +182,13 @@ later status brings it back, a status after a Save and a Show AI Panel too. The 
 no host stays while the status names no host.
 
 **Acceptance Criteria:**
-- [ ] After the config file changes to another host, Send asks for the status before `AIService.Edit`, and
+- [x] After the config file changes to another host, Send asks for the status before `AIService.Edit`, and
   the header names the new host before the request leaves.
-- [ ] A status that says AI is not configured, or an error, sends no request, and the panel follows that
+- [x] A status that says AI is not configured, or an error, sends no request, and the panel follows that
   status as it does at a Show AI Panel.
-- [ ] Before the first call the panel holds the statement; after the first call it does not, also after a
+- [x] Before the first call the panel holds the statement; after the first call it does not, also after a
   status after a Save and after a Show AI Panel.
-- [ ] With a status that names no host, the text that the endpoint names no host stays after a call.
+- [x] With a status that names no host, the text that the endpoint names no host stays after a call.
 
 **Affected Files/Modules:**
 - `internal/frontend/desktop/ai-panel.js` — the status before a call, and the end of the statement

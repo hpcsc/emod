@@ -45,18 +45,22 @@ function proposalAnswer() {
   return { source: HOTEL_SOURCE, diff: '', added: [], removed: [], converged: true, attempts: 1, notes: '', usage: { input_tokens: 14210, output_tokens: 5120 } };
 }
 
-function recordingService(editAnswer) {
+function recordingService(editAnswer, statusAnswer) {
   const edits = [];
-
-  return {
+  const service = {
     edits: edits,
-    status: () => Promise.resolve(configuredStatus()),
+    statusAnswer: statusAnswer || configuredStatus(),
+    headerAtEdit: [],
+    status: () => Promise.resolve(service.statusAnswer),
     edit: (request) => {
       edits.push(request);
+      service.headerAtEdit.push(headerLines());
 
       return editAnswer instanceof Promise ? editAnswer : Promise.resolve(editAnswer);
     },
   };
+
+  return service;
 }
 
 function mountPanel(service) {
@@ -90,6 +94,10 @@ function panelLines() {
 
 function headerLines() {
   return linesIn(panels()[0].querySelector('.ai-panel-header'));
+}
+
+function chatLines() {
+  return [...panels()[0].querySelectorAll('.ai-chat p')].map((line) => line.textContent);
 }
 
 function isOpen() {
@@ -382,6 +390,173 @@ describe('the AI panel', () => {
       AIPanel.showStatusAfterSave(configuredStatus());
 
       expect(panelLines()).toEqual(['AI', 'openai · llama3.1 · localhost:11434', 'Each AI call sends the model source to localhost:11434.']);
+    });
+
+    describe('after the first call of the session', () => {
+      it('the panel holds the statement before the first call, and not after it', async () => {
+        openPanel();
+        const beforeCall = panelLines();
+
+        sendInstruction('A guest can extend a hold once, by one more day');
+        await flush();
+
+        expect({ beforeCall: beforeCall, afterCall: panelLines() }).toEqual({
+          beforeCall: ['AI', 'openai · llama3.1 · localhost:11434', 'Each AI call sends the model source to localhost:11434.'],
+          afterCall: ['AI', 'openai · llama3.1 · localhost:11434'],
+        });
+      });
+
+      it('the statement ends when the call leaves, before its answer', async () => {
+        openPanel(recordingService(new Promise(() => {})));
+
+        sendInstruction('A guest can extend a hold once, by one more day');
+        await flush();
+
+        expect(panelLines()).not.toContain('Each AI call sends the model source to localhost:11434.');
+      });
+
+      it('shows no empty line in the place of the statement', async () => {
+        openPanel();
+
+        sendInstruction('A guest can extend a hold once, by one more day');
+        await flush();
+
+        const shownEmpty = [...panels()[0].querySelectorAll('p')]
+          .filter((line) => getComputedStyle(line).display !== 'none' && line.textContent.trim() === '');
+        expect(shownEmpty).toEqual([]);
+      });
+
+      it('a status, as at a Show AI Panel, does not bring the statement back', async () => {
+        openPanel();
+        sendInstruction('A guest can extend a hold once, by one more day');
+        await flush();
+
+        AIPanel.showStatus(openRouterStatus());
+
+        expect(panelLines()).toEqual(['AI', 'openai · qwen2.5 · openrouter.ai']);
+      });
+
+      it('a status after a save does not bring the statement back', async () => {
+        openPanel();
+        sendInstruction('A guest can extend a hold once, by one more day');
+        await flush();
+
+        AIPanel.showStatusAfterSave(openRouterStatus());
+
+        expect(panelLines()).toEqual(['AI', 'openai · qwen2.5 · openrouter.ai']);
+      });
+
+      it('a status after a save that turns AI off and then on again does not bring the statement back', async () => {
+        openPanel();
+        sendInstruction('A guest can extend a hold once, by one more day');
+        await flush();
+
+        AIPanel.showStatusAfterSave(notConfiguredStatus());
+        AIPanel.showStatusAfterSave(configuredStatus());
+
+        expect(panelLines()).toEqual(['AI', 'openai · llama3.1 · localhost:11434']);
+      });
+
+      it('with a status that names no host, the text that the endpoint names no host stays after a call', async () => {
+        const service = recordingService(proposalAnswer(), noHostStatus());
+        mountPanel(service);
+        AIPanel.showStatus(noHostStatus());
+        AIPanel.toggle();
+
+        sendInstruction('A guest can extend a hold once, by one more day');
+        await flush();
+
+        expect(panelLines()).toEqual([
+          'AI',
+          'openai · llama3.1 · no host in the endpoint',
+          'No AI call can reach a server with this endpoint. The endpoint must have the form http://host:port/path.',
+        ]);
+      });
+
+      it('a status with no host after the first call shows the text that the endpoint names no host, and a status with a host removes it', async () => {
+        openPanel();
+        sendInstruction('A guest can extend a hold once, by one more day');
+        await flush();
+
+        AIPanel.showStatusAfterSave(noHostStatus());
+        const noHost = panelLines();
+        AIPanel.showStatusAfterSave(configuredStatus());
+
+        expect({ noHost: noHost, withHost: panelLines() }).toEqual({
+          noHost: [
+            'AI',
+            'openai · llama3.1 · no host in the endpoint',
+            'No AI call can reach a server with this endpoint. The endpoint must have the form http://host:port/path.',
+          ],
+          withHost: ['AI', 'openai · llama3.1 · localhost:11434'],
+        });
+      });
+    });
+  });
+
+  describe('the status before a call', () => {
+    it('Send asks for the status, and the header names the host of that status when the request leaves', async () => {
+      const service = recordingService(proposalAnswer());
+      openPanel(service);
+      service.statusAnswer = openRouterStatus();
+
+      sendInstruction('A guest can extend a hold once, by one more day');
+      await flush();
+
+      expect(service.headerAtEdit).toEqual([['AI', 'openai · qwen2.5 · openrouter.ai']]);
+    });
+
+    it('a status that says AI is not configured sends no request, closes the panel, and keeps the statement for the next call', async () => {
+      const service = recordingService(proposalAnswer());
+      openPanel(service);
+      service.statusAnswer = notConfiguredStatus();
+
+      sendInstruction('A guest can extend a hold once, by one more day');
+      await flush();
+      const afterRefusal = { open: isOpen(), edits: service.edits.length };
+      service.statusAnswer = configuredStatus();
+      AIPanel.showStatus(configuredStatus());
+      AIPanel.toggle();
+
+      expect(afterRefusal).toEqual({ open: false, edits: 0 });
+      expect(panelLines()).toContain('Each AI call sends the model source to localhost:11434.');
+    });
+
+    it('a status that holds an error sends no request, and closes the panel', async () => {
+      const service = recordingService(proposalAnswer());
+      openPanel(service);
+      service.statusAnswer = errorStatus();
+
+      sendInstruction('A guest can extend a hold once, by one more day');
+      await flush();
+
+      expect({ open: isOpen(), edits: service.edits.length }).toEqual({ open: false, edits: 0 });
+    });
+
+    it('a status that holds an error shows the error in the chat, and Send is on again', async () => {
+      const service = recordingService(proposalAnswer());
+      openPanel(service);
+      service.statusAnswer = errorStatus();
+
+      sendInstruction('A guest can extend a hold once, by one more day');
+      await flush();
+
+      const send = [...panels()[0].querySelectorAll('button')].find((button) => button.textContent === 'Send');
+      expect({ lines: chatLines(), sendOn: !send.disabled }).toEqual({
+        lines: ['effort "extreme" is not one of low, medium, high, xhigh'],
+        sendOn: true,
+      });
+    });
+
+    it('a status that says AI is not configured says in the chat that the instruction was not sent', async () => {
+      const service = recordingService(proposalAnswer());
+      openPanel(service);
+      service.statusAnswer = notConfiguredStatus();
+
+      sendInstruction('A guest can extend a hold once, by one more day');
+      await flush();
+
+      expect(chatLines()).toEqual([expect.stringMatching(/not configured[\s\S]*not sent/)]);
     });
   });
 

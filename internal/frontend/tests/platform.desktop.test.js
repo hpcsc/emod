@@ -1630,6 +1630,67 @@ describe('a Send in the AI panel', () => {
 
     expect(chatLines()).toEqual(['the shell did not answer the edit']);
   });
+
+  describe('the status before the call', () => {
+    it('after the config file changes to another host, asks for the status before AIService.Edit, and the header names the new host when the request leaves', async () => {
+      const edit = stub.AIService.Edit;
+      const linesAtEdit = [];
+      stub.AIService.Edit = (arg) => {
+        linesAtEdit.push(panelLines());
+
+        return edit(arg);
+      };
+      stub.calls.length = 0;
+      stub.answers.Status = JSON.stringify(Object.assign(configuredStatus(), { model: 'qwen2.5', host: 'openrouter.ai' }));
+
+      try {
+        sendInstruction('Add a context for billing');
+        await flush();
+      } finally {
+        stub.AIService.Edit = edit;
+      }
+
+      expect(stub.calls.map((call) => call[0])).toEqual(['Status', 'Edit']);
+      expect(linesAtEdit.map((lines) => lines.filter((line) => line.includes(' · ')))).toEqual([['openai · qwen2.5 · openrouter.ai']]);
+    });
+
+    it('sends no request when the status says AI is not configured, and closes the panel', async () => {
+      stub.answers.Status = JSON.stringify(notConfiguredStatus());
+
+      sendInstruction('Add a context for billing');
+      await flush();
+
+      expect({ edits: sentToEdit(), open: isPanelOpen() }).toEqual({ edits: [], open: false });
+    });
+
+    it('sends no request when the service answers the error envelope for the status', async () => {
+      stub.answers.Status = JSON.stringify({ error: 'effort "extreme" is not one of low, medium, high, xhigh' });
+
+      sendInstruction('Add a context for billing');
+      await flush();
+
+      expect({ edits: sentToEdit(), open: isPanelOpen() }).toEqual({ edits: [], open: false });
+    });
+
+    it('sends no request when the call to Status fails, and shows its reason', async () => {
+      stub.answers.Status = new Error('the shell did not answer the status');
+
+      sendInstruction('Add a context for billing');
+      await flush();
+
+      expect({ edits: sentToEdit(), lines: chatLines() }).toEqual({ edits: [], lines: ['the shell did not answer the status'] });
+    });
+
+    it('after the first call, a Show AI Panel does not bring the statement back', async () => {
+      sendInstruction('Add a context for billing');
+      await flush();
+
+      await requestPanel();
+      await requestPanel();
+
+      expect({ open: isPanelOpen(), lines: panelLines() }).toEqual({ open: true, lines: ['AI', 'openai · llama3.1 · localhost:11434'] });
+    });
+  });
 });
 
 describe('the shell asking for the AI settings', () => {
