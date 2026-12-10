@@ -2012,3 +2012,24 @@ in this repo; append only learnings that generalise beyond the task that surface
 - Observed: task 5 — us-003-ai-panel
 - Learning: In a temporary probe_darwin.go, an init goroutine waits one second and registers application.Get().Event.On('probe:snap'|'probe:menu'|'probe:click', ...), and probe.js calls Events.Emit('probe:menu', 'after-save') at the moment the page is in the state to check. The CGO side then runs InvokeSync to photograph the WKWebView, dump [NSApp mainMenu] with the hidden state of each item, or performActionForItemAtIndex on a native item, with no guessed sleeps between the two probes.
 - Apply when: checking in the built desktop app a flow that crosses the page and the native menu (an item that shows after a Save, a menu click that opens a panel), or timing a CGO probe against the state of the page
+
+## An AI endpoint with no scheme has no host, and the configuration still accepts it
+- Type: constraint
+- Recorded: 2026-12-10
+- Observed: task 5 — us-003-panel-header
+- Learning: url.Parse reads localhost:11434/v1 as the scheme localhost, so config.Config.Host answers an empty host, while config.ResolveSettings and a Save in the settings dialog accept the endpoint and no call can reach a server with it. The panel-header breakdown said that the header shows what AIService.Status answers, and only the match-request step found the panel saying 'sends the model source to .'; the orchestrator chose a panel text for an empty host and left the refusal in the configuration as a follow-up.
+- Apply when: planning or building a surface or a criterion that names the host of the AI endpoint (the AI panel, the first AI call that sends the model source, emod ai status), or a story that checks EMOD_AI_ENDPOINT
+
+## viewer.html styles every header element as the dark top bar
+- Type: constraint
+- Recorded: 2026-12-10
+- Observed: task 5 — us-003-panel-header
+- Learning: internal/frontend/static/viewer.html has a bare type rule, header { background: #2c3e50; color: #fff; display: flex; padding: 12px 24px; ... }, for the bar at the top of the page, so a <header> element inside a panel or a dialog of the page gets the look of that bar. The AI panel keeps its header in a div with the class ai-panel-header for that reason.
+- Apply when: adding a header, a title block or another sectioning element to a panel, a dialog or a popover in internal/frontend, in the desktop modules or in static/
+
+## In this repo endpoint names the configured AI URL and statement names the text of an invariant
+- Type: convention
+- Recorded: 2026-12-10
+- Observed: task 3,5 — us-003-panel-header
+- Learning: The design check and the final audit pass each raised a UI name that reused a word another package owns: endpoint (config.Config.Endpoint, EMOD_AI_ENDPOINT, the Endpoint field of the settings dialog) for the provider · model · host line of the AI panel, and statement (ast.Invariant.Statement, the statement field of the export) for the line that says where the model source goes. The panel names them providerModelHost and whereModelSourceGoes.
+- Apply when: naming an element, a function, a CSS class or a test group in internal/frontend/desktop, or writing the words list of a design.yaml for an AI story
