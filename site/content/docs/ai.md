@@ -281,6 +281,61 @@ model source to that host.
 After a Save in the settings dialog, the header shows the new settings. When another program changes the
 config file, the header shows the change the next time **AI ▸ Show AI Panel** opens the panel.
 
+## Change the model with an instruction
+
+In the AI panel, type what to change in the model, for example `Add the currency of the payment.` Then
+click **Send**, or press Cmd-Enter or Ctrl-Enter. The panel sends the instruction with the text that the
+source panel holds at the Send.
+
+When the detail panel of a node is open at the Send, that node is the focus of the instruction. The model
+reads the instruction as one about that element, and the result names the focus, for example
+`Focus: event PaymentTaken`.
+
+While the model works, the panel shows a line for each attempt of the repair loop. A line gives the number
+of the attempt, the limit, and the number of findings that the attempt adds, with each finding. Or it says
+that the attempt passes the check:
+
+```text
+attempt 1 of 4: adds 1 finding
+Line 9 · warning · command-past-tense: command "PaymentProcessed" appears to be past tense; commands should use imperative form (e.g. PlaceOrder, not OrderPlaced)
+attempt 2 of 4: passes the check
+```
+
+The lines stay above the result until the next Send. The result has four parts:
+
+| Part | What it shows |
+| --- | --- |
+| **Notes** | The assumptions of the model, and the questions that the instruction leaves open |
+| **Changes** | Each element that the result adds, removes or changes, for example `added slice "Extend a Hold"`. With a focus, the heading counts the changes outside the focus, and the list marks each of them `(outside the focus)`. A change is in the focus when its element is in the context of the focus element. |
+| **Check** | The result of the check, with Accept or Try Again, and Reject |
+| **Diff** | The lines of the source that the result adds and removes |
+
+The check compares the result with the text before the change. A finding that the text before the change
+already has is not a new finding.
+
+| Check result | The panel shows | Buttons |
+| --- | --- | --- |
+| No new finding | `Passes the check.` | **Accept**, **Reject** |
+| New findings and no new error | `New findings:` and each new finding | **Accept with N new findings**, **Reject** |
+| New errors | Each new error, and that the result cannot be accepted | **Try Again**, **Reject** |
+
+- **Accept** puts the text of the result in the source panel as an unsaved edit, and the diagram shows it.
+  The AI never writes the file: **File ▸ Save** writes it, as it writes an edit that you type.
+- **Reject** removes the result and changes nothing.
+- **Try Again** sends the instruction again with the text that the source panel holds now.
+
+A result is out of date when the text of the source panel changes after the Send, or when another file
+opens. The panel then says so and turns Accept off. **Run again on the current text** sends the
+instruction again with the text that the source panel holds now. A Save of the file does not make the
+result out of date.
+
+While the diagram holds an edit that the source panel does not hold, Send, Accept and Try Again are off,
+and the panel tells you to resolve the diagram edit first.
+
+The header counts the tokens of the session, for example
+`This session: 14210 input tokens, 5120 output tokens`. The statement below the header, about the host
+that gets the model source, shows until the first call.
+
 ## Data that leaves your machine
 
 `emod ai` sends a fixed prompt: an instruction, a small example model, and a request for a model of a
@@ -295,6 +350,11 @@ API key that the configuration finds for the provider and the host of the endpoi
 endpoint. The key comes from the environment, or from the key store under that provider and that host.
 That endpoint can differ from the endpoint in the config file, and Check never sends the key that the key
 store keeps for another host.
+
+A [change by instruction](#change-the-model-with-an-instruction) sends the model source, its JSON export
+with the diagnostics of the checks, the instruction and the focus to the host that the header of the AI
+panel names. It sends them with the API key for that host. When an attempt adds findings, the request of
+the next attempt also sends each earlier answer and its findings.
 
 ## Tested and compatible models
 

@@ -256,10 +256,10 @@ the first call. "Data that leaves your machine" says that a change by instructio
 its JSON export and the instruction to the host in the header.
 
 **Acceptance Criteria:**
-- [ ] The AI guide names Send, Cmd-Enter and Ctrl-Enter, the focus, the attempts, the notes, the list of
+- [x] The AI guide names Send, Cmd-Enter and Ctrl-Enter, the focus, the attempts, the notes, the list of
   changes, the diff, the three check results, Accept, Reject, out of date and Run again, and Send waiting for
   a diagram edit.
-- [ ] The AI guide says that the AI never writes the file, and what a change by instruction sends to the
+- [x] The AI guide says that the AI never writes the file, and what a change by instruction sends to the
   host.
 
 **Affected Files/Modules:**

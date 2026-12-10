@@ -95,7 +95,7 @@
     },
     {
       "n": 5,
-      "done": false,
+      "done": true,
       "title": "Describe changing the model with an instruction in the AI guide",
       "language": "Markdown",
       "testable": false,
