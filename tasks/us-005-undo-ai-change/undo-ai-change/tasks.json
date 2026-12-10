@@ -1,0 +1,166 @@
+{
+  "story": "AI ▸ Undo AI Change puts back the text from before the last accepted AI change",
+  "story_id": "desktop-ai-panel/US-005",
+  "tasks_file": "tasks/us-005-undo-ai-change/undo-ai-change/tasks.md",
+  "tasks": [
+    {
+      "n": 1,
+      "done": false,
+      "title": "Go back one accepted proposal at a time with the undo of the chat",
+      "language": "JavaScript",
+      "testable": true,
+      "certainty": "medium",
+      "blast_radius": "high",
+      "patterns_to_follow": [
+        "internal/frontend/desktop/ai-chat.js:329-336",
+        "internal/frontend/desktop/ai-chat.js:199-236",
+        "internal/frontend/desktop/ai-chat.js:349-371",
+        "internal/frontend/static/viewer.js:725-752",
+        "internal/frontend/tests/ai-chat.test.js:144-156",
+        "internal/frontend/tests/ai-chat.test.js:959-993",
+        "internal/frontend/tests/ai-chat.test.js:1030-1150",
+        "internal/frontend/tests/ai-chat.test.js:1151-1200"
+      ],
+      "depends_on": [],
+      "affected_files": [
+        "internal/frontend/desktop/ai-chat.js",
+        "internal/frontend/tests/ai-chat.test.js"
+      ]
+    },
+    {
+      "n": 2,
+      "done": false,
+      "title": "Keep the accepted proposals with the model through a save, and end them when another file opens",
+      "language": "JavaScript",
+      "testable": true,
+      "certainty": "medium",
+      "blast_radius": "high",
+      "patterns_to_follow": [
+        "internal/frontend/desktop/ai-chat.js:247-252",
+        "internal/frontend/desktop/ai-chat.js:516-522",
+        "internal/frontend/tests/ai-chat.test.js:1151-1250",
+        "internal/frontend/static/viewer.js:1195-1199",
+        "internal/frontend/tests/viewer.test.js:4760-4775",
+        "tasks/learnings.md:2154-2160"
+      ],
+      "depends_on": [
+        1
+      ],
+      "affected_files": [
+        "internal/frontend/desktop/ai-chat.js",
+        "internal/frontend/tests/ai-chat.test.js"
+      ]
+    },
+    {
+      "n": 3,
+      "done": false,
+      "title": "Add AI ▸ Undo AI Change, off until `AIService.SetUndoAvailable` turns it on",
+      "language": "Go",
+      "testable": true,
+      "certainty": "high",
+      "blast_radius": "low",
+      "patterns_to_follow": [
+        "internal/desktop/window_service.go:38-54",
+        "internal/desktop/ai_service.go:26-31",
+        "internal/desktop/ai_service.go:396-402",
+        "cmd/emod-desktop/ai_menu.go:20-52",
+        "cmd/emod-desktop/recent_menu.go:69",
+        "cmd/emod-desktop/recent_menu.go:99-102",
+        "internal/desktop/window_service_test.go:17-68",
+        "internal/desktop/ai_service_test.go:62-80",
+        "internal/desktop/ai_service_test.go:1712-1730",
+        "internal/desktop/ai_service_test.go:1893-1931"
+      ],
+      "depends_on": [],
+      "affected_files": [
+        "internal/desktop/ai_service.go",
+        "internal/desktop/ai_service_test.go",
+        "cmd/emod-desktop/ai_menu.go"
+      ]
+    },
+    {
+      "n": 4,
+      "done": false,
+      "title": "Tell the shell whether Undo can go back, each time the answer changes",
+      "language": "JavaScript",
+      "testable": true,
+      "certainty": "medium",
+      "blast_radius": "low",
+      "patterns_to_follow": [
+        "internal/frontend/desktop/platform.desktop.js:165-224",
+        "internal/frontend/desktop/platform.desktop.js:557-570",
+        "internal/frontend/desktop/ai-panel.js:85-87",
+        "internal/frontend/desktop/ai-chat.js:186-212",
+        "internal/frontend/tests/platform.desktop.test.js:253-433",
+        "internal/frontend/tests/bindings-stub.js:36-58",
+        "internal/frontend/tests/ai-panel.test.js:53-75",
+        "tasks/learnings.md:2112-2124"
+      ],
+      "depends_on": [
+        2,
+        3
+      ],
+      "affected_files": [
+        "internal/frontend/desktop/ai-chat.js",
+        "internal/frontend/tests/ai-chat.test.js",
+        "internal/frontend/desktop/ai-panel.js",
+        "internal/frontend/tests/ai-panel.test.js",
+        "internal/frontend/desktop/platform.desktop.js",
+        "internal/frontend/tests/platform.desktop.test.js",
+        "internal/frontend/tests/bindings-stub.js"
+      ]
+    },
+    {
+      "n": 5,
+      "done": false,
+      "title": "Go back one accepted proposal from AI ▸ Undo AI Change",
+      "language": "JavaScript",
+      "testable": true,
+      "certainty": "high",
+      "blast_radius": "low",
+      "patterns_to_follow": [
+        "cmd/emod-desktop/ai_menu.go:20-27",
+        "internal/frontend/desktop/platform.desktop.js:572-580",
+        "internal/frontend/desktop/ai-panel.js:155-160",
+        "internal/frontend/desktop/ai-panel.js:189-191",
+        "internal/frontend/tests/platform.desktop.test.js:1773-1815",
+        "tasks/learnings.md:2168-2173",
+        "tasks/learnings.md:2001-2006",
+        "tasks/learnings.md:1910-1915",
+        "tasks/learnings.md:2008-2013",
+        "tasks/learnings.md:2099-2104"
+      ],
+      "depends_on": [
+        4
+      ],
+      "affected_files": [
+        "cmd/emod-desktop/ai_menu.go",
+        "internal/frontend/desktop/platform.desktop.js",
+        "internal/frontend/desktop/ai-panel.js",
+        "internal/frontend/tests/platform.desktop.test.js"
+      ]
+    },
+    {
+      "n": 6,
+      "done": false,
+      "title": "Describe AI ▸ Undo AI Change in the AI guide",
+      "language": "Markdown",
+      "testable": true,
+      "certainty": "high",
+      "blast_radius": "low",
+      "patterns_to_follow": [
+        "internal/desktop/ai_guide_test.go:13-49",
+        "site/content/docs/ai.md:266-337",
+        "tasks/learnings.md:1131-1136"
+      ],
+      "depends_on": [
+        5
+      ],
+      "affected_files": [
+        "site/content/docs/ai.md",
+        "internal/desktop/ai_guide_test.go"
+      ]
+    }
+  ],
+  "design_file": "tasks/us-005-undo-ai-change/undo-ai-change/design.yaml"
+}

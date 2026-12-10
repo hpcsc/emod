@@ -1,0 +1,48 @@
+design: planned
+types:
+  - name: AIMenu
+    package: internal/desktop   # ai_service.go
+    change: changed
+    does: the AI menu that the shell supplies, because a native menu needs a GUI framework and this package links none
+    owns:
+      - EnableUndo turns AI ▸ Undo AI Change on or off; it must not block, because AIService calls it from a binding call
+    methods: [Show, EnableUndo]
+  - name: AIService
+    package: internal/desktop   # ai_service.go
+    change: changed
+    does: 'answers the page of the desktop app about the AI configuration and the AI calls, with the {"error": "..."} envelope of ModelService'
+    owns:
+      - SetUndoAvailable tells the menu each answer of the page, in the order that it gets them, and keeps no answer
+      - SetUndoAvailable takes a bool and answers nothing, as WindowService.SetModified does, because it reports a state of the page and cannot fail
+      - a nil menu is told nothing
+    fields: [getenv, connect, menu, progress, writing]
+    methods: [Settings, SaveSettings, Status, CheckSettings, Edit, APIKeySource, ClearAPIKey, SetUndoAvailable]
+  - name: aiMenu
+    package: cmd/emod-desktop   # ai_menu.go
+    change: changed
+    does: the AI menu of the shell, changed in place and never rebuilt
+    owns:
+      - Undo AI Change comes after Show AI Panel and before Settings…, starts off, and emits ai:undo-requested at a click
+      - Undo AI Change hides with the other AI items while AI is not configured, and keeps its on or off state
+      - EnableUndo changes the item in place before the app runs, and on the main thread through application.InvokeAsync after
+    fields: [items, undo, running]
+    methods: [Show, EnableUndo]
+functions:
+  - "AIChat.mount(container, store, edit, setUndoAvailable) returns { showAttempt, undo }"   # internal/frontend/desktop/ai-chat.js, changed; keeps the accepted proposals (for each Accept: the text before it, the text that the source panel holds after it, and the open file); a save moves them to the saved file, an open of another file ends them; tells setUndoAvailable at mount and at each change of the answer; a chat mounted with no setUndoAvailable tells nothing
+  - "undo()"   # in the answer of AIChat.mount; while the source panel holds the text that the last accepted proposal wrote, in the file of that proposal, with store.unappliedDiagramEdit and store.conflict off, emits ai:apply with the text before that proposal and drops it; otherwise changes nothing
+  - AIPanel.undo()   # internal/frontend/desktop/ai-panel.js, new; calls the undo of the mounted chat; does nothing with no panel mounted
+  - "aiPanelService.setUndoAvailable(available)"   # internal/frontend/desktop/platform.desktop.js, new; sends AIService.SetUndoAvailable the first answer of the page always and a later one only when it moves, one call at a time
+  - "Events.On('ai:undo-requested')"   # internal/frontend/desktop/platform.desktop.js; calls AIPanel.undo
+  - "shell event 'ai:undo-requested'"   # cmd/emod-desktop/ai_menu.go; emitted by a click of AI ▸ Undo AI Change, with no data
+words:
+  - concept: to put back the text from before the last accepted AI proposal, as an unsaved edit
+    word: undo
+    not: [revert, roll back, restore]   # restore is the word of restoreDrawnDiagram in viewer.js; Undo AI Change is the label of the story
+  - concept: an AI proposal that the user accepted, kept with the text before it, the text after it and its file, so that Undo can go back over it
+    word: accepted proposal
+    not: [accepted change, history, snapshot, checkpoint, undo entry]   # change is taken in ai-chat.js: proposal.changes and edit.Change are the elements that a proposal adds, removes or changes; the guide and the menu label keep the words of the story, AI change
+  - concept: Undo can go back now, because the source panel holds the text that the last accepted proposal wrote, in its file, with no diagram edit unresolved
+    word: available
+    not: [possible, active, undoable]   # the native item is enabled while Undo is available; on and off are the words of the story for the item
+dependencies:
+  - cmd/emod-desktop -> internal/desktop
