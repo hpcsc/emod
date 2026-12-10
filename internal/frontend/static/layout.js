@@ -97,9 +97,28 @@ function computeLayout(store) {
     const translations = childrenOfType(sl.children, "translation");
     const processors = translations.concat(childrenOfType(sl.children, "automation"));
     const copies = sl.children.filter(Model.isCopy);
+    const topRow = new Set(shows.concat(processors).map(function(n) { return n.id; }));
+
+    function joinsTopRowOnly(node) {
+      const ends = [];
+      store.edges.forEach(function(e) {
+        if (e.source === node.id) ends.push(e.target);
+        if (e.target === node.id) ends.push(e.source);
+      });
+      return ends.length > 0 && ends.every(function(id) { return topRow.has(id); });
+    }
+
+    const eventCopies = copies.filter(function(c) { return Model.copiedType(c) === "event" && !joinsTopRowOnly(c); });
+    const commandRow = commands.slice(0, 1).concat(copies.filter(function(c) { return eventCopies.indexOf(c) === -1; }));
+    const eventRow = eventCopies.concat(events);
+    const viewsInCommandRow = commandRow.length === 0 && events.length === 0;
 
     function copyWidth(copy) {
       return Math.max(labelWidth(copy.label), labelAdvance(sliceLine(store, copy), L.copySliceLineSize));
+    }
+
+    function widthNeeded(node) {
+      return Model.isCopy(node) ? copyWidth(node) : labelWidth(node.label);
     }
 
     const allLabelWidths = sl.children.map(function(c) { return labelWidth(c.label); });
@@ -110,10 +129,11 @@ function computeLayout(store) {
     }
     // A row gives each of its boxes an equal share of the slice, so the slice has
     // to be wide enough for the widest box as many times as the row has boxes.
-    if (copies.length > 1) {
-      const widest = Math.max(...copies.map(copyWidth));
-      allLabelWidths.push(rowSpanWidth(copies.map(function() { return widest; })));
-    }
+    [commandRow, viewsInCommandRow ? eventCopies : eventRow].forEach(function(row) {
+      if (row.length < 2 || !row.some(Model.isCopy)) return;
+      const widest = Math.max(...row.map(widthNeeded));
+      allLabelWidths.push(rowSpanWidth(row.map(function() { return widest; })));
+    });
     if (shows.length > 1) {
       const widest = Math.max(...shows.map(function(w) { return labelWidth(w.label); }));
       allLabelWidths.push(rowSpanWidth(shows.map(function() { return widest; })));
@@ -159,10 +179,15 @@ function computeLayout(store) {
 
     placeRow(shows, L.boxHeight);
     placeRow(processors, childrenOfType(sl.children, "automation").length ? L.automationRowHeight : L.boxHeight);
-    placeColumn(commands);
-    placeRow(events, L.boxHeight);
-    placeColumn(views);
-    placeRow(copies, L.boxHeight);
+    if (viewsInCommandRow) {
+      placeColumn(views);
+      placeRow(eventCopies, L.boxHeight);
+    } else {
+      placeRow(commandRow, L.boxHeight);
+      placeColumn(commands.slice(1));
+      placeRow(eventRow, L.boxHeight);
+      placeColumn(views);
+    }
 
     const childBoxes = [];
     sl.children.forEach(function(c) {

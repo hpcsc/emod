@@ -1,5 +1,6 @@
 import { describe, it, expect, beforeEach } from 'vitest';
 import { installSVGGeometry } from './svg-env.js';
+import { pointsAlong } from './arrow-geometry.js';
 
 installSVGGeometry();
 
@@ -227,6 +228,145 @@ describe.each([['an event', 'event'], ['a view', 'view'], ['a command', 'command
   });
 });
 
+// Enter Phase moves an outreach on through a translation and an automation. Each
+// reads a view that a slice far away declares, through a copy, and the command
+// produces an event that a slice far away declares, through a copy. The copies
+// come in the order the exporter writes them: the flow's, the automation's, then
+// the translation's.
+function enterPhase() {
+  return {
+    nodes: [
+      { id: 'ctx1', type: 'context', label: 'Outreach' },
+      { id: 'agg1', type: 'aggregate', label: 'Outreach', parentId: 'ctx1' },
+      { id: 'sl1', type: 'slice', label: 'Start Outreach', parentId: 'agg1' },
+      { id: 'evt1', type: 'event', label: 'OutreachAttemptPlanned', parentId: 'sl1' },
+      { id: 'sl2', type: 'slice', label: 'View Current Phases', parentId: 'agg1' },
+      { id: 'view2', type: 'view', label: 'CurrentPhasesView', parentId: 'sl2' },
+      { id: 'sl4', type: 'slice', label: 'Enter Phase', parentId: 'agg1' },
+      { id: 'cmd4', type: 'command', label: 'MoveOutreachToPhase', parentId: 'sl4' },
+      { id: 'evt4', type: 'event', label: 'OutreachPhaseEntered', parentId: 'sl4' },
+      { id: 'auto4', type: 'automation', label: 'TimeLimitRunner', every: '1m', parentId: 'sl4' },
+      { id: 'trans4', type: 'translation', label: 'SignalTranslator', external_system: 'Collect events', parentId: 'sl4' },
+      { id: 'copyPlanned', type: 'event_copy', label: 'OutreachAttemptPlanned', parentId: 'sl4', copy_of: 'evt1' },
+      { id: 'copyDue', type: 'view_copy', label: 'DueTimeLimitsView', parentId: 'sl4', copy_of: 'view6' },
+      { id: 'copyPhases', type: 'view_copy', label: 'CurrentPhasesView', parentId: 'sl4', copy_of: 'view2' },
+      { id: 'sl6', type: 'slice', label: 'View Due Time Limits', parentId: 'agg1' },
+      { id: 'view6', type: 'view', label: 'DueTimeLimitsView', parentId: 'sl6' },
+    ],
+    edges: [
+      { source: 'cmd4', target: 'copyPlanned', type: 'flow' },
+      { source: 'copyDue', target: 'auto4', type: 'reads' },
+      { source: 'auto4', target: 'cmd4', type: 'automation_command' },
+      { source: 'copyPhases', target: 'trans4', type: 'reads' },
+      { source: 'trans4', target: 'cmd4', type: 'translation_command' },
+      { source: 'cmd4', target: 'evt4', type: 'flow' },
+    ],
+  };
+}
+
+function arrowBetween(svg, source, target) {
+  return svg.querySelector('.arrow[data-source="' + source + '"][data-target="' + target + '"]');
+}
+
+function boxesCrossed(model, svg, positions, sliceId, source, target) {
+  const route = pointsAlong(arrowBetween(svg, source, target), 200);
+  const inside = (p, box) => p.x > box.x && p.x < box.x + box.w && p.y > box.y && p.y < box.y + box.h;
+  return model.nodes
+    .filter((n) => n.parentId === sliceId && n.id !== source && n.id !== target)
+    .filter((n) => route.some((p) => inside(p, positions[n.id])))
+    .map((n) => n.id);
+}
+
+// Make Contact Attempt produces its own event, which a view in the next slice
+// reads, and an event that a slice far away declares, through a copy.
+function makeContactAttempt() {
+  return {
+    nodes: [
+      { id: 'ctx1', type: 'context', label: 'Outreach' },
+      { id: 'agg1', type: 'aggregate', label: 'Outreach', parentId: 'ctx1' },
+      { id: 'sl1', type: 'slice', label: 'Start Outreach', parentId: 'agg1' },
+      { id: 'evt1', type: 'event', label: 'OutreachAttemptPlanned', parentId: 'sl1' },
+      { id: 'sl2', type: 'slice', label: 'Make Contact Attempt', parentId: 'agg1' },
+      { id: 'cmd2', type: 'command', label: 'MakeContactAttempt', parentId: 'sl2' },
+      { id: 'evt2', type: 'event', label: 'OutreachAttemptMade', parentId: 'sl2' },
+      { id: 'copyPlanned', type: 'event_copy', label: 'OutreachAttemptPlanned', parentId: 'sl2', copy_of: 'evt1' },
+      { id: 'sl3', type: 'slice', label: 'View Messages to Send', parentId: 'agg1' },
+      { id: 'view3', type: 'view', label: 'MessagesToSendView', parentId: 'sl3' },
+    ],
+    edges: [
+      { source: 'cmd2', target: 'evt2', type: 'flow' },
+      { source: 'cmd2', target: 'copyPlanned', type: 'flow' },
+      { source: 'evt2', target: 'view3', type: 'subscription' },
+    ],
+  };
+}
+
+describe('a copy of an event beside an event that a view in the next slice reads', () => {
+  it('sits before the event, so the arrow of the event to the next slice runs through no box of the slice', () => {
+    const model = makeContactAttempt();
+    const { svg, positions } = render(model);
+
+    expect(boxesCrossed(model, svg, positions, 'sl2', 'evt2', 'view3')).toEqual([]);
+  });
+});
+
+describe('copies in a slice with a translation, an automation and a command', () => {
+  describe('laid out', () => {
+    it('put each copy of a view in the row of the command', () => {
+      const { positions } = render(enterPhase());
+
+      expect([positions.copyDue.y, positions.copyPhases.y]).toEqual([positions.cmd4.y, positions.cmd4.y]);
+    });
+
+    it('put the copy of an event in the row of the event of the slice', () => {
+      const { positions } = render(enterPhase());
+
+      expect(positions.copyPlanned.y).toBe(positions.evt4.y);
+    });
+
+    it('overlap no other box of their slice', () => {
+      const { positions } = render(enterPhase());
+      const model = enterPhase();
+      const boxes = model.nodes.filter((n) => n.parentId === 'sl4').map((n) => [n.id, positions[n.id]]);
+      const overlaps = (a, b) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
+
+      const overlapping = [];
+      boxes.forEach(([id, box], i) => {
+        boxes.slice(i + 1).forEach(([other, otherBox]) => {
+          if (overlaps(box, otherBox)) overlapping.push(id + ' over ' + other);
+        });
+      });
+      expect(overlapping).toEqual([]);
+    });
+
+    it('make the slice wide enough for each box in a row with a copy to be as wide as the copy needs', () => {
+      const { positions } = render(enterPhase());
+      const needed = Layout.textWidth('from View Due Time Limits', L.copySliceLineSize);
+
+      expect(['cmd4', 'copyDue', 'copyPhases', 'evt4', 'copyPlanned'].filter((id) => positions[id].w <= needed)).toEqual([]);
+    });
+  });
+
+  describe('drawn', () => {
+    it('draw the reads arrow from each copy of a view through no other box of the slice', () => {
+      const model = enterPhase();
+      const { svg, positions } = render(model);
+
+      expect({
+        copyDue: boxesCrossed(model, svg, positions, 'sl4', 'copyDue', 'auto4'),
+        copyPhases: boxesCrossed(model, svg, positions, 'sl4', 'copyPhases', 'trans4'),
+      }).toEqual({ copyDue: [], copyPhases: [] });
+    });
+
+    it('draw the flow arrow into the copy of an event through no other box of the slice', () => {
+      const model = enterPhase();
+      const { svg, positions } = render(model);
+
+      expect(boxesCrossed(model, svg, positions, 'sl4', 'cmd4', 'copyPlanned')).toEqual([]);
+    });
+  });
+});
+
 describe('copies of every kind in one slice', () => {
   function oneOfEachKind() {
     return {
@@ -252,15 +392,63 @@ describe('copies of every kind in one slice', () => {
     };
   }
 
-  it('sit side by side in one row inside their slice, overlapping no other', () => {
+  it('sit side by side in one row under the automation that all their arrows join', () => {
     const { positions } = render(oneOfEachKind());
     const [e, v, c] = ['copyE', 'copyV', 'copyC'].map((id) => positions[id]);
-    const slice = positions.sl3;
+    const automation = positions.auto3;
 
     expect([v.y, c.y]).toEqual([e.y, e.y]);
     expect(e.x + e.w).toBeLessThan(v.x);
     expect(v.x + v.w).toBeLessThan(c.x);
-    expect(e.x).toBeGreaterThanOrEqual(slice.x);
-    expect(c.x + c.w).toBeLessThanOrEqual(slice.x + slice.w);
+    expect(e.y).toBeGreaterThan(automation.y + automation.h);
+  });
+
+  it('stay inside their slice', () => {
+    const { positions } = render(oneOfEachKind());
+    const slice = positions.sl3;
+
+    expect(['copyE', 'copyV', 'copyC'].filter((id) => {
+      const p = positions[id];
+      return p.x < slice.x || p.x + p.w > slice.x + slice.w || p.y + p.h > slice.y + slice.h;
+    })).toEqual([]);
+  });
+});
+
+// Choose Attempt Time issues its own command, which produces its own event. Its
+// automation activates on an event that a slice far away declares, through a
+// copy.
+function chooseAttemptTime() {
+  return {
+    nodes: [
+      { id: 'ctx1', type: 'context', label: 'Outreach' },
+      { id: 'agg1', type: 'aggregate', label: 'Outreach', parentId: 'ctx1' },
+      { id: 'sl1', type: 'slice', label: 'Start Outreach', parentId: 'agg1' },
+      { id: 'evt1', type: 'event', label: 'OutreachAttemptPlanned', parentId: 'sl1' },
+      { id: 'sl2', type: 'slice', label: 'Choose Attempt Time', parentId: 'agg1' },
+      { id: 'cmd2', type: 'command', label: 'ChooseAttemptTime', parentId: 'sl2' },
+      { id: 'evt2', type: 'event', label: 'OutreachAttemptTimeChosen', parentId: 'sl2' },
+      { id: 'auto2', type: 'automation', label: 'AttemptTimer', on_event: 'OutreachAttemptPlanned', parentId: 'sl2' },
+      { id: 'copyPlanned', type: 'event_copy', label: 'OutreachAttemptPlanned', parentId: 'sl2', copy_of: 'evt1' },
+    ],
+    edges: [
+      { source: 'cmd2', target: 'evt2', type: 'flow' },
+      { source: 'copyPlanned', target: 'auto2', type: 'automation_trigger' },
+      { source: 'auto2', target: 'cmd2', type: 'automation_command' },
+    ],
+  };
+}
+
+describe('a copy of the event that an automation activates on, in a slice with a command and an event of its own', () => {
+  it('sits in the row of the command', () => {
+    const { positions } = render(chooseAttemptTime());
+
+    expect(positions.copyPlanned.y).toBe(positions.cmd2.y);
+  });
+
+  it('draws its arrow into the automation through no other box of the slice', () => {
+    const model = chooseAttemptTime();
+    const { svg, positions } = render(model);
+
+    expect(boxesCrossed(model, svg, positions, 'sl2', 'copyPlanned', 'auto2')).toEqual([]);
   });
 });

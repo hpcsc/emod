@@ -194,6 +194,125 @@ context "Outreach" {
 }
 `;
 
+// In Enter Phase, a translation and an automation issue MoveOutreachToPhase.
+// The translation reads CurrentPhasesView two slices away, the automation reads
+// DueTimeLimitsView two slices away, and the command produces
+// OutreachAttemptPlanned three slices away, so the exporter draws a copy of each
+// in Enter Phase: event_copy-2, view_copy-1 and view_copy-2.
+const ENTER_PHASE = `emod = 1
+
+model "Outreach" {
+}
+
+context "Outreach" {
+  aggregate "Outreach" {
+    slice "Start Outreach" {
+      command "StartOutreach" {
+        fields {
+          phase = required(string)
+        }
+      }
+
+      event "OutreachAttemptPlanned" {
+        fields {
+          phase = required(string)
+        }
+      }
+
+      flow = <<-FLOW
+        command -> event:    StartOutreach -> OutreachAttemptPlanned
+      FLOW
+    }
+
+    slice "View Current Phases" {
+      view "CurrentPhasesView" {
+        subscribes = [OutreachAttemptPlanned, OutreachPhaseEntered]
+
+        fields {
+          phase = required(string)
+        }
+      }
+    }
+
+    slice "Choose Attempt Time" {
+      command "ChooseAttemptTime" {
+        fields {
+          phase = required(string)
+        }
+      }
+
+      event "AttemptTimeChosen" {
+        fields {
+          phase = required(string)
+        }
+      }
+
+      flow = <<-FLOW
+        command -> event:    ChooseAttemptTime -> AttemptTimeChosen
+      FLOW
+    }
+
+    slice "Enter Phase" {
+      command "MoveOutreachToPhase" {
+        fields {
+          phase = required(string)
+        }
+      }
+
+      automation "TimeLimitRunner" {
+        every   = "1m"
+        reads   = DueTimeLimitsView
+        command = MoveOutreachToPhase
+      }
+
+      translation "SignalTranslator" {
+        external_system = "Collect events"
+        reads           = CurrentPhasesView
+        command         = MoveOutreachToPhase
+
+        event "OutreachPhaseEntered" {
+          fields {
+            phase = required(string)
+          }
+        }
+      }
+
+      flow = <<-FLOW
+        command -> event:    MoveOutreachToPhase -> OutreachAttemptPlanned
+      FLOW
+    }
+
+    slice "Pause Outreach" {
+      command "PauseOutreach" {
+        fields {
+          phase = required(string)
+        }
+      }
+
+      event "OutreachPaused" {
+        fields {
+          phase = required(string)
+        }
+      }
+
+      flow = <<-FLOW
+        command -> event:    PauseOutreach -> OutreachPaused
+      FLOW
+    }
+
+    slice "View Due Time Limits" {
+      view "DueTimeLimitsView" {
+        subscribes = [OutreachPhaseEntered, OutreachPaused]
+
+        fields {
+          phase = required(string)
+        }
+      }
+    }
+  }
+}
+`;
+
 const block = (page, nodeId) => page.locator('.diagram-node[data-node-id="' + nodeId + '"]');
 
 function paintOf(locator) {
@@ -299,6 +418,20 @@ test.describe('a copy of a view and a copy of a command', () => {
 
     await expect(page.locator('path.arrow[data-edge-id="view_copy-1--auto-1"]')).toHaveCount(1);
     await expect(page.locator('path.arrow[data-edge-id="auto-1--command_copy-1"]')).toHaveCount(1);
+  });
+});
+
+test.describe('copies in a slice with a translation and an automation', () => {
+  test('sit in the row of the command when they copy a view, and in the row of the event when they copy an event', async ({ page }) => {
+    await open(page);
+    await render(page, ENTER_PHASE);
+
+    const top = async (nodeId) => (await block(page, nodeId).locator('rect').first().boundingBox()).y;
+    const command = await top('command-3');
+    const event = await top('event-3');
+
+    expect(await Promise.all(['view_copy-1', 'view_copy-2', 'event_copy-2'].map(top)))
+      .toEqual([command, command, event]);
   });
 });
 

@@ -36,6 +36,13 @@ export function distanceToPath(pathEl, x, y) {
   return nearest;
 }
 
+export function pointsAlong(pathEl, steps) {
+  const at = sampler(pathEl);
+  const points = [];
+  for (let step = 0; step <= steps; step++) points.push(at(step / steps));
+  return points;
+}
+
 // The two points an arrow runs between.
 export function pathEnds(pathEl) {
   const p = pointsOf(pathEl);
