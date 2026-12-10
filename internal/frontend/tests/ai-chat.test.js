@@ -906,6 +906,144 @@ describe('the chat of the AI panel', () => {
     });
   });
 
+  describe('a diagram edit that the source panel does not hold', () => {
+    const UNKNOWN_EVENT = { file: '', line: 12, rule: 'known-event', severity: 'error', message: 'unknown event HoldExtnded' };
+    let applies;
+    const recordApply = (event) => applies.push(event);
+
+    beforeEach(() => {
+      applies = [];
+      bus.on('ai:apply', recordApply);
+    });
+
+    afterEach(() => {
+      bus.off('ai:apply', recordApply);
+    });
+
+    function showDiagramEdit(store, state) {
+      Object.assign(store, state);
+      bus.emit('diagram-edit:changed', { store: store });
+    }
+
+    function namedButton(name) {
+      return [...chatIn().querySelectorAll('button')].find((button) => button.textContent.startsWith(name));
+    }
+
+    function saysToResolveTheDiagramEdit() {
+      return chatLines().some((line) => /resolve the diagram edit first/i.test(line));
+    }
+
+    async function nothingSentWhile(state) {
+      const recorded = recordingEdit(hotelProposal());
+      const store = hotelStore();
+      AIChat.mount(chatIn(), store, recorded.edit);
+      typeInstruction('Rename the model to Hotel Group');
+      showDiagramEdit(store, state);
+      const disabled = sendButton().disabled;
+
+      sendButton().disabled = false;
+      sendButton().click();
+      pressInInstruction('Enter', { metaKey: true });
+      pressInInstruction('Enter', { ctrlKey: true });
+      await flush();
+
+      return { disabled: disabled, requests: recorded.requests, notice: saysToResolveTheDiagramEdit() };
+    }
+
+    it('with an unapplied diagram edit, Send, Cmd-Enter and Ctrl-Enter send nothing, and the chat says to resolve the diagram edit first', async () => {
+      expect(await nothingSentWhile({ unappliedDiagramEdit: true, conflict: false })).toEqual({ disabled: true, requests: [], notice: true });
+    });
+
+    it('with a conflict, Send, Cmd-Enter and Ctrl-Enter send nothing, and the chat says to resolve the diagram edit first', async () => {
+      expect(await nothingSentWhile({ unappliedDiagramEdit: false, conflict: true })).toEqual({ disabled: true, requests: [], notice: true });
+    });
+
+    it('when the diagram edit and the conflict clear, Send is on again and the message is gone', async () => {
+      const recorded = recordingEdit(hotelProposal());
+      const store = hotelStore();
+      AIChat.mount(chatIn(), store, recorded.edit);
+      typeInstruction('Rename the model to Hotel Group');
+      showDiagramEdit(store, { unappliedDiagramEdit: true, conflict: true });
+      showDiagramEdit(store, { unappliedDiagramEdit: true, conflict: false });
+      const withEditOnly = { disabled: sendButton().disabled, notice: saysToResolveTheDiagramEdit() };
+
+      showDiagramEdit(store, { unappliedDiagramEdit: false, conflict: false });
+      sendButton().click();
+      await flush();
+
+      expect({ withEditOnly: withEditOnly, disabled: sendButton().disabled, notice: saysToResolveTheDiagramEdit(), requests: recorded.requests.length }).toEqual({
+        withEditOnly: { disabled: true, notice: true },
+        disabled: false,
+        notice: false,
+        requests: 1,
+      });
+    });
+
+    it('a diagram edit on the store of another page changes nothing', async () => {
+      AIChat.mount(chatIn(), hotelStore(), recordingEdit(hotelProposal()).edit);
+      typeInstruction('Rename the model to Hotel Group');
+
+      showDiagramEdit(hotelStore(), { unappliedDiagramEdit: true, conflict: true });
+
+      expect({ disabled: sendButton().disabled, notice: saysToResolveTheDiagramEdit() }).toEqual({ disabled: false, notice: false });
+    });
+
+    it('Accept of a shown proposal is off during the diagram edit and emits nothing, and is on after it', async () => {
+      const store = hotelStore();
+      await sendFor(hotelProposal(), store);
+
+      showDiagramEdit(store, { unappliedDiagramEdit: true, conflict: false });
+      const during = namedButton('Accept').disabled;
+      namedButton('Accept').disabled = false;
+      namedButton('Accept').click();
+      const appliesDuring = applies.length;
+      showDiagramEdit(store, { unappliedDiagramEdit: false, conflict: false });
+      const after = namedButton('Accept').disabled;
+      namedButton('Accept').click();
+
+      expect({ during: during, appliesDuring: appliesDuring, after: after, applies: applies }).toEqual({
+        during: true,
+        appliesDuring: 0,
+        after: false,
+        applies: [{ store: store, source: HOTEL_GROUP_SOURCE }],
+      });
+    });
+
+    it('a proposal that arrives during a conflict shows Accept off', async () => {
+      const held = heldEdit();
+      const store = hotelStore();
+      AIChat.mount(chatIn(), store, held.edit);
+      typeInstruction('Rename the model to Hotel Group');
+      sendButton().click();
+      await flush();
+
+      showDiagramEdit(store, { unappliedDiagramEdit: false, conflict: true });
+      held.release(hotelProposal());
+      await flush();
+
+      expect({ accept: namedButton('Accept').disabled, notice: saysToResolveTheDiagramEdit() }).toEqual({ accept: true, notice: true });
+    });
+
+    it('Try Again is off during a conflict and sends nothing, and is on after it', async () => {
+      const store = hotelStore();
+      const recorded = await sendFor(hotelProposal({ added: [UNKNOWN_EVENT] }), store);
+
+      showDiagramEdit(store, { unappliedDiagramEdit: false, conflict: true });
+      const during = namedButton('Try Again').disabled;
+      namedButton('Try Again').disabled = false;
+      namedButton('Try Again').click();
+      await flush();
+      const requestsDuring = recorded.requests.length;
+      showDiagramEdit(store, { unappliedDiagramEdit: false, conflict: false });
+
+      expect({ during: during, requestsDuring: requestsDuring, after: namedButton('Try Again').disabled }).toEqual({
+        during: true,
+        requestsDuring: 1,
+        after: false,
+      });
+    });
+  });
+
   describe('an answer that the chat cannot show', () => {
     it('shows an error, turns Send on again, and leaves no unhandled rejection', async () => {
       const unhandled = [];

@@ -45,6 +45,10 @@ const STYLE = `
   margin: 0;
   color: #555;
 }
+.ai-chat-notice {
+  margin: 0;
+  color: #7d5a00;
+}
 .ai-chat-error {
   margin: 0;
   padding: 8px 10px;
@@ -144,11 +148,17 @@ function mount(container, store, edit) {
 
   container.appendChild(chat);
 
+  const diagramEditNotice = element('p', {
+    className: 'ai-chat-notice',
+    textContent: 'Resolve the diagram edit first: the diagram holds an edit that the source panel does not hold.',
+  });
+
   let calling = false;
   let callState = null;
   let shownProposal = null;
+  let decisionButton = null;
 
-  instructionField.addEventListener('input', showWhetherSendIsOn);
+  instructionField.addEventListener('input', showWhichButtonsAreOn);
   instructionField.addEventListener('keydown', function(event) {
     if (event.key === 'Enter' && (event.metaKey || event.ctrlKey)) {
       event.preventDefault();
@@ -156,13 +166,30 @@ function mount(container, store, edit) {
     }
   });
   sendButton.addEventListener('click', sendTypedInstruction);
+  bus.on('diagram-edit:changed', followDiagramEdit);
 
   function canSend() {
-    return !calling && instructionField.value.trim() !== '';
+    return !calling && !diagramEditUnresolved() && instructionField.value.trim() !== '';
   }
 
-  function showWhetherSendIsOn() {
+  function diagramEditUnresolved() {
+    return Boolean(store.unappliedDiagramEdit || store.conflict);
+  }
+
+  function showWhichButtonsAreOn() {
     sendButton.disabled = !canSend();
+    if (decisionButton) {
+      decisionButton.disabled = diagramEditUnresolved();
+    }
+  }
+
+  function followDiagramEdit() {
+    if (diagramEditUnresolved()) {
+      actions.after(diagramEditNotice);
+    } else {
+      diagramEditNotice.remove();
+    }
+    showWhichButtonsAreOn();
   }
 
   function sendTypedInstruction() {
@@ -174,7 +201,7 @@ function mount(container, store, edit) {
 
   function send(instruction) {
     calling = true;
-    showWhetherSendIsOn();
+    showWhichButtonsAreOn();
     removeProposal();
     showCallState('ai-chat-running', 'The model is working on the instruction…');
     const request = requestOf(instruction);
@@ -194,7 +221,7 @@ function mount(container, store, edit) {
       showCallState('ai-chat-error', 'The chat cannot show the answer: ' + (err.message || String(err)));
     }).finally(function() {
       calling = false;
-      showWhetherSendIsOn();
+      showWhichButtonsAreOn();
     });
   }
 
@@ -230,11 +257,17 @@ function mount(container, store, edit) {
   }
 
   function showProposal(instruction, proposal, focus) {
-    shownProposal = proposalView(proposal, focus, {
-      accept: function() { acceptProposal(proposal); },
-      tryAgain: function() { send(instruction); },
+    const shown = proposalView(proposal, focus, {
+      accept: function() {
+        if (!diagramEditUnresolved()) acceptProposal(proposal);
+      },
+      tryAgain: function() {
+        if (!diagramEditUnresolved()) send(instruction);
+      },
       reject: removeProposal,
     });
+    shownProposal = shown.view;
+    decisionButton = shown.decision;
     chat.appendChild(shownProposal);
   }
 
@@ -247,6 +280,7 @@ function mount(container, store, edit) {
     if (shownProposal) {
       shownProposal.remove();
       shownProposal = null;
+      decisionButton = null;
     }
   }
 }
@@ -270,21 +304,20 @@ function proposalView(proposal, focus, decisions) {
   view.appendChild(element('h3', { textContent: 'Check' }));
   view.appendChild(checkView(newFindings, newErrors));
 
-  const decision = element('div', { className: 'ai-chat-actions' });
-  if (newErrors.length > 0) {
-    decision.appendChild(button('Try Again', decisions.tryAgain));
-  } else {
-    decision.appendChild(button(acceptLabel(newFindings.length), decisions.accept));
-  }
-  decision.appendChild(button('Reject', decisions.reject));
-  view.appendChild(decision);
+  const decision = newErrors.length > 0
+    ? button('Try Again', decisions.tryAgain)
+    : button(acceptLabel(newFindings.length), decisions.accept);
+  const decisionRow = element('div', { className: 'ai-chat-actions' });
+  decisionRow.appendChild(decision);
+  decisionRow.appendChild(button('Reject', decisions.reject));
+  view.appendChild(decisionRow);
 
   if (proposal.source !== '') {
     view.appendChild(element('h3', { textContent: 'Diff' }));
     view.appendChild(diffView(proposal.diff));
   }
 
-  return view;
+  return { view: view, decision: decision };
 }
 
 function changesHeading(changes, focus) {

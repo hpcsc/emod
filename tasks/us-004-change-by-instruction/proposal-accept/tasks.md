@@ -256,11 +256,11 @@ that the source panel shows a conflict, Send, Try Again and Accept are off, and 
 the diagram edit first. When both clear, they come on again with no other gesture.
 
 **Acceptance Criteria:**
-- [ ] With an unapplied diagram edit, Send, Cmd-Enter and Ctrl-Enter send nothing, and the panel says to
+- [x] With an unapplied diagram edit, Send, Cmd-Enter and Ctrl-Enter send nothing, and the panel says to
   resolve the diagram edit first.
-- [ ] With a conflict, the same.
-- [ ] After Keep Source Edits clears the conflict, Send is on, and the message is gone.
-- [ ] Accept of a shown proposal is off during the diagram edit and on after it.
+- [x] With a conflict, the same.
+- [x] After Keep Source Edits clears the conflict, Send is on, and the message is gone.
+- [x] Accept of a shown proposal is off during the diagram edit and on after it.
 
 **Affected Files/Modules:**
 - `internal/frontend/desktop/ai-chat.js` — Send, Try Again and Accept follow the diagram edit

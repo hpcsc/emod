@@ -76,7 +76,7 @@
     },
     {
       "n": 4,
-      "done": false,
+      "done": true,
       "title": "Turn Send and Accept off while the diagram holds an edit that the source panel does not hold",
       "language": "JavaScript",
       "testable": true,
