@@ -174,7 +174,7 @@ values with no restart, also while the panel stays open.
 - [x] At a Show AI Panel after a change of the config file, the header shows the values of the new
   status.
 - [x] `TestServiceWireKeys` passes with the fields that the header reads.
-- [ ] In the built app, started with `HOME` set to a scratch folder whose config file names the `openai`
+- [x] In the built app, started with `HOME` set to a scratch folder whose config file names the `openai`
   provider, the endpoint `http://localhost:11434/v1` and the model `llama3.1`: the open panel shows
   `openai · llama3.1 · localhost:11434` at its top, on the screen. After a Save in the settings dialog
   with the model `qwen2.5`, it shows `openai · qwen2.5 · localhost:11434`.
@@ -216,7 +216,7 @@ tier removes the notice, and a Save that moves out of the tested tier adds it.
 - [x] A status of the provider `anthropic` with an empty notice shows no notice.
 - [x] After a Save from `openai` to `anthropic`, the header has no notice. After a Save from `anthropic`
   to `openai`, it has the notice.
-- [ ] In the built app with the `openai` configuration of Task 3, the notice shows in the header of the
+- [x] In the built app with the `openai` configuration of Task 3, the notice shows in the header of the
   open panel, on the screen.
 
 **Affected Files/Modules:**
@@ -245,11 +245,11 @@ source, so the statement stays for the whole life of the page. Check in the sett
 it.
 
 **Acceptance Criteria:**
-- [ ] With the host `localhost:11434`, the panel states that the model source goes to `localhost:11434`.
-- [ ] After a Save that changes the endpoint to `https://openrouter.ai/api/v1`, the statement names
+- [x] With the host `localhost:11434`, the panel states that the model source goes to `localhost:11434`.
+- [x] After a Save that changes the endpoint to `https://openrouter.ai/api/v1`, the statement names
   `openrouter.ai`.
-- [ ] After a Check in the settings dialog, the statement is still in the panel.
-- [ ] In the built app with the configuration of Task 3, the statement shows below the header of the
+- [x] After a Check in the settings dialog, the statement is still in the panel.
+- [x] In the built app with the configuration of Task 3, the statement shows below the header of the
   open panel, on the screen.
 
 **Affected Files/Modules:**

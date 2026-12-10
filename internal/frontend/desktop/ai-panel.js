@@ -42,6 +42,13 @@ const STYLE = `
   color: #555;
   font-size: 12px;
 }
+.ai-panel-model-source {
+  margin: 12px 0 0;
+  padding: 8px 10px;
+  border-radius: 4px;
+  background: #f4f6f8;
+  overflow-wrap: anywhere;
+}
 `;
 
 let mounted = null;
@@ -61,14 +68,16 @@ function mount() {
   panel.setAttribute('aria-labelledby', 'ai-panel-title');
   const header = element('div', { className: 'ai-panel-header' });
   header.appendChild(element('h2', { id: 'ai-panel-title', textContent: 'AI' }));
-  const headerLine = element('p');
-  header.appendChild(headerLine);
+  const providerModelHost = element('p');
+  header.appendChild(providerModelHost);
   const notice = element('p', { className: 'ai-panel-notice' });
   header.appendChild(notice);
   panel.appendChild(header);
+  const whereModelSourceGoes = element('p', { className: 'ai-panel-model-source' });
+  panel.appendChild(whereModelSourceGoes);
   row.appendChild(panel);
 
-  mounted = { row: row, panel: panel, headerLine: headerLine, notice: notice, status: null };
+  mounted = { row: row, panel: panel, providerModelHost: providerModelHost, notice: notice, whereModelSourceGoes: whereModelSourceGoes, status: null };
 }
 
 function showStatus(status) {
@@ -77,6 +86,7 @@ function showStatus(status) {
   }
   mounted.status = status;
   showHeader(status);
+  showWhereModelSourceGoes(status);
   if (!configured(status)) {
     setOpen(false);
   }
@@ -101,8 +111,14 @@ function toggle() {
 }
 
 function showHeader(status) {
-  mounted.headerLine.textContent = [status.provider, status.model, status.host].join(' · ');
+  mounted.providerModelHost.textContent = [status.provider, status.model, status.host || 'no host in the endpoint'].join(' · ');
   mounted.notice.textContent = status.notice;
+}
+
+function showWhereModelSourceGoes(status) {
+  mounted.whereModelSourceGoes.textContent = status.host
+    ? 'Each AI call sends the model source to ' + status.host + '.'
+    : 'No AI call can reach a server with this endpoint. The endpoint must have the form http://host:port/path.';
 }
 
 function setOpen(open) {

@@ -95,8 +95,10 @@ function requestPanel() {
   return runtime.listeners['ai:panel-requested']();
 }
 
-function panelText() {
-  return document.querySelector('aside').textContent;
+function panelLines() {
+  return [...document.querySelectorAll('aside h2, aside p')]
+    .filter((line) => getComputedStyle(line).display !== 'none' && line.textContent !== '')
+    .map((line) => line.textContent);
 }
 
 function isPanelOpen() {
@@ -1538,7 +1540,7 @@ describe('the shell asking for the AI panel', () => {
     stub.answers.Status = JSON.stringify(Object.assign(configuredStatus(), { model: 'qwen2.5', host: 'openrouter.ai' }));
     await requestPanel();
 
-    expect({ open: isPanelOpen(), text: panelText() }).toEqual({ open: true, text: 'AIopenai · qwen2.5 · openrouter.ai' });
+    expect({ open: isPanelOpen(), lines: panelLines() }).toEqual({ open: true, lines: expect.arrayContaining(['openai · qwen2.5 · openrouter.ai']) });
   });
 
   it('asks the service for the status again at each request, so a request after AI is configured opens the panel', async () => {
@@ -1714,6 +1716,25 @@ describe('the shell asking for the AI settings', () => {
 
       expect(dialogs()[0].textContent).toContain('the shell did not answer the check');
     });
+
+    describe('the AI panel', () => {
+      afterEach(() => {
+        document.body.innerHTML = '';
+      });
+
+      it('still says that each AI call sends the model source to the host after a Check, which sends no part of the model', async () => {
+        await mountWithStatus(configuredStatus());
+        await requestPanel();
+        stub.answers.Settings = JSON.stringify(settingsAnswer('llama3.1'));
+        stub.answers.CheckSettings = JSON.stringify({ text: 'Hello there, friend.', input_tokens: 1207, output_tokens: 38 });
+        await requestSettings();
+
+        buttonNamed('Check').click();
+        await flush();
+
+        expect(panelLines()).toContain('Each AI call sends the model source to localhost:11434.');
+      });
+    });
   });
 
   describe('save', () => {
@@ -1793,18 +1814,21 @@ describe('the shell asking for the AI settings', () => {
         expect(isPanelOpen()).toBe(true);
       });
 
-      it('names the provider, the model and the host of the status that the service answers after an accepted Save, in the open panel', async () => {
+      it('names the model and the host of the status that the service answers after an accepted Save, in the header of the open panel and in the line that says where the model source goes', async () => {
         await mountWithStatus(configuredStatus());
         await requestPanel();
         stub.answers.Settings = JSON.stringify(settingsAnswer('llama3.1'));
         await requestSettings();
         stub.answers.SaveSettings = JSON.stringify(settingsAnswer('qwen2.5'));
-        stub.answers.Status = JSON.stringify(Object.assign(configuredStatus(), { model: 'qwen2.5' }));
+        stub.answers.Status = JSON.stringify(Object.assign(configuredStatus(), { model: 'qwen2.5', host: 'openrouter.ai' }));
 
         buttonNamed('Save').click();
         await flush();
 
-        expect({ open: isPanelOpen(), text: panelText() }).toEqual({ open: true, text: 'AIopenai · qwen2.5 · localhost:11434' });
+        expect({ open: isPanelOpen(), lines: panelLines() }).toEqual({
+          open: true,
+          lines: ['AI', 'openai · qwen2.5 · openrouter.ai', 'Each AI call sends the model source to openrouter.ai.'],
+        });
       });
 
       it('stays closed after a Save that the service refuses, whatever the status says', async () => {

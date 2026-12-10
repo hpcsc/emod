@@ -17,11 +17,15 @@ function openRouterStatus() {
   return Object.assign(configuredStatus(), { model: 'qwen2.5', host: 'openrouter.ai' });
 }
 
-const OUTSIDE_TESTED_TIER_NOTICE = 'Notice: emod tests its AI features on Claude through the anthropic provider. With this provider,\n' +
+const TESTED_TIER_NOTICE = 'Notice: emod tests its AI features on Claude through the anthropic provider. With this provider,\n' +
   'emod checks the structure of each answer, but it does not measure the quality of the judgement.';
 
+function noHostStatus() {
+  return Object.assign(configuredStatus(), { host: '' });
+}
+
 function outsideTestedTierStatus() {
-  return Object.assign(configuredStatus(), { notice: OUTSIDE_TESTED_TIER_NOTICE });
+  return Object.assign(configuredStatus(), { notice: TESTED_TIER_NOTICE });
 }
 
 function testedTierStatus() {
@@ -32,10 +36,18 @@ function panels() {
   return document.querySelectorAll('aside');
 }
 
-function panelLines() {
-  return [...panels()[0].querySelectorAll('h2, p')]
+function linesIn(region) {
+  return [...region.querySelectorAll('h2, p')]
     .filter((line) => getComputedStyle(line).display !== 'none' && line.textContent !== '')
     .map((line) => line.textContent);
+}
+
+function panelLines() {
+  return linesIn(panels()[0]);
+}
+
+function headerLines() {
+  return linesIn(panels()[0].querySelector('.ai-panel-header'));
 }
 
 function isOpen() {
@@ -215,15 +227,7 @@ describe('the AI panel', () => {
     it('names the provider, the model and the host of the status, in that order, with a middle dot between each two', () => {
       openPanel();
 
-      expect(panelLines()).toEqual(['AI', 'openai · llama3.1 · localhost:11434']);
-    });
-
-    it('names the API of the provider as the host of a status with no endpoint', () => {
-      AIPanel.mount();
-      AIPanel.showStatus({ configured: true, provider: 'anthropic', model: 'claude-opus-4-8', host: 'the Anthropic API', tested_tier: true, api_key_sources: { anthropic: '', openai: '' } });
-      AIPanel.toggle();
-
-      expect(panelLines()).toEqual(['AI', 'anthropic · claude-opus-4-8 · the Anthropic API']);
+      expect(headerLines()).toEqual(['AI', 'openai · llama3.1 · localhost:11434']);
     });
 
     it('each status replaces the header of the open panel', () => {
@@ -231,7 +235,7 @@ describe('the AI panel', () => {
 
       AIPanel.showStatus(openRouterStatus());
 
-      expect(panelLines()).toEqual(['AI', 'openai · qwen2.5 · openrouter.ai']);
+      expect(headerLines()).toEqual(['AI', 'openai · qwen2.5 · openrouter.ai']);
     });
 
     it('a status after a save replaces the header of the open panel', () => {
@@ -239,7 +243,7 @@ describe('the AI panel', () => {
 
       AIPanel.showStatusAfterSave(openRouterStatus());
 
-      expect(panelLines()).toEqual(['AI', 'openai · qwen2.5 · openrouter.ai']);
+      expect(headerLines()).toEqual(['AI', 'openai · qwen2.5 · openrouter.ai']);
     });
 
     it('a status after a save that turns AI on opens the panel with the header of that status', () => {
@@ -248,7 +252,15 @@ describe('the AI panel', () => {
 
       AIPanel.showStatusAfterSave(configuredStatus());
 
-      expect(panelLines()).toEqual(['AI', 'openai · llama3.1 · localhost:11434']);
+      expect({ open: isOpen(), lines: headerLines() }).toEqual({ open: true, lines: ['AI', 'openai · llama3.1 · localhost:11434'] });
+    });
+
+    it('says that the endpoint names no host for a status with an empty host', () => {
+      AIPanel.mount();
+      AIPanel.showStatus(noHostStatus());
+      AIPanel.toggle();
+
+      expect(headerLines()).toEqual(['AI', 'openai · llama3.1 · no host in the endpoint']);
     });
   });
 
@@ -258,7 +270,7 @@ describe('the AI panel', () => {
       AIPanel.showStatus(outsideTestedTierStatus());
       AIPanel.toggle();
 
-      expect(panelLines()).toEqual(['AI', 'openai · llama3.1 · localhost:11434', OUTSIDE_TESTED_TIER_NOTICE]);
+      expect(headerLines()).toEqual(['AI', 'openai · llama3.1 · localhost:11434', TESTED_TIER_NOTICE]);
     });
 
     it('shows no notice for a status with an empty notice', () => {
@@ -266,7 +278,7 @@ describe('the AI panel', () => {
       AIPanel.showStatus(testedTierStatus());
       AIPanel.toggle();
 
-      expect(panelLines()).toEqual(['AI', 'anthropic · claude-opus-4-8 · the Anthropic API']);
+      expect(headerLines()).toEqual(['AI', 'anthropic · claude-opus-4-8 · the Anthropic API']);
     });
 
     it('a status after a save into the tested tier removes the notice, and one out of it adds the notice again', () => {
@@ -275,13 +287,59 @@ describe('the AI panel', () => {
       AIPanel.toggle();
 
       AIPanel.showStatusAfterSave(testedTierStatus());
-      const intoTestedTier = panelLines();
+      const intoTestedTier = headerLines();
       AIPanel.showStatusAfterSave(outsideTestedTierStatus());
 
-      expect({ intoTestedTier: intoTestedTier, outOfTestedTier: panelLines() }).toEqual({
+      expect({ intoTestedTier: intoTestedTier, outOfTestedTier: headerLines() }).toEqual({
         intoTestedTier: ['AI', 'anthropic · claude-opus-4-8 · the Anthropic API'],
-        outOfTestedTier: ['AI', 'openai · llama3.1 · localhost:11434', OUTSIDE_TESTED_TIER_NOTICE],
+        outOfTestedTier: ['AI', 'openai · llama3.1 · localhost:11434', TESTED_TIER_NOTICE],
       });
+    });
+  });
+
+  describe('where the model source goes', () => {
+    it('states below the header that each AI call sends the model source to the host of the status', () => {
+      openPanel();
+
+      expect(panelLines()).toEqual(['AI', 'openai · llama3.1 · localhost:11434', 'Each AI call sends the model source to localhost:11434.']);
+    });
+
+    it('stays below the notice of the header', () => {
+      AIPanel.mount();
+      AIPanel.showStatus(outsideTestedTierStatus());
+      AIPanel.toggle();
+
+      expect(panelLines()).toEqual(['AI', 'openai · llama3.1 · localhost:11434', TESTED_TIER_NOTICE, expect.stringMatching(/model source to localhost:11434\.$/)]);
+    });
+
+    it('a status after a save that changes the endpoint names the new host', () => {
+      openPanel();
+
+      AIPanel.showStatusAfterSave(openRouterStatus());
+
+      expect(panelLines()).toEqual(['AI', 'openai · qwen2.5 · openrouter.ai', expect.stringMatching(/model source to openrouter\.ai\.$/)]);
+    });
+
+    it('says that no AI call can reach a server, and names no host, for a status with an empty host', () => {
+      AIPanel.mount();
+      AIPanel.showStatus(noHostStatus());
+      AIPanel.toggle();
+
+      expect(panelLines()).toEqual([
+        'AI',
+        'openai · llama3.1 · no host in the endpoint',
+        'No AI call can reach a server with this endpoint. The endpoint must have the form http://host:port/path.',
+      ]);
+    });
+
+    it('a status after a save that gives the endpoint a host names that host again', () => {
+      AIPanel.mount();
+      AIPanel.showStatus(noHostStatus());
+      AIPanel.toggle();
+
+      AIPanel.showStatusAfterSave(configuredStatus());
+
+      expect(panelLines()).toEqual(['AI', 'openai · llama3.1 · localhost:11434', 'Each AI call sends the model source to localhost:11434.']);
     });
   });
 

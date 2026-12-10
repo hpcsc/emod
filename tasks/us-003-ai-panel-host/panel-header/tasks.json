@@ -88,7 +88,7 @@
     },
     {
       "n": 5,
-      "done": false,
+      "done": true,
       "title": "State in the panel that the model source goes to the host in the header",
       "language": "JavaScript",
       "testable": true,
