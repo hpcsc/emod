@@ -61,11 +61,15 @@ func applicationMenu(window *application.WebviewWindow, openRecent *application.
 	fileItems.AddSeparator()
 	menu.FindByLabel("File").GetSubmenu().Prepend(fileItems)
 
+	showPanel := application.NewMenuItem("Show AI Panel").
+		OnClick(func(*application.Context) {
+			window.EmitEvent("ai:panel-requested")
+		})
 	settings := application.NewMenuItem("Settings…").
 		OnClick(func(*application.Context) {
 			window.EmitEvent("ai:settings-requested")
 		})
-	ai := application.NewSubmenu("AI", application.NewMenuFromItems(settings))
+	ai := application.NewSubmenu("AI", application.NewMenuFromItems(showPanel, settings))
 	// Menu has no insert, so Window and Help move to the end, after AI.
 	windowMenu := menu.FindByRole(application.WindowMenu)
 	helpMenu := menu.FindByRole(application.HelpMenu)

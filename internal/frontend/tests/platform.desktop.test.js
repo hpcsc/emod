@@ -1455,6 +1455,84 @@ describe('mounting the AI panel', () => {
   });
 });
 
+describe('the shell asking for the AI panel', () => {
+  function requestPanel() {
+    return runtime.listeners['ai:panel-requested']();
+  }
+
+  function isOpen() {
+    const shown = [...document.querySelectorAll('aside')].filter((panel) => getComputedStyle(panel).display !== 'none');
+
+    return shown.length === 1;
+  }
+
+  function configuredStatus() {
+    return { configured: true, provider: 'openai', model: 'llama3.1', host: 'localhost:11434', tested_tier: false, api_key_sources: { anthropic: '', openai: '' } };
+  }
+
+  beforeEach(() => {
+    document.body.innerHTML = '<header></header><div id="canvas-container"></div><div id="stats"></div>';
+    desktop.mountAiPanel({ dom: {} });
+  });
+
+  afterEach(() => {
+    document.body.innerHTML = '';
+  });
+
+  it('opens the closed panel when the status says AI is configured, and the next request closes it', async () => {
+    stub.answers.Status = JSON.stringify(configuredStatus());
+
+    await requestPanel();
+    const afterFirst = isOpen();
+    await requestPanel();
+
+    expect({ afterFirst: afterFirst, afterSecond: isOpen() }).toEqual({ afterFirst: true, afterSecond: false });
+  });
+
+  it('opens no panel when the status says AI is not configured', async () => {
+    stub.answers.Status = JSON.stringify({ configured: false, provider: '', model: '', host: '', tested_tier: false, api_key_sources: { anthropic: '', openai: '' } });
+
+    await requestPanel();
+
+    expect(isOpen()).toBe(false);
+  });
+
+  it('opens no panel when the service answers the error envelope', async () => {
+    stub.answers.Status = JSON.stringify({ error: 'effort "extreme" is not one of low, medium, high, xhigh' });
+
+    await requestPanel();
+
+    expect(isOpen()).toBe(false);
+  });
+
+  it('opens no panel when the call to Status fails', async () => {
+    stub.answers.Status = new Error('the binding call failed');
+
+    await requestPanel();
+
+    expect(isOpen()).toBe(false);
+  });
+
+  it('closes the open panel when the status at the next request says AI is not configured', async () => {
+    stub.answers.Status = JSON.stringify(configuredStatus());
+    await requestPanel();
+
+    stub.answers.Status = JSON.stringify({ error: 'config file holds EMOD_AI_API_KEY: remove the line' });
+    await requestPanel();
+
+    expect(isOpen()).toBe(false);
+  });
+
+  it('asks the service for the status again at each request', async () => {
+    stub.answers.Status = JSON.stringify(configuredStatus());
+
+    await requestPanel();
+    await requestPanel();
+
+    expect(stub.calls.map((call) => call[0])).toEqual(['Status', 'Status']);
+  });
+});
+
 describe('the shell asking for the AI settings', () => {
   function settingsAnswer(model) {
     const setting = (value, defaultValue) => ({ value: value, variable: '', default: defaultValue, defaults: { anthropic: defaultValue, openai: defaultValue } });

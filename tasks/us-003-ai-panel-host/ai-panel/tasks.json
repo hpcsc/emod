@@ -57,7 +57,7 @@
     },
     {
       "n": 3,
-      "done": false,
+      "done": true,
       "title": "Open and close the AI panel from AI \u25b8 Show AI Panel",
       "language": "JavaScript",
       "testable": true,

@@ -558,6 +558,15 @@ function mountAiPanel() {
   AIPanel.mount();
 }
 
+Events.On('ai:panel-requested', togglePanel);
+
+function togglePanel() {
+  return answerOf(AIService.Status()).then(function(status) {
+    AIPanel.showStatus(status);
+    AIPanel.toggle();
+  });
+}
+
 Events.On('ai:settings-requested', openSettings);
 
 function openSettings() {

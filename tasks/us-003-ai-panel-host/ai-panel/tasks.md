@@ -224,14 +224,14 @@ answer to the panel, and toggles the panel. With AI configured, Show AI Panel op
 diagram, and closes it again. With AI not configured, a request opens no panel.
 
 **Acceptance Criteria:**
-- [ ] With a status that says AI is configured, a request opens the closed panel, and the next request
+- [x] With a status that says AI is configured, a request opens the closed panel, and the next request
   closes it.
-- [ ] With a status that says AI is not configured, with an error envelope, and with a call to `Status`
+- [x] With a status that says AI is not configured, with an error envelope, and with a call to `Status`
   that fails, a request opens no panel.
-- [ ] Each request asks `AIService.Status` again.
-- [ ] `TestShellEventNames` passes with `ai:panel-requested` emitted by `cmd/emod-desktop` and subscribed
+- [x] Each request asks `AIService.Status` again.
+- [x] `TestShellEventNames` passes with `ai:panel-requested` emitted by `cmd/emod-desktop` and subscribed
   by `platform.desktop.js`. `TestBindingNames` passes.
-- [ ] In the built app, started with `HOME` set to a scratch folder whose config file names the `openai`
+- [x] In the built app, started with `HOME` set to a scratch folder whose config file names the `openai`
   provider, the endpoint `http://localhost:11434/v1` and the model `llama3.1`: AI ▸ Show AI Panel opens
   the panel at the right of the diagram. The area of the diagram gets narrower, and the panel covers no
   part of it. The minimap and the bottom dock stay in the area of the diagram. The detail panel of a
