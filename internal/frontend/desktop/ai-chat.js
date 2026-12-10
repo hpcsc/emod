@@ -174,7 +174,7 @@ function mount(container, store, edit) {
   let latestCall = null;
   let shownAttempts = null;
   let shownProposal = null;
-  let acceptedProposals = [];
+  const acceptedProposals = acceptedProposalsOf(store);
 
   instructionField.addEventListener('input', showWhichButtonsAreOn);
   instructionField.addEventListener('keydown', function(event) {
@@ -246,7 +246,7 @@ function mount(container, store, edit) {
   }
 
   function followModelUpdate() {
-    acceptedProposals = acceptedProposals.filter(function(accepted) { return sameFile(accepted.file, store.currentFile); });
+    acceptedProposals.endOtherFiles();
     showWhichButtonsAreOn();
   }
 
@@ -254,11 +254,7 @@ function mount(container, store, edit) {
     if (latestCall && sameFile(latestCall.file, previousFile)) {
       latestCall.file = store.currentFile;
     }
-    acceptedProposals.forEach(function(accepted) {
-      if (sameFile(accepted.file, previousFile)) {
-        accepted.file = store.currentFile;
-      }
-    });
+    acceptedProposals.followSave(previousFile);
     showWhichButtonsAreOn();
   }
 
@@ -345,21 +341,19 @@ function mount(container, store, edit) {
     removeProposal();
     const sourceBefore = store.dom.sourceInput.value;
     bus.emit('ai:apply', { store: store, source: proposal.source });
-    acceptedProposals.push({ sourceBefore: sourceBefore, sourceAfter: store.dom.sourceInput.value, file: store.currentFile });
+    acceptedProposals.add(sourceBefore, store.dom.sourceInput.value);
   }
 
   function undo() {
     if (!undoAvailable()) {
       return;
     }
-    const undone = acceptedProposals.pop();
+    const undone = acceptedProposals.takeLast();
     bus.emit('ai:apply', { store: store, source: undone.sourceBefore });
   }
 
   function undoAvailable() {
-    const last = acceptedProposals[acceptedProposals.length - 1];
-
-    return last !== undefined && !diagramEditUnresolved() && store.dom.sourceInput.value === last.sourceAfter && sameFile(store.currentFile, last.file);
+    return !diagramEditUnresolved() && acceptedProposals.lastIsHeld();
   }
 
   function sendAgain() {
@@ -396,6 +390,34 @@ function mount(container, store, edit) {
   }
 
   return { showAttempt: showAttempt, undo: undo };
+}
+
+function acceptedProposalsOf(store) {
+  let accepted = [];
+
+  return {
+    add: function(sourceBefore, sourceAfter) {
+      accepted.push({ sourceBefore: sourceBefore, sourceAfter: sourceAfter, file: store.currentFile });
+    },
+    lastIsHeld: function() {
+      const last = accepted[accepted.length - 1];
+
+      return last !== undefined && store.dom.sourceInput.value === last.sourceAfter && sameFile(store.currentFile, last.file);
+    },
+    takeLast: function() {
+      return accepted.pop();
+    },
+    followSave: function(previousFile) {
+      accepted.forEach(function(acceptedProposal) {
+        if (sameFile(acceptedProposal.file, previousFile)) {
+          acceptedProposal.file = store.currentFile;
+        }
+      });
+    },
+    endOtherFiles: function() {
+      accepted = accepted.filter(function(acceptedProposal) { return sameFile(acceptedProposal.file, store.currentFile); });
+    },
+  };
 }
 
 function attemptView(report) {
