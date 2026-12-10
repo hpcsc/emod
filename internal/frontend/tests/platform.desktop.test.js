@@ -1470,9 +1470,9 @@ describe('the shell asking for the AI panel', () => {
     return { configured: true, provider: 'openai', model: 'llama3.1', host: 'localhost:11434', tested_tier: false, api_key_sources: { anthropic: '', openai: '' } };
   }
 
-  beforeEach(() => {
+  beforeEach(async () => {
     document.body.innerHTML = '<header></header><div id="canvas-container"></div><div id="stats"></div>';
-    desktop.mountAiPanel({ dom: {} });
+    await desktop.mountAiPanel({ dom: {} });
   });
 
   afterEach(() => {
@@ -1521,6 +1521,17 @@ describe('the shell asking for the AI panel', () => {
     await requestPanel();
 
     expect(isOpen()).toBe(false);
+  });
+
+  it('opens the closed panel one time when the status says AI is configured, after a status at mount that said it is not', async () => {
+    stub.answers.Status = JSON.stringify({ configured: false, provider: '', model: '', host: '', tested_tier: false, api_key_sources: { anthropic: '', openai: '' } });
+    document.body.innerHTML = '<header></header><div id="canvas-container"></div><div id="stats"></div>';
+    await desktop.mountAiPanel({ dom: {} });
+    stub.answers.Status = JSON.stringify(configuredStatus());
+
+    await requestPanel();
+
+    expect(isOpen()).toBe(true);
   });
 
   it('asks the service for the status again at each request', async () => {
@@ -1730,6 +1741,100 @@ describe('the shell asking for the AI settings', () => {
 
       expect(dialogs()).toHaveLength(1);
       expect(refusal()).toBe('EMOD_AI_EFFORT has an invalid value "ultra": accepted levels are low, medium, high, xhigh');
+    });
+
+    describe('the AI panel', () => {
+      function notConfiguredStatus() {
+        return { configured: false, provider: '', model: '', host: '', tested_tier: false, api_key_sources: { anthropic: '', openai: '' } };
+      }
+
+      function isOpen() {
+        const shown = [...document.querySelectorAll('aside')].filter((panel) => getComputedStyle(panel).display !== 'none');
+
+        return shown.length === 1;
+      }
+
+      async function mountWithStatus(status) {
+        document.body.innerHTML = '<header></header><div id="canvas-container"></div><div id="stats"></div>';
+        stub.answers.Status = JSON.stringify(status);
+        await desktop.mountAiPanel({ dom: {} });
+      }
+
+      async function save() {
+        stub.answers.Settings = JSON.stringify(settingsAnswer('llama3.1'));
+        await requestSettings();
+        buttonNamed('Save').click();
+        await flush();
+      }
+
+      afterEach(() => {
+        document.body.innerHTML = '';
+      });
+
+      it('opens after an accepted Save that turns AI on: the status at mount says AI is not configured, the status after the Save says it is', async () => {
+        await mountWithStatus(notConfiguredStatus());
+        stub.answers.SaveSettings = JSON.stringify(settingsAnswer('llama3.1'));
+        stub.answers.Status = JSON.stringify(statusAnswer(''));
+
+        await save();
+
+        expect(isOpen()).toBe(true);
+      });
+
+      it('stays closed after an accepted Save while AI was already configured', async () => {
+        await mountWithStatus(statusAnswer(''));
+        stub.answers.SaveSettings = JSON.stringify(settingsAnswer('llama3.1'));
+
+        await save();
+
+        expect(isOpen()).toBe(false);
+      });
+
+      it('stays open after an accepted Save while AI was already configured', async () => {
+        await mountWithStatus(statusAnswer(''));
+        await runtime.listeners['ai:panel-requested']();
+        stub.answers.SaveSettings = JSON.stringify(settingsAnswer('llama3.1'));
+
+        await save();
+
+        expect(isOpen()).toBe(true);
+      });
+
+      it('stays closed after a Save that the service refuses, whatever the status says', async () => {
+        await mountWithStatus(notConfiguredStatus());
+        stub.answers.SaveSettings = JSON.stringify({ error: 'EMOD_AI_PROVIDER has an invalid value "bedrock"' });
+        stub.answers.Status = JSON.stringify(statusAnswer(''));
+
+        await save();
+
+        expect(isOpen()).toBe(false);
+      });
+
+      it('lets an accepted Save close the dialog when no AI panel is mounted', async () => {
+        vi.resetModules();
+        const unmountedStub = await import('./bindings-stub.js');
+        const unmountedRuntime = await import('./wails-runtime-stub.js');
+        await import('../desktop/platform.desktop.js');
+        unmountedStub.answers.Settings = JSON.stringify(settingsAnswer('llama3.1'));
+        unmountedStub.answers.SaveSettings = JSON.stringify(settingsAnswer('llama3.1'));
+        unmountedStub.answers.Status = JSON.stringify(statusAnswer(''));
+        await unmountedRuntime.listeners['ai:settings-requested']();
+
+        buttonNamed('Save').click();
+        await flush();
+
+        expect(dialogs()).toHaveLength(0);
+      });
+
+      it('stays closed after a Save whose call fails, whatever the status says', async () => {
+        await mountWithStatus(notConfiguredStatus());
+        stub.answers.SaveSettings = new Error('the shell did not answer');
+        stub.answers.Status = JSON.stringify(statusAnswer(''));
+
+        await save();
+
+        expect(isOpen()).toBe(false);
+      });
     });
 
     it('shows the reason when the call to save fails, and keeps the dialog open', async () => {

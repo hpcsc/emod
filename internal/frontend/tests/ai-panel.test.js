@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeEach, afterEach } from 'vitest';
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { AIPanel } from '../desktop/ai-panel.js';
 
 function configuredStatus() {
@@ -55,6 +55,17 @@ describe('the AI panel', () => {
       AIPanel.mount();
 
       expect(panels().length).toBe(1);
+    });
+
+    it('with no panel mounted, a status, a status after a save and a toggle add no panel', async () => {
+      vi.resetModules();
+      const { AIPanel: unmounted } = await import('../desktop/ai-panel.js');
+
+      unmounted.showStatus(configuredStatus());
+      unmounted.showStatusAfterSave(configuredStatus());
+      unmounted.toggle();
+
+      expect(panels().length).toBe(0);
     });
   });
 
@@ -128,6 +139,54 @@ describe('the AI panel', () => {
       AIPanel.showStatus(configuredStatus());
 
       expect(isOpen()).toBe(false);
+    });
+  });
+
+  describe('status after a save', () => {
+    it('a status that turns AI on opens the closed panel', () => {
+      AIPanel.mount();
+      AIPanel.showStatus(notConfiguredStatus());
+
+      AIPanel.showStatusAfterSave(configuredStatus());
+
+      expect(isOpen()).toBe(true);
+    });
+
+    it('a status that says AI is configured, after one that said it is, leaves the closed panel closed', () => {
+      AIPanel.mount();
+      AIPanel.showStatus(configuredStatus());
+
+      AIPanel.showStatusAfterSave(configuredStatus());
+
+      expect(isOpen()).toBe(false);
+    });
+
+    it('a status that says AI is configured, after one that said it is, leaves the open panel open', () => {
+      openPanel();
+
+      AIPanel.showStatusAfterSave(configuredStatus());
+
+      expect(isOpen()).toBe(true);
+    });
+
+    it('a status that holds an error, after one that said AI is not configured, opens no panel', () => {
+      AIPanel.mount();
+      AIPanel.showStatus(notConfiguredStatus());
+
+      AIPanel.showStatusAfterSave(errorStatus());
+
+      expect(isOpen()).toBe(false);
+    });
+
+    it('holds the status after the save, so a toggle opens the panel again after a toggle closes it', () => {
+      AIPanel.mount();
+      AIPanel.showStatus(notConfiguredStatus());
+      AIPanel.showStatusAfterSave(configuredStatus());
+
+      AIPanel.toggle();
+      AIPanel.toggle();
+
+      expect(isOpen()).toBe(true);
     });
   });
 

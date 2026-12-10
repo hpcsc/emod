@@ -36,7 +36,7 @@ const STYLE = `
 let mounted = null;
 
 function mount() {
-  if (mounted && mounted.panel.isConnected) {
+  if (isMounted()) {
     return;
   }
 
@@ -55,19 +55,40 @@ function mount() {
 }
 
 function showStatus(status) {
+  if (!isMounted()) {
+    return;
+  }
   mounted.status = status;
   if (!configured(status)) {
     setOpen(false);
   }
 }
 
+function showStatusAfterSave(status) {
+  if (!isMounted()) {
+    return;
+  }
+  const turnedOn = !configured(mounted.status) && configured(status);
+  showStatus(status);
+  if (turnedOn) {
+    setOpen(true);
+  }
+}
+
 function toggle() {
+  if (!isMounted()) {
+    return;
+  }
   setOpen(mounted.panel.hidden && configured(mounted.status));
 }
 
 function setOpen(open) {
   mounted.panel.hidden = !open;
   mounted.row.classList.toggle('ai-panel-open', open);
+}
+
+function isMounted() {
+  return Boolean(mounted && mounted.panel.isConnected);
 }
 
 function configured(status) {
@@ -81,5 +102,6 @@ function element(tag, properties) {
 export const AIPanel = {
   mount,
   showStatus,
+  showStatusAfterSave,
   toggle,
 };

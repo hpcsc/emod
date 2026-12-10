@@ -556,6 +556,8 @@ function initialState() {
 
 function mountAiPanel() {
   AIPanel.mount();
+
+  return answerOf(AIService.Status()).then(AIPanel.showStatus);
 }
 
 Events.On('ai:panel-requested', togglePanel);
@@ -597,7 +599,11 @@ function saveSettings(values) {
     if (saved.error) {
       throw new Error(saved.error);
     }
-    return saved;
+    return answerOf(AIService.Status()).then(function(status) {
+      AIPanel.showStatusAfterSave(status);
+
+      return saved;
+    });
   });
 }
 

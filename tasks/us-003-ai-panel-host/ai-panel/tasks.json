@@ -108,7 +108,7 @@
     },
     {
       "n": 5,
-      "done": false,
+      "done": true,
       "title": "Open the AI panel after the Save that turns AI on",
       "language": "JavaScript",
       "testable": true,

@@ -330,14 +330,14 @@ refused Save asks for no status. A Show AI Panel request never opens the panel t
 request toggles the panel as Task 3 says.
 
 **Acceptance Criteria:**
-- [ ] With a status at mount that says AI is not configured, an accepted Save after which the status
+- [x] With a status at mount that says AI is not configured, an accepted Save after which the status
   says AI is configured opens the panel.
-- [ ] With a status at mount that says AI is configured, an accepted Save leaves a closed panel closed
+- [x] With a status at mount that says AI is configured, an accepted Save leaves a closed panel closed
   and an open panel open.
-- [ ] A refused Save, and a Save whose call fails, ask for no status, and the panel stays as it was.
-- [ ] A Show AI Panel request whose status says AI is configured, after a status that said it is not,
+- [x] A refused Save, and a Save whose call fails, ask for no status, and the panel stays as it was.
+- [x] A Show AI Panel request whose status says AI is configured, after a status that said it is not,
   opens the closed panel one time, and does not close it again in the same request.
-- [ ] In the built app, started with `HOME` set to a scratch folder with no config file and no AI
+- [x] In the built app, started with `HOME` set to a scratch folder with no config file and no AI
   variable in the environment: the AI menu holds Settings… alone, and no panel shows. After a Save in
   the settings dialog with the `openai` provider, the endpoint `http://localhost:11434/v1` and the model
   `llama3.1`, the panel opens beside the diagram and the AI menu holds Show AI Panel, with no restart.
