@@ -204,6 +204,7 @@ func (s *AIService) Edit(ctx context.Context, request string) string {
 		Instruction: sent.Instruction,
 		Source:      sent.Source,
 		Filename:    sent.Filename,
+		Focus:       sent.Focus.selected(),
 	})
 	spent := usage{InputTokens: proposed.Usage.InputTokens, OutputTokens: proposed.Usage.OutputTokens}
 	if err != nil {
@@ -219,6 +220,7 @@ func (s *AIService) Edit(ctx context.Context, request string) string {
 	b, _ := json.Marshal(proposal{
 		Source:    proposed.Source,
 		Diff:      proposed.Diff,
+		Changes:   s.changesOf(proposed.Changes),
 		Added:     diagnostic.Records(proposed.Added),
 		Removed:   diagnostic.Records(proposed.Removed),
 		Converged: proposed.Converged,
@@ -288,8 +290,20 @@ func (s *AIService) editRequestIn(request string) (editRequest, error) {
 	if strings.TrimSpace(sent.Source) == "" {
 		return editRequest{}, errors.New("the model source is empty: there is no model to change")
 	}
+	if sent.Focus != nil && (strings.TrimSpace(sent.Focus.Kind) == "" || strings.TrimSpace(sent.Focus.Name) == "") {
+		return editRequest{}, errors.New("the focus needs a kind and a name: send the type and the label of the selected node")
+	}
 
 	return sent, nil
+}
+
+func (s *AIService) changesOf(proposed []edit.Change) []change {
+	changes := make([]change, 0, len(proposed))
+	for _, c := range proposed {
+		changes = append(changes, change{Action: c.Action, Kind: c.Kind, Name: c.Name, InFocus: c.InFocus})
+	}
+
+	return changes
 }
 
 func (s *AIService) keySourceOf(settings config.Settings, keys config.KeyStore) string {
@@ -426,10 +440,31 @@ type check struct {
 	OutputTokens int    `json:"output_tokens"`
 }
 
+type focus struct {
+	Kind string `json:"kind"`
+	Name string `json:"name"`
+}
+
+func (f *focus) selected() *edit.Focus {
+	if f == nil {
+		return nil
+	}
+
+	return &edit.Focus{Kind: f.Kind, Name: f.Name}
+}
+
 type editRequest struct {
 	Instruction string `json:"instruction"`
 	Source      string `json:"source"`
 	Filename    string `json:"filename"`
+	Focus       *focus `json:"focus"`
+}
+
+type change struct {
+	Action  string `json:"action"`
+	Kind    string `json:"kind"`
+	Name    string `json:"name"`
+	InFocus bool   `json:"in_focus"`
 }
 
 type usage struct {
@@ -440,6 +475,7 @@ type usage struct {
 type proposal struct {
 	Source    string              `json:"source"`
 	Diff      string              `json:"diff"`
+	Changes   []change            `json:"changes"`
 	Added     []diagnostic.Record `json:"added"`
 	Removed   []diagnostic.Record `json:"removed"`
 	Converged bool                `json:"converged"`

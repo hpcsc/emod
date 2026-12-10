@@ -222,11 +222,11 @@ and refuses a focus with another key or with an empty kind or name. The answer h
 `{action, kind, name, in_focus}` in the order of the proposal.
 
 **Acceptance Criteria:**
-- [ ] A request with a focus answers the changes of the proposal with `in_focus` for each.
-- [ ] A request with no focus answers each change with `in_focus` true.
-- [ ] A focus with an unknown key, or with an empty kind or name, answers the error envelope, and the service
+- [x] A request with a focus answers the changes of the proposal with `in_focus` for each.
+- [x] A request with no focus answers each change with `in_focus` true.
+- [x] A focus with an unknown key, or with an empty kind or name, answers the error envelope, and the service
   connects to no model.
-- [ ] `TestServiceWireKeys` has a subtest that pairs each field that the chat reads off a change with a key
+- [x] `TestServiceWireKeys` has a subtest that pairs each field that the chat reads off a change with a key
   that `internal/desktop/ai_service.go` writes, and it passes.
 
 **Affected Files/Modules:**

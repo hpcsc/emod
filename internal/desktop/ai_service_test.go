@@ -110,9 +110,17 @@ type usageAnswer struct {
 	OutputTokens int `json:"output_tokens"`
 }
 
+type changeAnswer struct {
+	Action  string `json:"action"`
+	Kind    string `json:"kind"`
+	Name    string `json:"name"`
+	InFocus bool   `json:"in_focus"`
+}
+
 type editAnswer struct {
 	Source    string         `json:"source"`
 	Diff      string         `json:"diff"`
+	Changes   []changeAnswer `json:"changes"`
 	Added     []recordAnswer `json:"added"`
 	Removed   []recordAnswer `json:"removed"`
 	Converged bool           `json:"converged"`
@@ -893,6 +901,7 @@ func TestAIService(t *testing.T) {
 			require.Equal(t, editAnswer{
 				Source:    currencySource,
 				Diff:      answer.Diff,
+				Changes:   []changeAnswer{{Action: "changed", Kind: "event", Name: "PaymentTaken", InFocus: true}},
 				Added:     []recordAnswer{},
 				Removed:   []recordAnswer{},
 				Converged: true,
@@ -913,9 +922,54 @@ func TestAIService(t *testing.T) {
 
 			var keys map[string]json.RawMessage
 			require.NoError(t, json.Unmarshal([]byte(raw), &keys))
-			require.ElementsMatch(t, []string{"source", "diff", "added", "removed", "converged", "attempts", "notes", "usage"}, mapKeys(keys))
+			require.ElementsMatch(t, []string{"source", "diff", "changes", "added", "removed", "converged", "attempts", "notes", "usage"}, mapKeys(keys))
 			require.JSONEq(t, `[]`, string(keys["added"]))
 			require.JSONEq(t, `[]`, string(keys["removed"]))
+		})
+
+		t.Run("answers an empty list and not null for a proposal that changes no element", func(t *testing.T) {
+			configFileInHome(t, localOpenAI)
+			model := llm.NewFake(llm.Response{Text: "```hcl\n" + paymentSource + "```\n"})
+			service := desktop.NewAIService(environment(map[string]string{}), (&connection{model: model}).connect, nil)
+
+			raw := service.Edit(context.Background(), editRequestOf(t, "Keep the model as it is.", paymentSource, "billing.emod"))
+
+			var keys map[string]json.RawMessage
+			require.NoError(t, json.Unmarshal([]byte(raw), &keys))
+			require.JSONEq(t, `[]`, string(keys["changes"]))
+		})
+
+		t.Run("answers the changes of the proposal with in_focus for each, for a request with a focus", func(t *testing.T) {
+			configFileInHome(t, localOpenAI)
+			proposed := strings.Replace(currencySource+refundsContext, "          amount = required(int)\n        }\n      }\n\n      flow = <<-FLOW\n        command -> event:    IssueRefund",
+				"          amount = required(int)\n          reason = required(string)\n        }\n      }\n\n      flow = <<-FLOW\n        command -> event:    IssueRefund", 1)
+			model := llm.NewFake(llm.Response{Text: "```hcl\n" + proposed + "```\n"})
+			service := desktop.NewAIService(environment(map[string]string{}), (&connection{model: model}).connect, nil)
+
+			answer := editOf(t, service, editRequestWithFocusOf(t, "Add the currency of the payment.", paymentSource+refundsContext, "billing.emod",
+				map[string]string{"kind": "event", "name": "PaymentTaken"}))
+
+			require.True(t, answer.Converged)
+			require.Equal(t, []changeAnswer{
+				{Action: "changed", Kind: "event", Name: "PaymentTaken", InFocus: true},
+				{Action: "changed", Kind: "event", Name: "RefundIssued", InFocus: false},
+			}, answer.Changes)
+		})
+
+		t.Run("answers each change with in_focus true for a request with no focus", func(t *testing.T) {
+			configFileInHome(t, localOpenAI)
+			proposed := strings.Replace(currencySource+refundsContext, "          amount = required(int)\n        }\n      }\n\n      flow = <<-FLOW\n        command -> event:    IssueRefund",
+				"          amount = required(int)\n          reason = required(string)\n        }\n      }\n\n      flow = <<-FLOW\n        command -> event:    IssueRefund", 1)
+			model := llm.NewFake(llm.Response{Text: "```hcl\n" + proposed + "```\n"})
+			service := desktop.NewAIService(environment(map[string]string{}), (&connection{model: model}).connect, nil)
+
+			answer := editOf(t, service, editRequestOf(t, "Add the currency of the payment.", paymentSource+refundsContext, "billing.emod"))
+
+			require.True(t, answer.Converged)
+			require.Equal(t, []changeAnswer{
+				{Action: "changed", Kind: "event", Name: "PaymentTaken", InFocus: true},
+				{Action: "changed", Kind: "event", Name: "RefundIssued", InFocus: true},
+			}, answer.Changes)
 		})
 
 		t.Run("reads the configuration at the call, and proposes the change with its effort", func(t *testing.T) {
@@ -993,8 +1047,20 @@ func TestAIService(t *testing.T) {
 					return editRequestOf(t, "Add the currency of the payment.", paymentSource, "billing.emod")
 				}, refusal: "an API key is required"},
 				{name: "a request with a key that the service does not read", config: localOpenAI, request: func(*testing.T) string {
-					return `{"instruction": "Add the currency of the payment.", "source": "emod = 1\n", "filename": "billing.emod", "focus": {"kind": "event"}}`
+					return `{"instruction": "Add the currency of the payment.", "source": "emod = 1\n", "filename": "billing.emod", "selection": "n1"}`
 				}, refusal: "reading the edit request"},
+				{name: "a focus with a key that the service does not read", config: localOpenAI, request: func(t *testing.T) string {
+					return editRequestWithFocusOf(t, "Add the currency of the payment.", paymentSource, "billing.emod", map[string]string{"kind": "event", "name": "PaymentTaken", "id": "n1"})
+				}, refusal: "reading the edit request"},
+				{name: "a focus with an empty kind", config: localOpenAI, request: func(t *testing.T) string {
+					return editRequestWithFocusOf(t, "Add the currency of the payment.", paymentSource, "billing.emod", map[string]string{"kind": "", "name": "PaymentTaken"})
+				}, refusal: "the focus needs a kind and a name"},
+				{name: "a focus with a name of spaces", config: localOpenAI, request: func(t *testing.T) string {
+					return editRequestWithFocusOf(t, "Add the currency of the payment.", paymentSource, "billing.emod", map[string]string{"kind": "event", "name": " "})
+				}, refusal: "the focus needs a kind and a name"},
+				{name: "a focus with no name", config: localOpenAI, request: func(t *testing.T) string {
+					return editRequestWithFocusOf(t, "Add the currency of the payment.", paymentSource, "billing.emod", map[string]string{"kind": "event"})
+				}, refusal: "the focus needs a kind and a name"},
 				{name: "a request that is not valid JSON", config: localOpenAI, request: func(*testing.T) string {
 					return `{"instruction": "Add the currency of the payment."`
 				}, refusal: "reading the edit request"},
@@ -1821,6 +1887,39 @@ func editRequestOf(t *testing.T, instruction, source, filename string) string {
 	t.Helper()
 
 	b, err := json.Marshal(map[string]string{"instruction": instruction, "source": source, "filename": filename})
+	require.NoError(t, err)
+
+	return string(b)
+}
+
+const refundsContext = `
+context "Refunds" {
+  aggregate "Refund" {
+    slice "Issue Refund" {
+      command "IssueRefund" {
+        fields {
+          amount = required(int)
+        }
+      }
+
+      event "RefundIssued" {
+        fields {
+          amount = required(int)
+        }
+      }
+
+      flow = <<-FLOW
+        command -> event:    IssueRefund -> RefundIssued
+      FLOW
+    }
+  }
+}
+`
+
+func editRequestWithFocusOf(t *testing.T, instruction, source, filename string, focus map[string]string) string {
+	t.Helper()
+
+	b, err := json.Marshal(map[string]any{"instruction": instruction, "source": source, "filename": filename, "focus": focus})
 	require.NoError(t, err)
 
 	return string(b)
