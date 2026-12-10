@@ -104,16 +104,16 @@ inside a child that the list names on its own does not make the parent changed. 
 change is in focus.
 
 **Acceptance Criteria:**
-- [ ] A new slice with a command and an event in the hotel model lists the slice, the command and the event
+- [x] A new slice with a command and an event in the hotel model lists the slice, the command and the event
   as added, and no other element.
-- [ ] A removed invariant lists as removed.
-- [ ] A changed field of a command lists the command as changed, and not its slice, its aggregate or its
+- [x] A removed invariant lists as removed.
+- [x] A changed field of a command lists the command as changed, and not its slice, its aggregate or its
   context.
-- [ ] A block moved to another line with no other change lists nothing.
-- [ ] A renamed event lists the old name as removed and the new name as added.
-- [ ] Two events of one name in two slices are told apart by their slice, in a fixture that holds two
+- [x] A block moved to another line with no other change lists nothing.
+- [x] A renamed event lists the old name as removed and the new name as added.
+- [x] Two events of one name in two slices are told apart by their slice, in a fixture that holds two
   slices with two such events each.
-- [ ] The added and the changed elements come in the order of `after`, then the removed elements in the
+- [x] The added and the changed elements come in the order of `after`, then the removed elements in the
   order of `before`.
 
 **Affected Files/Modules:**
