@@ -368,15 +368,15 @@ diagram redraws, the window shows unsaved work while that text differs from the 
 writes the file until File ▸ Save.
 
 **Acceptance Criteria:**
-- [ ] After an Accept in the mounted panel, with a stand-in for the viewer that writes each `ai:apply` into
+- [x] After an Accept in the mounted panel, with a stand-in for the viewer that writes each `ai:apply` into
   the source panel, `ai:undo-requested` emits `ai:apply` with the store and the text from before the Accept,
   and `AIService.SetUndoAvailable(false)` follows it.
-- [ ] `ai:undo-requested` calls no `FileService.Write`, opens no save dialog, and calls no `AIService.Edit`.
-- [ ] `ai:undo-requested` when Undo cannot go back changes nothing.
-- [ ] `ai:undo-requested` with no AI panel mounted throws nothing.
-- [ ] `TestShellEventNames` passes with `ai:undo-requested` emitted by `cmd/emod-desktop/ai_menu.go` and
+- [x] `ai:undo-requested` calls no `FileService.Write`, opens no save dialog, and calls no `AIService.Edit`.
+- [x] `ai:undo-requested` when Undo cannot go back changes nothing.
+- [x] `ai:undo-requested` with no AI panel mounted throws nothing.
+- [x] `TestShellEventNames` passes with `ai:undo-requested` emitted by `cmd/emod-desktop/ai_menu.go` and
   subscribed in `platform.desktop.js`.
-- [ ] In the built app with a stand-in OpenAI chat server on port 11434 and a model opened through
+- [x] In the built app with a stand-in OpenAI chat server on port 11434 and a model opened through
   `file:open-recent-requested`: AI ▸ Undo AI Change is off before an Accept and on after it; a click of it
   puts back the text from before the Accept, the diagram loses the slice that the Accept added, and the item
   is off again; after another Accept, a key typed in the source panel turns the item off; after an Accept, a

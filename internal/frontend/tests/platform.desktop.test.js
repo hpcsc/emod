@@ -1770,21 +1770,25 @@ describe('a Send in the AI panel', () => {
   });
 });
 
-describe('telling the shell whether Undo can go back', () => {
+describe('Undo AI Change', () => {
   const HOTEL_GROUP_SOURCE = 'emod = 1\n\nmodel "Hotel Group" {\n}\n';
+  const TYPED_SOURCE = HOTEL_GROUP_SOURCE + '\ncontext "Billing" {\n}\n';
 
   let freshStub;
+  let freshRuntime;
   let freshBus;
   let freshPage;
+  let applies;
 
   beforeEach(async () => {
     vi.resetModules();
     freshStub = await import('./bindings-stub.js');
-    await import('./wails-runtime-stub.js');
+    freshRuntime = await import('./wails-runtime-stub.js');
     freshBus = (await import('../static/bus.js')).bus;
     freshPage = await import('../desktop/platform.desktop.js');
     freshStub.answers.Status = JSON.stringify(configuredStatus());
     freshStub.answers.Edit = JSON.stringify({ source: HOTEL_GROUP_SOURCE, diff: '', changes: [], added: [], removed: [], converged: true, attempts: 1, notes: '', usage: { input_tokens: 1, output_tokens: 1 } });
+    applies = [];
   });
 
   afterEach(() => {
@@ -1798,7 +1802,10 @@ describe('telling the shell whether Undo can go back', () => {
 
   async function mountPage(store) {
     aiPanelPage();
-    freshBus.on('ai:apply', (event) => writeSourcePanel(event.store, event.source));
+    freshBus.on('ai:apply', (event) => {
+      applies.push(event);
+      writeSourcePanel(event.store, event.source);
+    });
     await freshPage.mountAIPanel(store);
     await flush();
   }
@@ -1814,49 +1821,108 @@ describe('telling the shell whether Undo can go back', () => {
     return freshStub.calls.filter((call) => call[0] === 'SetUndoAvailable').map((call) => call[1]);
   }
 
-  it('a mount of the AI panel sends false, an Accept sends true, and two typed changes after it send one false', async () => {
-    const store = hotelStore();
-    await mountPage(store);
-    const afterMount = told();
-    await sendAndAccept();
-    const afterAccept = told();
+  describe('telling the shell whether Undo can go back', () => {
+    it('a mount of the AI panel sends false, an Accept sends true, and two typed changes after it send one false', async () => {
+      const store = hotelStore();
+      await mountPage(store);
+      const afterMount = told();
+      await sendAndAccept();
+      const afterAccept = told();
 
-    writeSourcePanel(store, HOTEL_GROUP_SOURCE + '\ncontext "Billing" {\n}\n');
-    writeSourcePanel(store, HOTEL_GROUP_SOURCE + '\ncontext "Billings" {\n}\n');
-    await flush();
+      writeSourcePanel(store, TYPED_SOURCE);
+      writeSourcePanel(store, HOTEL_GROUP_SOURCE + '\ncontext "Billings" {\n}\n');
+      await flush();
 
-    expect({ afterMount: afterMount, afterAccept: afterAccept, afterTyping: told() }).toEqual({
-      afterMount: [false],
-      afterAccept: [false, true],
-      afterTyping: [false, true, false],
+      expect({ afterMount: afterMount, afterAccept: afterAccept, afterTyping: told() }).toEqual({
+        afterMount: [false],
+        afterAccept: [false, true],
+        afterTyping: [false, true, false],
+      });
+    });
+
+    it('leaves the shell holding the last answer of the page when an earlier call is held and lands after it', async () => {
+      let releaseFirst;
+      freshStub.answers.SetUndoAvailable = new Promise((resolve) => { releaseFirst = resolve; });
+      const store = hotelStore();
+      await mountPage(store);
+      freshStub.answers.SetUndoAvailable = undefined;
+      await sendAndAccept();
+
+      releaseFirst();
+      await flush();
+
+      expect(freshStub.undoAvailableLanded.at(-1)).toBe(true);
+    });
+
+    it('sends an answer again after a refused call, so the refusal does not stop it from reaching the shell', async () => {
+      const store = hotelStore();
+      await mountPage(store);
+      freshStub.answers.SetUndoAvailable = new Error('the shell did not answer');
+      await sendAndAccept();
+      freshStub.answers.SetUndoAvailable = undefined;
+
+      writeSourcePanel(store, HOTEL_GROUP_SOURCE);
+      await flush();
+
+      expect({ sent: told(), landed: freshStub.undoAvailableLanded }).toEqual({ sent: [false, true, true], landed: [false, true] });
     });
   });
 
-  it('leaves the shell holding the last answer of the page when an earlier call is held and lands after it', async () => {
-    let releaseFirst;
-    freshStub.answers.SetUndoAvailable = new Promise((resolve) => { releaseFirst = resolve; });
-    const store = hotelStore();
-    await mountPage(store);
-    freshStub.answers.SetUndoAvailable = undefined;
-    await sendAndAccept();
+  describe('the shell asking for an Undo', () => {
+    function requestUndo() {
+      return Promise.resolve(freshRuntime.listeners['ai:undo-requested']()).then(flush);
+    }
 
-    releaseFirst();
-    await flush();
+    it('puts back the text from before the Accept through ai:apply, and tells the shell after it that Undo cannot go back', async () => {
+      const store = hotelStore();
+      await mountPage(store);
+      await sendAndAccept();
+      const toldBeforeUndo = told().length;
 
-    expect(freshStub.undoAvailableLanded.at(-1)).toBe(true);
-  });
+      await requestUndo();
 
-  it('sends an answer again after a refused call, so the refusal does not stop it from reaching the shell', async () => {
-    const store = hotelStore();
-    await mountPage(store);
-    freshStub.answers.SetUndoAvailable = new Error('the shell did not answer');
-    await sendAndAccept();
-    freshStub.answers.SetUndoAvailable = undefined;
+      expect({ applies: applies, source: store.dom.sourceInput.value, toldAfterUndo: told().slice(toldBeforeUndo) }).toEqual({
+        applies: [{ store: store, source: HOTEL_GROUP_SOURCE }, { store: store, source: HOTEL_SOURCE }],
+        source: HOTEL_SOURCE,
+        toldAfterUndo: [false],
+      });
+    });
 
-    writeSourcePanel(store, HOTEL_GROUP_SOURCE);
-    await flush();
+    it('asks the viewer for no save, writes no file, opens no save dialog and asks the model nothing', async () => {
+      const store = hotelStore();
+      const saves = [];
+      freshPage.onSaveRequested((request) => saves.push(request));
+      await mountPage(store);
+      await sendAndAccept();
 
-    expect({ sent: told(), landed: freshStub.undoAvailableLanded }).toEqual({ sent: [false, true, true], landed: [false, true] });
+      await requestUndo();
+
+      expect({
+        source: store.dom.sourceInput.value,
+        saves: saves,
+        writes: freshStub.calls.filter((call) => call[0] === 'Write'),
+        saveDialogs: freshRuntime.calls.filter((call) => call[0] === 'Dialogs.SaveFile'),
+        edits: freshStub.calls.filter((call) => call[0] === 'Edit').length,
+      }).toEqual({ source: HOTEL_SOURCE, saves: [], writes: [], saveDialogs: [], edits: 1 });
+    });
+
+    it('changes nothing when Undo cannot go back', async () => {
+      const store = hotelStore();
+      await mountPage(store);
+      await sendAndAccept();
+      writeSourcePanel(store, TYPED_SOURCE);
+
+      await requestUndo();
+
+      expect({ applies: applies.map((applied) => applied.source), source: store.dom.sourceInput.value }).toEqual({
+        applies: [HOTEL_GROUP_SOURCE],
+        source: TYPED_SOURCE,
+      });
+    });
+
+    it('throws nothing when no AI panel is mounted', () => {
+      expect(() => freshRuntime.listeners['ai:undo-requested']()).not.toThrow();
+    });
   });
 });
 

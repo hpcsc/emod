@@ -159,6 +159,13 @@ function showAttempt(report) {
   mounted.chat.showAttempt(report);
 }
 
+function undo() {
+  if (!isMounted()) {
+    return;
+  }
+  mounted.chat.undo();
+}
+
 function toggle() {
   if (!isMounted()) {
     return;
@@ -203,5 +210,6 @@ export const AIPanel = {
   showStatus,
   showStatusAfterSave,
   showAttempt,
+  undo,
   toggle,
 };

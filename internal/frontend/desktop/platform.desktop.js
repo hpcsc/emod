@@ -584,6 +584,8 @@ Events.On('ai:panel-requested', togglePanel);
 
 Events.On('ai:progress', function(event) { return AIPanel.showAttempt(JSON.parse(event.data)); });
 
+Events.On('ai:undo-requested', function() { return AIPanel.undo(); });
+
 function togglePanel() {
   return answerOf(AIService.Status()).then(function(status) {
     AIPanel.showStatus(status);

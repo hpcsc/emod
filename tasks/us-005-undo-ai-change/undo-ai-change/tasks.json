@@ -112,7 +112,7 @@
     },
     {
       "n": 5,
-      "done": false,
+      "done": true,
       "title": "Go back one accepted proposal from AI \u25b8 Undo AI Change",
       "language": "JavaScript",
       "testable": true,
