@@ -79,6 +79,14 @@ func (m *waitingMenu) Show(bool) {
 	}
 }
 
+type heardProgress struct {
+	reports []string
+}
+
+func (p *heardProgress) AttemptEnded(report string) {
+	p.reports = append(p.reports, report)
+}
+
 type keySourceAnswer struct {
 	Source   string `json:"source"`
 	Variable string `json:"variable"`
@@ -493,7 +501,7 @@ func TestAIService(t *testing.T) {
 		t.Run("sends one request to the model and answers its text, its input tokens and its output tokens", func(t *testing.T) {
 			configFileInHome(t, "")
 			model := llm.NewFake(llm.Response{Text: "Hello.", Usage: llm.Usage{InputTokens: 12, OutputTokens: 3}})
-			service := desktop.NewAIService(environment(map[string]string{"ANTHROPIC_API_KEY": "anthropic-key"}), (&connection{model: model}).connect, nil)
+			service := desktop.NewAIService(environment(map[string]string{"ANTHROPIC_API_KEY": "anthropic-key"}), (&connection{model: model}).connect, nil, nil)
 
 			answer := checkOf(t, service, map[string]string{"provider": "anthropic"})
 
@@ -509,7 +517,7 @@ func TestAIService(t *testing.T) {
 			original := "# my AI settings\nEMOD_AI_PROVIDER=anthropic\nEMOD_AI_MODEL=file-model\n"
 			path := configFileInHome(t, original)
 			connection := &connection{model: llm.NewFake(llm.Response{Text: "Hello."})}
-			service := desktop.NewAIService(environment(map[string]string{"OPENAI_API_KEY": "openai-key", "ANTHROPIC_API_KEY": "anthropic-key"}), connection.connect, nil)
+			service := desktop.NewAIService(environment(map[string]string{"OPENAI_API_KEY": "openai-key", "ANTHROPIC_API_KEY": "anthropic-key"}), connection.connect, nil, nil)
 
 			answer := checkOf(t, service, map[string]string{
 				"provider":    "openai",
@@ -535,7 +543,7 @@ func TestAIService(t *testing.T) {
 		t.Run("takes the value of a setting that a variable gives, whatever the request holds", func(t *testing.T) {
 			configFileInHome(t, "")
 			connection := &connection{model: llm.NewFake(llm.Response{Text: "Hello."})}
-			service := desktop.NewAIService(environment(map[string]string{"EMOD_AI_MODEL": "env-model", "EMOD_AI_API_KEY": "emod-key"}), connection.connect, nil)
+			service := desktop.NewAIService(environment(map[string]string{"EMOD_AI_MODEL": "env-model", "EMOD_AI_API_KEY": "emod-key"}), connection.connect, nil, nil)
 
 			checkOf(t, service, map[string]string{"provider": "anthropic", "model": "request-model", "effort": "high"})
 
@@ -567,7 +575,7 @@ func TestAIService(t *testing.T) {
 					configFileInHome(t, "")
 					model := llm.NewFake(llm.Response{Text: "Hello."})
 					connection := &connection{model: model}
-					service := desktop.NewAIService(environment(map[string]string{}), connection.connect, nil)
+					service := desktop.NewAIService(environment(map[string]string{}), connection.connect, nil, nil)
 
 					var answer checkAnswer
 					require.NoError(t, json.Unmarshal([]byte(service.CheckSettings(context.Background(), tc.request)), &answer))
@@ -584,7 +592,7 @@ func TestAIService(t *testing.T) {
 			t.Run("answers the error envelope for a value of EMOD_AI_KEY_STORE other than file, and connects to no model", func(t *testing.T) {
 				configFileInHome(t, "")
 				connection := &connection{model: llm.NewFake(llm.Response{Text: "Hello."})}
-				service := desktop.NewAIService(environment(map[string]string{"EMOD_AI_KEY_STORE": "keychain", "OPENAI_API_KEY": "openai-key"}), connection.connect, nil)
+				service := desktop.NewAIService(environment(map[string]string{"EMOD_AI_KEY_STORE": "keychain", "OPENAI_API_KEY": "openai-key"}), connection.connect, nil, nil)
 
 				answer := checkOf(t, service, map[string]string{"provider": "openai", "model": "llama3.1"})
 
@@ -609,7 +617,7 @@ func TestAIService(t *testing.T) {
 						configFileInHome(t, "EMOD_AI_PROVIDER=openai\nEMOD_AI_MODEL=llama3.1\nEMOD_AI_ENDPOINT=https://gateway.example.com/v1\n")
 						osCredentialStore(t, map[string]string{"openai/gateway.example.com": "sk-openai-gateway", "openai/api.openai.com": "sk-openai-default", "anthropic/api.anthropic.com": "sk-ant-default"})
 						connection := &connection{model: llm.NewFake(llm.Response{Text: "Hello."})}
-						service := desktop.NewAIService(environment(map[string]string{}), connection.connect, nil)
+						service := desktop.NewAIService(environment(map[string]string{}), connection.connect, nil, nil)
 
 						answer := checkOf(t, service, tc.values)
 
@@ -645,7 +653,7 @@ func TestAIService(t *testing.T) {
 						t.Run(tc.name+", with the key of "+source.name, func(t *testing.T) {
 							configFileInHome(t, "")
 							osCredentialStore(t, source.stored)
-							service := desktop.NewAIService(environment(map[string]string{}), (&connection{model: tc.model()}).connect, nil)
+							service := desktop.NewAIService(environment(map[string]string{}), (&connection{model: tc.model()}).connect, nil, nil)
 
 							answer := service.CheckSettings(context.Background(), requestOf(t, source.values))
 
@@ -660,7 +668,7 @@ func TestAIService(t *testing.T) {
 				configFileInHome(t, "")
 				osCredentialStore(t, map[string]string{"openai/": "sk-openai-no-host"})
 				connection := &connection{model: llm.NewFake(llm.Response{Text: "Hello."})}
-				service := desktop.NewAIService(environment(map[string]string{}), connection.connect, nil)
+				service := desktop.NewAIService(environment(map[string]string{}), connection.connect, nil, nil)
 
 				answer := checkOf(t, service, map[string]string{"provider": "openai", "model": "llama3.1", "endpoint": "localhost:11434/v1"})
 
@@ -698,7 +706,7 @@ func TestAIService(t *testing.T) {
 						path := configFileInHome(t, "")
 						home := filepath.Dir(filepath.Dir(filepath.Dir(path)))
 						connection := &connection{model: llm.NewFake(llm.Response{Text: "Hello."})}
-						service := desktop.NewAIService(environment(tc.env), connection.connect, nil)
+						service := desktop.NewAIService(environment(tc.env), connection.connect, nil, nil)
 
 						answer := checkOf(t, service, tc.values)
 
@@ -711,7 +719,7 @@ func TestAIService(t *testing.T) {
 			t.Run("answers the error envelope without a home directory, and connects to no model", func(t *testing.T) {
 				t.Setenv("HOME", "")
 				connection := &connection{model: llm.NewFake(llm.Response{Text: "Hello."})}
-				service := desktop.NewAIService(environment(map[string]string{"OPENAI_API_KEY": "openai-key"}), connection.connect, nil)
+				service := desktop.NewAIService(environment(map[string]string{"OPENAI_API_KEY": "openai-key"}), connection.connect, nil, nil)
 
 				answer := checkOf(t, service, map[string]string{"provider": "openai", "model": "llama3.1"})
 
@@ -736,7 +744,7 @@ func TestAIService(t *testing.T) {
 						path := configFileInHome(t, "")
 						osCredentialStore(t, map[string]string{"anthropic/api.anthropic.com": "sk-ant-stored"})
 						connection := &connection{model: llm.NewFake(llm.Response{Text: "Hello."})}
-						service := desktop.NewAIService(environment(map[string]string{}), connection.connect, nil)
+						service := desktop.NewAIService(environment(map[string]string{}), connection.connect, nil, nil)
 
 						answer := checkOf(t, service, tc.values)
 
@@ -752,7 +760,7 @@ func TestAIService(t *testing.T) {
 			t.Run("connects with the key of a variable before the typed key", func(t *testing.T) {
 				configFileInHome(t, "")
 				connection := &connection{model: llm.NewFake(llm.Response{Text: "Hello."})}
-				service := desktop.NewAIService(environment(map[string]string{"OPENAI_API_KEY": "sk-openai-from-the-variable"}), connection.connect, nil)
+				service := desktop.NewAIService(environment(map[string]string{"OPENAI_API_KEY": "sk-openai-from-the-variable"}), connection.connect, nil, nil)
 
 				checkOf(t, service, map[string]string{"provider": "openai", "model": "llama3.1", "api_key": "sk-openai-typed-4417"})
 
@@ -763,7 +771,7 @@ func TestAIService(t *testing.T) {
 			t.Run("answers a refusal of the configuration without the typed key, and connects to no model", func(t *testing.T) {
 				configFileInHome(t, "")
 				connection := &connection{model: llm.NewFake(llm.Response{Text: "Hello."})}
-				service := desktop.NewAIService(environment(map[string]string{}), connection.connect, nil)
+				service := desktop.NewAIService(environment(map[string]string{}), connection.connect, nil, nil)
 
 				answer := service.CheckSettings(context.Background(), requestOf(t, map[string]string{"provider": "bedrock", "model": "new-model", "api_key": "sk-typed-4417"}))
 
@@ -777,7 +785,7 @@ func TestAIService(t *testing.T) {
 			t.Run("answers the error of a connection that fails", func(t *testing.T) {
 				configFileInHome(t, "")
 				connection := &connection{err: errors.New("no model for the OpenAI-compatible API")}
-				service := desktop.NewAIService(environment(map[string]string{}), connection.connect, nil)
+				service := desktop.NewAIService(environment(map[string]string{}), connection.connect, nil, nil)
 
 				answer := checkOf(t, service, map[string]string{"provider": "openai", "model": "llama3.1"})
 
@@ -787,7 +795,7 @@ func TestAIService(t *testing.T) {
 			t.Run("answers the error of the model as it is when no key is set", func(t *testing.T) {
 				configFileInHome(t, "")
 				failure := `http://localhost:11434/v1/chat/completions answered 404 Not Found: model "qwen9" not found`
-				service := desktop.NewAIService(environment(map[string]string{}), (&connection{model: llm.NewBroken().WithError(errors.New(failure))}).connect, nil)
+				service := desktop.NewAIService(environment(map[string]string{}), (&connection{model: llm.NewBroken().WithError(errors.New(failure))}).connect, nil, nil)
 
 				answer := checkOf(t, service, map[string]string{"provider": "openai", "model": "qwen9", "endpoint": "http://localhost:11434/v1"})
 
@@ -797,7 +805,7 @@ func TestAIService(t *testing.T) {
 			t.Run("answers an error and sends no request when the context of the call is cancelled before the request", func(t *testing.T) {
 				configFileInHome(t, "")
 				model := llm.NewFake(llm.Response{Text: "Hello."})
-				service := desktop.NewAIService(environment(map[string]string{}), (&connection{model: model}).connect, nil)
+				service := desktop.NewAIService(environment(map[string]string{}), (&connection{model: model}).connect, nil, nil)
 				ctx, cancel := context.WithCancel(context.Background())
 				cancel()
 
@@ -813,7 +821,7 @@ func TestAIService(t *testing.T) {
 			t.Run("answers that the provider did not answer when the model does not answer in two minutes", func(t *testing.T) {
 				configFileInHome(t, "")
 				synctest.Test(t, func(t *testing.T) {
-					service := desktop.NewAIService(environment(map[string]string{}), (&connection{model: llm.NewUnresponsive()}).connect, nil)
+					service := desktop.NewAIService(environment(map[string]string{}), (&connection{model: llm.NewUnresponsive()}).connect, nil, nil)
 					start := time.Now()
 
 					answer := checkOf(t, service, map[string]string{"provider": "openai", "model": "llama3.1"})
@@ -826,7 +834,7 @@ func TestAIService(t *testing.T) {
 			t.Run("stops the request when the call is cancelled before the deadline", func(t *testing.T) {
 				configFileInHome(t, "")
 				synctest.Test(t, func(t *testing.T) {
-					service := desktop.NewAIService(environment(map[string]string{}), (&connection{model: llm.NewUnresponsive()}).connect, nil)
+					service := desktop.NewAIService(environment(map[string]string{}), (&connection{model: llm.NewUnresponsive()}).connect, nil, nil)
 					request := requestOf(t, map[string]string{"provider": "openai", "model": "llama3.1"})
 					ctx, cancel := context.WithCancel(context.Background())
 					answered := make(chan string, 1)
@@ -856,7 +864,7 @@ func TestAIService(t *testing.T) {
 			for _, tc := range cases {
 				t.Run("in "+tc.name, func(t *testing.T) {
 					configFileInHome(t, "")
-					service := desktop.NewAIService(environment(map[string]string{"ANTHROPIC_API_KEY": "sk-ant-4417"}), tc.connection.connect, nil)
+					service := desktop.NewAIService(environment(map[string]string{"ANTHROPIC_API_KEY": "sk-ant-4417"}), tc.connection.connect, nil, nil)
 
 					answer := service.CheckSettings(context.Background(), requestOf(t, map[string]string{"provider": "anthropic"}))
 
@@ -871,7 +879,7 @@ func TestAIService(t *testing.T) {
 				shown := map[string]string{}
 				for _, key := range []string{"ollama", "sk-1234", "sk-12345"} {
 					failure := errors.New(`Post "http://` + key + `:11434/v1/chat/completions": dial tcp: lookup ` + key + `: no such host`)
-					service := desktop.NewAIService(environment(map[string]string{"OPENAI_API_KEY": key}), (&connection{err: failure}).connect, nil)
+					service := desktop.NewAIService(environment(map[string]string{"OPENAI_API_KEY": key}), (&connection{err: failure}).connect, nil, nil)
 
 					shown[key] = checkOf(t, service, map[string]string{"provider": "openai", "model": "llama3.1"}).Error
 				}
@@ -894,7 +902,7 @@ func TestAIService(t *testing.T) {
 				Text:  "I assumed an ISO code.\n```hcl\n" + currencySource + "```\n",
 				Usage: llm.Usage{InputTokens: 1200, OutputTokens: 300},
 			})
-			service := desktop.NewAIService(environment(map[string]string{}), (&connection{model: model}).connect, nil)
+			service := desktop.NewAIService(environment(map[string]string{}), (&connection{model: model}).connect, nil, nil)
 
 			answer := editOf(t, service, editRequestOf(t, "Add the currency of the payment.", paymentSource, "billing.emod"))
 
@@ -916,7 +924,7 @@ func TestAIService(t *testing.T) {
 		t.Run("answers the keys of the proposal, with an empty list and not null for no diagnostic", func(t *testing.T) {
 			configFileInHome(t, localOpenAI)
 			model := llm.NewFake(llm.Response{Text: "```hcl\n" + currencySource + "```\n"})
-			service := desktop.NewAIService(environment(map[string]string{}), (&connection{model: model}).connect, nil)
+			service := desktop.NewAIService(environment(map[string]string{}), (&connection{model: model}).connect, nil, nil)
 
 			raw := service.Edit(context.Background(), editRequestOf(t, "Add the currency of the payment.", paymentSource, "billing.emod"))
 
@@ -930,7 +938,7 @@ func TestAIService(t *testing.T) {
 		t.Run("answers an empty list and not null for a proposal that changes no element", func(t *testing.T) {
 			configFileInHome(t, localOpenAI)
 			model := llm.NewFake(llm.Response{Text: "```hcl\n" + paymentSource + "```\n"})
-			service := desktop.NewAIService(environment(map[string]string{}), (&connection{model: model}).connect, nil)
+			service := desktop.NewAIService(environment(map[string]string{}), (&connection{model: model}).connect, nil, nil)
 
 			raw := service.Edit(context.Background(), editRequestOf(t, "Keep the model as it is.", paymentSource, "billing.emod"))
 
@@ -944,7 +952,7 @@ func TestAIService(t *testing.T) {
 			proposed := strings.Replace(currencySource+refundsContext, "          amount = required(int)\n        }\n      }\n\n      flow = <<-FLOW\n        command -> event:    IssueRefund",
 				"          amount = required(int)\n          reason = required(string)\n        }\n      }\n\n      flow = <<-FLOW\n        command -> event:    IssueRefund", 1)
 			model := llm.NewFake(llm.Response{Text: "```hcl\n" + proposed + "```\n"})
-			service := desktop.NewAIService(environment(map[string]string{}), (&connection{model: model}).connect, nil)
+			service := desktop.NewAIService(environment(map[string]string{}), (&connection{model: model}).connect, nil, nil)
 
 			answer := editOf(t, service, editRequestWithFocusOf(t, "Add the currency of the payment.", paymentSource+refundsContext, "billing.emod",
 				map[string]string{"kind": "event", "name": "PaymentTaken"}))
@@ -961,7 +969,7 @@ func TestAIService(t *testing.T) {
 			proposed := strings.Replace(currencySource+refundsContext, "          amount = required(int)\n        }\n      }\n\n      flow = <<-FLOW\n        command -> event:    IssueRefund",
 				"          amount = required(int)\n          reason = required(string)\n        }\n      }\n\n      flow = <<-FLOW\n        command -> event:    IssueRefund", 1)
 			model := llm.NewFake(llm.Response{Text: "```hcl\n" + proposed + "```\n"})
-			service := desktop.NewAIService(environment(map[string]string{}), (&connection{model: model}).connect, nil)
+			service := desktop.NewAIService(environment(map[string]string{}), (&connection{model: model}).connect, nil, nil)
 
 			answer := editOf(t, service, editRequestOf(t, "Add the currency of the payment.", paymentSource+refundsContext, "billing.emod"))
 
@@ -979,7 +987,7 @@ func TestAIService(t *testing.T) {
 				llm.Response{Text: "```hcl\n" + currencySource + "```\n"},
 			)
 			connection := &connection{model: model}
-			service := desktop.NewAIService(environment(map[string]string{}), connection.connect, nil)
+			service := desktop.NewAIService(environment(map[string]string{}), connection.connect, nil, nil)
 			require.NoError(t, os.WriteFile(path, []byte(localOpenAI+"EMOD_AI_EFFORT=high\n"), 0o600))
 
 			answer := editOf(t, service, editRequestOf(t, "Add the currency of the payment.", paymentSource, "billing.emod"))
@@ -1002,7 +1010,7 @@ func TestAIService(t *testing.T) {
 		t.Run("answers each diagnostic that the change removes as a record with the file name of the request", func(t *testing.T) {
 			configFileInHome(t, localOpenAI)
 			model := llm.NewFake(llm.Response{Text: "```hcl\n" + currencySource + "```\n"})
-			service := desktop.NewAIService(environment(map[string]string{}), (&connection{model: model}).connect, nil)
+			service := desktop.NewAIService(environment(map[string]string{}), (&connection{model: model}).connect, nil, nil)
 
 			answer := editOf(t, service, editRequestOf(t, "Add the currency of the payment.", strings.ReplaceAll(paymentSource, "PaymentTaken", "PaymentUpdated"), "billing.emod"))
 
@@ -1023,7 +1031,7 @@ func TestAIService(t *testing.T) {
 					"TakePayment -> PaymentTaken\n        command -> event:    TakePayment -> "+name+"\n", 1) + "```\n", Usage: llm.Usage{InputTokens: 10, OutputTokens: 2}}
 			}
 			model := llm.NewFake(voided("PaymentVoidedOne"), voided("PaymentVoidedTwo"), voided("PaymentVoidedThree"), voided("PaymentVoidedFour"))
-			service := desktop.NewAIService(environment(map[string]string{}), (&connection{model: model}).connect, nil)
+			service := desktop.NewAIService(environment(map[string]string{}), (&connection{model: model}).connect, nil, nil)
 
 			answer := editOf(t, service, editRequestOf(t, "Let a payment be voided.", paymentSource, "billing.emod"))
 
@@ -1031,6 +1039,48 @@ func TestAIService(t *testing.T) {
 			require.Equal(t, 4, answer.Attempts)
 			require.Equal(t, []recordAnswer{{File: "billing.emod", Line: 23, Severity: "error", Message: `event "PaymentVoidedFour" does not exist`}}, answer.Added)
 			require.Equal(t, &usageAnswer{InputTokens: 40, OutputTokens: 8}, answer.Usage)
+		})
+
+		t.Run("progress", func(t *testing.T) {
+			t.Run("gives the listener a report of each attempt with the number of the call: attempt 1 of 4 with the new warning, then attempt 2 of 4 with no diagnostic", func(t *testing.T) {
+				configFileInHome(t, localOpenAI)
+				model := llm.NewFake(
+					llm.Response{Text: "```hcl\n" + strings.ReplaceAll(paymentSource, "TakePayment", "PaymentProcessed") + "```\n"},
+					llm.Response{Text: "```hcl\n" + currencySource + "```\n"},
+				)
+				progress := &heardProgress{}
+				service := desktop.NewAIService(environment(map[string]string{}), (&connection{model: model}).connect, nil, progress)
+
+				answer := editOf(t, service, editRequestOfCall(t, 7, "Add the currency of the payment.", paymentSource, "billing.emod"))
+
+				require.Equal(t, 2, answer.Attempts)
+				require.JSONEq(t, `[
+					{"call_number": 7, "attempt": 1, "max_attempts": 4, "added": [{
+						"file": "billing.emod",
+						"line": 9,
+						"rule": "command-past-tense",
+						"severity": "warning",
+						"message": "command \"PaymentProcessed\" appears to be past tense; commands should use imperative form (e.g. PlaceOrder, not OrderPlaced)"
+					}]},
+					{"call_number": 7, "attempt": 2, "max_attempts": 4, "added": []}
+				]`, "["+strings.Join(progress.reports, ",")+"]")
+			})
+
+			t.Run("hides an API key that the model writes into a source that a report names", func(t *testing.T) {
+				configFileInHome(t, "EMOD_AI_PROVIDER=anthropic\n")
+				model := llm.NewFake(
+					llm.Response{Text: "```hcl\n" + strings.ReplaceAll(paymentSource, "PaymentTaken", "sk-ant-key-4417Updated") + "```\n"},
+					llm.Response{Text: "```hcl\n" + currencySource + "```\n"},
+				)
+				progress := &heardProgress{}
+				service := desktop.NewAIService(environment(map[string]string{"ANTHROPIC_API_KEY": "sk-ant-key-4417"}), (&connection{model: model}).connect, nil, progress)
+
+				editOf(t, service, editRequestOfCall(t, 7, "Add the currency of the payment.", paymentSource, "billing.emod"))
+
+				require.Len(t, progress.reports, 2)
+				require.Contains(t, progress.reports[0], "[API key]Updated")
+				require.NotContains(t, strings.Join(progress.reports, "\n"), "4417")
+			})
 		})
 
 		t.Run("refusals", func(t *testing.T) {
@@ -1061,6 +1111,9 @@ func TestAIService(t *testing.T) {
 				{name: "a focus with no name", config: localOpenAI, request: func(t *testing.T) string {
 					return editRequestWithFocusOf(t, "Add the currency of the payment.", paymentSource, "billing.emod", map[string]string{"kind": "event"})
 				}, refusal: "the focus needs a kind and a name"},
+				{name: "a call number that is not a number", config: localOpenAI, request: func(*testing.T) string {
+					return `{"call_number": "seven", "instruction": "Add the currency of the payment.", "source": "emod = 1\n", "filename": "billing.emod"}`
+				}, refusal: "reading the edit request"},
 				{name: "a request that is not valid JSON", config: localOpenAI, request: func(*testing.T) string {
 					return `{"instruction": "Add the currency of the payment."`
 				}, refusal: "reading the edit request"},
@@ -1083,7 +1136,7 @@ func TestAIService(t *testing.T) {
 					configFileInHome(t, tc.config)
 					model := llm.NewFake(llm.Response{Text: "```hcl\n" + currencySource + "```\n"})
 					connection := &connection{model: model}
-					service := desktop.NewAIService(environment(map[string]string{}), connection.connect, nil)
+					service := desktop.NewAIService(environment(map[string]string{}), connection.connect, nil, nil)
 
 					answer := editOf(t, service, tc.request(t))
 
@@ -1101,7 +1154,7 @@ func TestAIService(t *testing.T) {
 				require.NoError(t, os.Remove(path))
 				require.NoError(t, os.Mkdir(path, 0o700))
 				connection := &connection{model: llm.NewFake(llm.Response{Text: "```hcl\n" + currencySource + "```\n"})}
-				service := desktop.NewAIService(environment(map[string]string{}), connection.connect, nil)
+				service := desktop.NewAIService(environment(map[string]string{}), connection.connect, nil, nil)
 
 				answer := editOf(t, service, editRequestOf(t, "Add the currency of the payment.", paymentSource, "billing.emod"))
 
@@ -1113,7 +1166,7 @@ func TestAIService(t *testing.T) {
 			t.Run("answers the error envelope for a value of EMOD_AI_KEY_STORE other than file, and connects to no model", func(t *testing.T) {
 				configFileInHome(t, localOpenAI)
 				connection := &connection{model: llm.NewFake(llm.Response{Text: "```hcl\n" + currencySource + "```\n"})}
-				service := desktop.NewAIService(environment(map[string]string{"EMOD_AI_KEY_STORE": "keychain"}), connection.connect, nil)
+				service := desktop.NewAIService(environment(map[string]string{"EMOD_AI_KEY_STORE": "keychain"}), connection.connect, nil, nil)
 
 				answer := editOf(t, service, editRequestOf(t, "Add the currency of the payment.", paymentSource, "billing.emod"))
 
@@ -1123,7 +1176,7 @@ func TestAIService(t *testing.T) {
 
 			t.Run("answers the error of a connection that fails", func(t *testing.T) {
 				configFileInHome(t, localOpenAI)
-				service := desktop.NewAIService(environment(map[string]string{}), (&connection{err: errors.New("no model for the OpenAI-compatible API")}).connect, nil)
+				service := desktop.NewAIService(environment(map[string]string{}), (&connection{err: errors.New("no model for the OpenAI-compatible API")}).connect, nil, nil)
 
 				answer := editOf(t, service, editRequestOf(t, "Add the currency of the payment.", paymentSource, "billing.emod"))
 
@@ -1136,7 +1189,7 @@ func TestAIService(t *testing.T) {
 					Text:  "```hcl\n" + strings.ReplaceAll(paymentSource, "TakePayment", "PaymentProcessed") + "```\n",
 					Usage: llm.Usage{InputTokens: 1000, OutputTokens: 200},
 				}).WithError(errors.New("the provider is unavailable")).WithUsage(llm.Usage{InputTokens: 300, OutputTokens: 5})
-				service := desktop.NewAIService(environment(map[string]string{}), (&connection{model: model}).connect, nil)
+				service := desktop.NewAIService(environment(map[string]string{}), (&connection{model: model}).connect, nil, nil)
 
 				answer := editOf(t, service, editRequestOf(t, "Add the currency of the payment.", paymentSource, "billing.emod"))
 
@@ -1148,7 +1201,7 @@ func TestAIService(t *testing.T) {
 			t.Run("answers that the provider did not answer when the model does not answer in ten minutes", func(t *testing.T) {
 				configFileInHome(t, localOpenAI)
 				synctest.Test(t, func(t *testing.T) {
-					service := desktop.NewAIService(environment(map[string]string{}), (&connection{model: llm.NewUnresponsive()}).connect, nil)
+					service := desktop.NewAIService(environment(map[string]string{}), (&connection{model: llm.NewUnresponsive()}).connect, nil, nil)
 					start := time.Now()
 
 					answer := editOf(t, service, editRequestOf(t, "Add the currency of the payment.", paymentSource, "billing.emod"))
@@ -1161,7 +1214,7 @@ func TestAIService(t *testing.T) {
 			t.Run("stops the call when its context is cancelled before the deadline", func(t *testing.T) {
 				configFileInHome(t, localOpenAI)
 				synctest.Test(t, func(t *testing.T) {
-					service := desktop.NewAIService(environment(map[string]string{}), (&connection{model: llm.NewUnresponsive()}).connect, nil)
+					service := desktop.NewAIService(environment(map[string]string{}), (&connection{model: llm.NewUnresponsive()}).connect, nil, nil)
 					request := editRequestOf(t, "Add the currency of the payment.", paymentSource, "billing.emod")
 					ctx, cancel := context.WithCancel(context.Background())
 					answered := make(chan string, 1)
@@ -1193,7 +1246,7 @@ func TestAIService(t *testing.T) {
 			for _, tc := range cases {
 				t.Run(tc.name, func(t *testing.T) {
 					configFileInHome(t, "EMOD_AI_PROVIDER=anthropic\n")
-					service := desktop.NewAIService(environment(map[string]string{"ANTHROPIC_API_KEY": "sk-ant-key-4417"}), (&connection{model: tc.model}).connect, nil)
+					service := desktop.NewAIService(environment(map[string]string{"ANTHROPIC_API_KEY": "sk-ant-key-4417"}), (&connection{model: tc.model}).connect, nil, nil)
 
 					raw := service.Edit(context.Background(), editRequestOf(t, "Add the currency of the payment.", paymentSource, "billing.emod"))
 
@@ -1916,6 +1969,15 @@ context "Refunds" {
 }
 `
 
+func editRequestOfCall(t *testing.T, callNumber int, instruction, source, filename string) string {
+	t.Helper()
+
+	b, err := json.Marshal(map[string]any{"call_number": callNumber, "instruction": instruction, "source": source, "filename": filename})
+	require.NoError(t, err)
+
+	return string(b)
+}
+
 func editRequestWithFocusOf(t *testing.T, instruction, source, filename string, focus map[string]string) string {
 	t.Helper()
 
@@ -1973,7 +2035,7 @@ func serviceShowing(t *testing.T, getenv func(string) string, menu desktop.AIMen
 	return desktop.NewAIService(getenv, func(context.Context, config.Config) (llm.Model, error) {
 		t.Errorf("the service connected to a model")
 		return nil, errors.New("this test gives the service no model")
-	}, menu)
+	}, menu, nil)
 }
 
 func osCredentialStore(t *testing.T, keys map[string]string) {

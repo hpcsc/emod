@@ -30,18 +30,25 @@ type AIMenu interface {
 	Show(configured bool)
 }
 
+// The shell supplies AIProgressListener, because the page is reachable only
+// through a GUI framework and this package links none.
+type AIProgressListener interface {
+	AttemptEnded(report string)
+}
+
 type AIService struct {
-	getenv  func(string) string
-	connect func(context.Context, config.Config) (llm.Model, error)
-	menu    AIMenu
+	getenv   func(string) string
+	connect  func(context.Context, config.Config) (llm.Model, error)
+	menu     AIMenu
+	progress AIProgressListener
 	// a channel and not a sync.Mutex, because synctest sees a writer that waits on a channel as blocked
 	writing chan struct{}
 }
 
 // NewAIService shows the menu whether AI is configured before it returns, so a
 // menu built before the app runs already hides its items. A nil menu is shown
-// nothing.
-func NewAIService(getenv func(string) string, connect func(context.Context, config.Config) (llm.Model, error), menu AIMenu) *AIService {
+// nothing, and a nil listener hears nothing.
+func NewAIService(getenv func(string) string, connect func(context.Context, config.Config) (llm.Model, error), menu AIMenu, progress AIProgressListener) *AIService {
 	s := &AIService{
 		getenv: getenv,
 		connect: func(ctx context.Context, cfg config.Config) (llm.Model, error) {
@@ -51,8 +58,9 @@ func NewAIService(getenv func(string) string, connect func(context.Context, conf
 			}
 			return apiKeyHidingModel{model: model, apiKey: apiKey(cfg.APIKey)}, nil
 		},
-		menu:    menu,
-		writing: make(chan struct{}, 1),
+		menu:     menu,
+		progress: progress,
+		writing:  make(chan struct{}, 1),
 	}
 	s.showMenu()
 
@@ -205,7 +213,9 @@ func (s *AIService) Edit(ctx context.Context, request string) string {
 		Source:      sent.Source,
 		Filename:    sent.Filename,
 		Focus:       sent.Focus.selected(),
-	})
+	}, edit.WithProgress(func(attempt edit.Attempt) {
+		s.reportAttempt(sent.CallNumber, attempt)
+	}))
 	spent := usage{InputTokens: proposed.Usage.InputTokens, OutputTokens: proposed.Usage.OutputTokens}
 	if err != nil {
 		message := err.Error()
@@ -304,6 +314,20 @@ func (s *AIService) changesOf(proposed []edit.Change) []change {
 	}
 
 	return changes
+}
+
+func (s *AIService) reportAttempt(callNumber int, attempt edit.Attempt) {
+	if s.progress == nil {
+		return
+	}
+
+	b, _ := json.Marshal(attemptReport{
+		CallNumber:  callNumber,
+		Attempt:     attempt.Number,
+		MaxAttempts: attempt.MaxAttempts,
+		Added:       diagnostic.Records(attempt.Added),
+	})
+	s.progress.AttemptEnded(string(b))
 }
 
 func (s *AIService) keySourceOf(settings config.Settings, keys config.KeyStore) string {
@@ -458,6 +482,7 @@ type editRequest struct {
 	Source      string `json:"source"`
 	Filename    string `json:"filename"`
 	Focus       *focus `json:"focus"`
+	CallNumber  int    `json:"call_number"`
 }
 
 type change struct {
@@ -487,6 +512,13 @@ type proposal struct {
 type failedEdit struct {
 	Error string `json:"error"`
 	Usage usage  `json:"usage"`
+}
+
+type attemptReport struct {
+	CallNumber  int                 `json:"call_number"`
+	Attempt     int                 `json:"attempt"`
+	MaxAttempts int                 `json:"max_attempts"`
+	Added       []diagnostic.Record `json:"added"`
 }
 
 type keySource struct {

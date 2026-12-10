@@ -179,7 +179,7 @@ func main() {
 		window.EmitEvent("file:open-from-os-requested")
 	})
 
-	aiService := desktop.NewAIService(os.Getenv, provider.Connect, aiMenu)
+	aiService := desktop.NewAIService(os.Getenv, provider.Connect, aiMenu, nil)
 	app.RegisterService(application.NewService(aiService))
 
 	openFileWatch := desktop.NewOpenFileWatch(&openFileEvents{window: window})

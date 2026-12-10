@@ -23,7 +23,7 @@
     },
     {
       "n": 2,
-      "done": false,
+      "done": true,
       "title": "Tell an `AIProgressListener` each attempt of an `AIService.Edit` call",
       "language": "Go",
       "testable": true,

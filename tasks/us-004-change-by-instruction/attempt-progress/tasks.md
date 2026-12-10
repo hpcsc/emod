@@ -129,13 +129,13 @@ call. For each attempt of the call, the service gives the listener the JSON of t
 yet. No report holds the API key.
 
 **Acceptance Criteria:**
-- [ ] A call with the number 7, whose model answers a source with a new warning and then a source that
+- [x] A call with the number 7, whose model answers a source with a new warning and then a source that
   passes, gives the listener two reports: attempt 1 of 4 with the warning, and attempt 2 of 4 with no
   diagnostic, each with the call 7.
-- [ ] With a nil listener, `AIService.Edit` answers as before.
-- [ ] An API key that the model writes into a source that a report names reaches the report as `[API key]`.
-- [ ] Each leaf of `TestAIService` and `TestAIMenuImplementation` passes with the new parameter.
-- [ ] `task build:desktop` and the production build of `cmd/emod-desktop` succeed.
+- [x] With a nil listener, `AIService.Edit` answers as before.
+- [x] An API key that the model writes into a source that a report names reaches the report as `[API key]`.
+- [x] Each leaf of `TestAIService` and `TestAIMenuImplementation` passes with the new parameter.
+- [x] `task build:desktop` and the production build of `cmd/emod-desktop` succeed.
 
 **Affected Files/Modules:**
 - `internal/desktop/ai_service.go` — `AIProgressListener`, the field and the parameter of `NewAIService`,
