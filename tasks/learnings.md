@@ -2103,3 +2103,45 @@ in this repo; append only learnings that generalise beyond the task that surface
 - Observed: task 3 — us-004-instruction-proposal
 - Learning: A probe module emits Events.Emit('file:open-recent-requested', path) to open a model with its file name, because RecentFiles.Open reads any model path; setting the source textarea leaves store.currentFile null. The stand-in OpenAI server answers /v1/chat/completions with the notes, then a fenced hcl block of the whole model, checked first with emod validate and emod lint, so the repair loop converges on attempt 1; a key-leak check must search for a key string that no scratch path of the probe holds.
 - Apply when: checking the AI panel's Edit, Accept, Try Again or the progress of attempts in the built desktop app with a probe module and a stand-in OpenAI server
+
+## The viewer draws a screen only as shows boxes in slices, so a selected node is never of type screen
+- Type: constraint
+- Recorded: 2026-12-10
+- Observed: task 2 — us-004-change-list
+- Learning: internal/export/diagram.go writes a node of type screen, but no module in internal/frontend/static draws that type: the viewer shows a screen only as a shows box in each slice that shows it, labelled with the screen name. A feature that turns the selected node into a model element must map the type shows, or every selected screen falls through as an unknown kind; edit.Focus.scope maps it to the contexts of the slices that show the screen, plus the screen.
+- Apply when: turning a selected or clicked diagram node into a model element by its type and label, such as the focus of an AI call, a filter or a search, or listing in a breakdown the node types that a user can select
+
+## vitest reports an unhandled rejection as Errors with every test passed, and npm test exits 1
+- Type: recurring-finding
+- Recorded: 2026-12-10
+- Observed: task 6 — us-004-change-list
+- Learning: When the Edit answer gained changes, the small stub answers of ai-chat.test.js made the chat throw after their leaves ended: vitest printed 'Tests 1440 passed' and 'Errors 9 errors' and exited 1, so a check that reads only the Tests line looked green and the suite step failed. Read the Errors line too, and give every stub answer the new field.
+- Apply when: adding a field to an answer of a desktop service that a module in internal/frontend/desktop reads, or reading the output of task test:viewer
+
+## A change to what ai-chat.js reads off the store or an answer also changes ai-panel.test.js and platform.desktop.test.js
+- Type: convention
+- Recorded: 2026-12-10
+- Observed: task 5 — us-004-change-list
+- Learning: ai-chat.test.js, ai-panel.test.js and platform.desktop.test.js each build their own hotelStore and their own Edit stub answers, and the panel and the platform mount the real chat. A chat that reads store.interaction and store.nodeById, or a new key of the Edit answer, failed both other suites until their fixtures gained the same fields; the breakdown listed only ai-chat.test.js.
+- Apply when: decomposing or building a task that makes internal/frontend/desktop/ai-chat.js read a new field of the page store or of an AIService answer
+
+## A leaf that a prompt leaves out a sentence compares the lines of the two user turns
+- Type: pattern
+- Recorded: 2026-12-10
+- Observed: task 3 — us-004-change-list
+- Learning: To test that a request with no focus adds nothing to the user turn without pinning wording, check that each line of the turn without the option is also a line of the turn with it. A count of a name that the source also holds cannot fail: the audit of us-004-change-list kept a mutant alive that wrote an empty focus sentence for no focus.
+- Apply when: writing a leaf that a user prompt or a system prompt leaves out a sentence when an option of the request is off
+
+## A criterion that quotes a display from a proposal counts its example with the rule of the task that makes the data
+- Type: recurring-finding
+- Recorded: 2026-12-10
+- Observed: task 6 — us-004-change-list
+- Learning: The change-list breakdown took 'two changes' for the worked example from the proposal's display, which folds the children of a new slice into its line, while its own Task 1 lists the slice, its command and its event apart. The leaf passed only with a fixture that the service never answers, and two audit rounds raised it.
+- Apply when: writing an acceptance criterion that quotes an example display or a worked example from docs/proposals, for a list whose items another task of the same breakdown defines
+
+## A probe module selects a node through its context menu and proves on the screen with elementFromPoint
+- Type: pattern
+- Recorded: 2026-12-10
+- Observed: task 6 — us-004-change-list
+- Learning: In the built app a probe finds the block by its class (event-block, command-block, shows-block; there is no evt class), dispatches contextmenu on it and clicks .ctx-menu-item[data-action=open-field-editor] to open the detail panel. For each element to check it calls scrollIntoView, then checks that the rect lies inside window.innerWidth and innerHeight and that document.elementFromPoint at its centre is the element, which settles 'on the screen' with no CGO snapshot.
+- Apply when: checking in the built desktop app a flow that needs a selected node, or closing a criterion that something shows on the screen in the open AI panel
