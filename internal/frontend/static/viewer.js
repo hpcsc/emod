@@ -1196,6 +1196,7 @@ function init() {
       let newLocation = null;
       if (store.currentFile === openFile) {
         store.currentFile = { name: saved.name, path: saved.path, content: content };
+        bus.emit('model:saved', { store, previousFile: openFile });
         applyWindowTitle(store);
         UI.updateStats(store);
         clearSaveFailure();

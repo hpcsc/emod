@@ -135,11 +135,23 @@ async function sendFor(answer, store) {
   return recorded;
 }
 
+const UNKNOWN_EVENT = { file: '', line: 12, rule: 'known-event', severity: 'error', message: 'unknown event HoldExtnded' };
+
+function namedButton(name) {
+  return [...chatIn().querySelectorAll('button')].find((button) => button.textContent.startsWith(name));
+}
+
+let applies = [];
+const recordApply = (event) => applies.push(event);
+
 beforeEach(() => {
   document.body.innerHTML = '<div id="chat-container"></div>';
+  applies = [];
+  bus.on('ai:apply', recordApply);
 });
 
 afterEach(() => {
+  bus.off('ai:apply', recordApply);
   document.body.innerHTML = '';
 });
 
@@ -737,8 +749,6 @@ describe('the chat of the AI panel', () => {
   describe('the check result', () => {
     const UNREAD_EVENT = { file: '', line: 7, rule: 'event-without-reader', severity: 'warning', message: 'the event HoldExtended has no reader' };
     const NO_DESCRIPTION = { file: '', line: 3, rule: 'context-description', severity: 'info', message: 'the context Stays has no description' };
-    const UNKNOWN_EVENT = { file: '', line: 12, rule: 'known-event', severity: 'error', message: 'unknown event HoldExtnded' };
-
     function shownButtons() {
       return [...chatIn().querySelectorAll('button')].map((button) => button.textContent).filter((name) => name !== 'Send');
     }
@@ -814,27 +824,11 @@ describe('the chat of the AI panel', () => {
   });
 
   describe('accept', () => {
-    let applies;
-    const recordApply = (event) => applies.push(event);
-
-    beforeEach(() => {
-      applies = [];
-      bus.on('ai:apply', recordApply);
-    });
-
-    afterEach(() => {
-      bus.off('ai:apply', recordApply);
-    });
-
-    function acceptButton() {
-      return [...chatIn().querySelectorAll('button')].find((button) => button.textContent.startsWith('Accept'));
-    }
-
     it('Accept emits one ai:apply with the store and the source of the proposal, and the proposal leaves the chat', async () => {
       const store = hotelStore();
       await sendFor(hotelProposal(), store);
 
-      acceptButton().click();
+      namedButton('Accept').click();
 
       expect({ applies: applies, shown: shownText() }).toEqual({
         applies: [{ store: store, source: HOTEL_GROUP_SOURCE }],
@@ -846,7 +840,7 @@ describe('the chat of the AI panel', () => {
       const store = hotelStore();
       await sendFor(hotelProposal({ added: [{ file: '', line: 3, rule: 'context-description', severity: 'info', message: 'the context Stays has no description' }] }), store);
 
-      acceptButton().click();
+      namedButton('Accept').click();
 
       expect(applies).toEqual([{ store: store, source: HOTEL_GROUP_SOURCE }]);
     });
@@ -854,7 +848,7 @@ describe('the chat of the AI panel', () => {
     it('Accept sends no request, and the instruction stays in its field', async () => {
       const recorded = await sendFor(hotelProposal());
 
-      acceptButton().click();
+      namedButton('Accept').click();
       await flush();
 
       expect({ requests: recorded.requests.length, instruction: instructionField().value }).toEqual({
@@ -865,12 +859,6 @@ describe('the chat of the AI panel', () => {
   });
 
   describe('try again', () => {
-    const UNKNOWN_EVENT = { file: '', line: 12, rule: 'known-event', severity: 'error', message: 'unknown event HoldExtnded' };
-
-    function tryAgainButton() {
-      return [...chatIn().querySelectorAll('button')].find((button) => button.textContent === 'Try Again');
-    }
-
     it('Try Again sends one request with the instruction of the proposal and the text that the source panel holds then', async () => {
       const recorded = recordingEdit(hotelProposal({ added: [UNKNOWN_EVENT] }));
       const store = hotelStore();
@@ -881,7 +869,7 @@ describe('the chat of the AI panel', () => {
       typeInstruction('Add a context for billing');
       store.dom.sourceInput.value = HOTEL_GROUP_SOURCE;
 
-      tryAgainButton().click();
+      namedButton('Try Again').click();
       await flush();
 
       expect(recorded.requests.slice(1)).toEqual([
@@ -899,7 +887,7 @@ describe('the chat of the AI panel', () => {
       await flush();
 
       edit = held.edit;
-      tryAgainButton().click();
+      namedButton('Try Again').click();
       await flush();
 
       expect({ shown: shownText(), send: sendButton().disabled }).toEqual({ shown: [expect.stringMatching(/model/i)], send: true });
@@ -907,26 +895,9 @@ describe('the chat of the AI panel', () => {
   });
 
   describe('a diagram edit that the source panel does not hold', () => {
-    const UNKNOWN_EVENT = { file: '', line: 12, rule: 'known-event', severity: 'error', message: 'unknown event HoldExtnded' };
-    let applies;
-    const recordApply = (event) => applies.push(event);
-
-    beforeEach(() => {
-      applies = [];
-      bus.on('ai:apply', recordApply);
-    });
-
-    afterEach(() => {
-      bus.off('ai:apply', recordApply);
-    });
-
     function showDiagramEdit(store, state) {
       Object.assign(store, state);
       bus.emit('diagram-edit:changed', { store: store });
-    }
-
-    function namedButton(name) {
-      return [...chatIn().querySelectorAll('button')].find((button) => button.textContent.startsWith(name));
     }
 
     function saysToResolveTheDiagramEdit() {
@@ -1041,6 +1012,239 @@ describe('the chat of the AI panel', () => {
         requestsDuring: 1,
         after: false,
       });
+    });
+  });
+
+  describe('a proposal out of date', () => {
+    const TYPED_SOURCE = HOTEL_SOURCE + '\ncontext "Billing" {\n}\n';
+    function writeSourcePanel(store, text) {
+      store.dom.sourceInput.value = text;
+      bus.emit('source:changed', { store: store });
+    }
+
+    function openFile(store, file) {
+      writeSourcePanel(store, file.content);
+      store.currentFile = file;
+      bus.emit('model:updated', { store: store });
+    }
+
+    function saveAt(store, file) {
+      const previousFile = store.currentFile;
+      store.currentFile = file;
+      bus.emit('model:saved', { store: store, previousFile: previousFile });
+    }
+
+    function shownState() {
+      return {
+        outOfDate: shownText().some((line) => /out of date/i.test(line)),
+        accept: namedButton('Accept').disabled ? 'off' : 'on',
+        runAgain: Boolean(namedButton('Run again on the current text')),
+      };
+    }
+
+    const OUT_OF_DATE = { outOfDate: true, accept: 'off', runAgain: true };
+    const CURRENT = { outOfDate: false, accept: 'on', runAgain: false };
+
+    it('a proposal whose source panel holds the sent text in the same file is current', async () => {
+      await sendFor(hotelProposal());
+
+      expect(shownState()).toEqual(CURRENT);
+    });
+
+    it('typing in the source panel while the call runs shows the answer out of date, with Accept off', async () => {
+      const held = heldEdit();
+      const store = hotelStore();
+      AIChat.mount(chatIn(), store, held.edit);
+      typeInstruction('Rename the model to Hotel Group');
+      sendButton().click();
+      await flush();
+
+      writeSourcePanel(store, TYPED_SOURCE);
+      held.release(hotelProposal());
+      await flush();
+
+      expect(shownState()).toEqual(OUT_OF_DATE);
+    });
+
+    it('a reload of the file from disk after the answer makes the proposal out of date', async () => {
+      const store = hotelStore();
+      await sendFor(hotelProposal(), store);
+
+      openFile(store, { name: 'hotel.emod', path: '/models/hotel.emod', content: TYPED_SOURCE });
+
+      expect(shownState()).toEqual(OUT_OF_DATE);
+    });
+
+    it('an open of a file with the same text as the pasted source of the call makes the proposal out of date', async () => {
+      const store = pageStore(HOTEL_SOURCE, null);
+      await sendFor(hotelProposal(), store);
+
+      openFile(store, { name: 'hotel.emod', path: '/models/hotel.emod', content: HOTEL_SOURCE });
+
+      expect(shownState()).toEqual(OUT_OF_DATE);
+    });
+
+    it('a proposal for pasted source with no open file is current, and Accept emits it', async () => {
+      const store = pageStore(HOTEL_SOURCE, null);
+      await sendFor(hotelProposal(), store);
+      const shown = shownState();
+
+      namedButton('Accept').click();
+
+      expect({ shown: shown, applies: applies }).toEqual({ shown: CURRENT, applies: [{ store: store, source: HOTEL_GROUP_SOURCE }] });
+    });
+
+    it('a first save of pasted source keeps the proposal current, and Accept emits it', async () => {
+      const store = pageStore(HOTEL_SOURCE, null);
+      await sendFor(hotelProposal(), store);
+
+      saveAt(store, { name: 'hotel.emod', path: '/models/hotel.emod', content: HOTEL_SOURCE });
+      const shown = shownState();
+      namedButton('Accept').click();
+
+      expect({ shown: shown, applies: applies }).toEqual({ shown: CURRENT, applies: [{ store: store, source: HOTEL_GROUP_SOURCE }] });
+    });
+
+    it('a Save As to another folder keeps the proposal current, and Accept emits it', async () => {
+      const store = hotelStore();
+      await sendFor(hotelProposal(), store);
+
+      saveAt(store, { name: 'hotel-copy.emod', path: '/archive/hotel-copy.emod', content: HOTEL_SOURCE });
+      const shown = shownState();
+      namedButton('Accept').click();
+
+      expect({ shown: shown, applies: applies }).toEqual({ shown: CURRENT, applies: [{ store: store, source: HOTEL_GROUP_SOURCE }] });
+    });
+
+    it('a Save As while the call runs keeps its answer current', async () => {
+      const held = heldEdit();
+      const store = hotelStore();
+      AIChat.mount(chatIn(), store, held.edit);
+      typeInstruction('Rename the model to Hotel Group');
+      sendButton().click();
+      await flush();
+
+      saveAt(store, { name: 'hotel-copy.emod', path: '/archive/hotel-copy.emod', content: HOTEL_SOURCE });
+      held.release(hotelProposal());
+      await flush();
+
+      expect(shownState()).toEqual(CURRENT);
+    });
+
+    it('a save of an opened file over the path of the call makes the proposal current again', async () => {
+      const store = hotelStore();
+      await sendFor(hotelProposal(), store);
+      openFile(store, { name: 'hotels.emod', path: '/archive/hotels.emod', content: HOTEL_SOURCE });
+
+      saveAt(store, { name: 'hotel.emod', path: '/models/hotel.emod', content: HOTEL_SOURCE });
+
+      expect(shownState()).toEqual(CURRENT);
+    });
+
+    it('a save of another file after an open keeps the proposal out of date', async () => {
+      const store = hotelStore();
+      await sendFor(hotelProposal(), store);
+      openFile(store, { name: 'hotels.emod', path: '/archive/hotels.emod', content: HOTEL_SOURCE });
+
+      saveAt(store, { name: 'hotels.emod', path: '/archive/hotels.emod', content: HOTEL_SOURCE });
+
+      expect(shownState()).toEqual(OUT_OF_DATE);
+    });
+
+    it.each([
+      ['another name and another folder', { name: 'hotel.emod', path: '/models/hotel.emod' }, { name: 'hotels.emod', path: '/archive/hotels.emod' }],
+      ['the same name in another folder', { name: 'hotel.emod', path: '/models/hotel.emod' }, { name: 'hotel.emod', path: '/archive/hotel.emod' }],
+      ['another name with no path, as a dropped file has', { name: 'hotel.emod', path: '' }, { name: 'hotels.emod', path: '' }],
+    ])('an open of a file with %s and the same text makes the proposal out of date', async (_, sent, opened) => {
+      const store = pageStore(HOTEL_SOURCE, Object.assign({ content: HOTEL_SOURCE }, sent));
+      await sendFor(hotelProposal(), store);
+
+      openFile(store, Object.assign({ content: HOTEL_SOURCE }, opened));
+
+      expect(shownState()).toEqual(OUT_OF_DATE);
+    });
+
+    it('a save of the open file keeps the proposal current, and Accept emits it', async () => {
+      const store = hotelStore();
+      await sendFor(hotelProposal(), store);
+
+      saveAt(store, { name: 'hotel.emod', path: '/models/hotel.emod', content: HOTEL_SOURCE });
+      const shown = shownState();
+      namedButton('Accept').click();
+
+      expect({ shown: shown, applies: applies }).toEqual({ shown: CURRENT, applies: [{ store: store, source: HOTEL_GROUP_SOURCE }] });
+    });
+
+    it('a save on the store of another page leaves the proposal out of date', async () => {
+      const store = hotelStore();
+      await sendFor(hotelProposal(), store);
+      openFile(store, { name: 'hotels.emod', path: '/archive/hotels.emod', content: HOTEL_SOURCE });
+
+      saveAt(hotelStore(), { name: 'hotels.emod', path: '/archive/hotels.emod', content: HOTEL_SOURCE });
+
+      expect(shownState()).toEqual(OUT_OF_DATE);
+    });
+
+    it('typing that puts back the sent text makes the proposal current again', async () => {
+      const store = hotelStore();
+      await sendFor(hotelProposal(), store);
+      writeSourcePanel(store, TYPED_SOURCE);
+
+      writeSourcePanel(store, HOTEL_SOURCE);
+
+      expect(shownState()).toEqual(CURRENT);
+    });
+
+    it('Run again on the current text sends one request with the instruction and the text that the source panel holds now, and its answer is current', async () => {
+      const store = hotelStore();
+      const recorded = await sendFor(hotelProposal(), store);
+      typeInstruction('Add a context for billing');
+      writeSourcePanel(store, TYPED_SOURCE);
+
+      namedButton('Run again on the current text').click();
+      await flush();
+
+      expect({ requests: recorded.requests.slice(1), shown: shownState() }).toEqual({
+        requests: [{ instruction: 'Rename the model to Hotel Group', source: TYPED_SOURCE, filename: 'hotel.emod' }],
+        shown: CURRENT,
+      });
+    });
+
+    it('Accept of an out-of-date proposal emits nothing, also when no event said that the file changed, and shows it out of date', async () => {
+      const store = hotelStore();
+      await sendFor(hotelProposal(), store);
+      store.currentFile = { name: 'hotels.emod', path: '/archive/hotels.emod', content: HOTEL_SOURCE };
+
+      namedButton('Accept').click();
+
+      expect({ applies: applies, shown: shownState() }).toEqual({ applies: [], shown: OUT_OF_DATE });
+    });
+
+    it('Run again is off during a diagram edit and sends nothing', async () => {
+      const store = hotelStore();
+      const recorded = await sendFor(hotelProposal(), store);
+      writeSourcePanel(store, TYPED_SOURCE);
+      store.conflict = true;
+      bus.emit('diagram-edit:changed', { store: store });
+
+      const disabled = namedButton('Run again on the current text').disabled;
+      namedButton('Run again on the current text').disabled = false;
+      namedButton('Run again on the current text').click();
+      await flush();
+
+      expect({ disabled: disabled, requests: recorded.requests.length }).toEqual({ disabled: true, requests: 1 });
+    });
+
+    it('a proposal with a new error keeps Try Again on when it is out of date', async () => {
+      const store = hotelStore();
+      await sendFor(hotelProposal({ added: [UNKNOWN_EVENT] }), store);
+
+      writeSourcePanel(store, TYPED_SOURCE);
+
+      expect({
+        outOfDate: shownText().some((line) => /out of date/i.test(line)),
+        tryAgain: namedButton('Try Again').disabled,
+      }).toEqual({ outOfDate: true, tryAgain: false });
     });
   });
 

@@ -4757,6 +4757,62 @@ describe('an AI proposal the user accepted', () => {
     expect(marked()).toBe(true);
   });
 
+  it('names the new open file in the store when an open emits model:updated, which the chat reads to mark a proposal out of date', async () => {
+    const store = await openBillingForThePanel();
+    const filesAtUpdate = [];
+    const recordFile = ({ store: s }) => { if (s === store) filesAtUpdate.push(s.currentFile && s.currentFile.path); };
+    bus.on('model:updated', recordFile);
+    try {
+      deliverFile({ name: 'hotel.emod', path: '/models/hotel.emod', content: billingSource });
+      await flush();
+    } finally {
+      bus.off('model:updated', recordFile);
+    }
+
+    expect(filesAtUpdate).toEqual(['/models/hotel.emod']);
+  });
+
+  it('emits model:saved with the file that a save replaced, which the chat reads to keep a proposal current', async () => {
+    const store = await openBillingForThePanel();
+    const saves = [];
+    const recordSave = ({ store: s, previousFile }) => {
+      if (s === store) saves.push({ from: previousFile && previousFile.path, to: s.currentFile.path });
+    };
+    bus.on('model:saved', recordSave);
+    try {
+      saveAnswer = { name: 'billing-copy.emod', path: '/archive/billing-copy.emod' };
+      await save({ chooseLocation: true });
+    } finally {
+      bus.off('model:saved', recordSave);
+    }
+
+    expect(saves).toEqual([{ from: '/models/billing.emod', to: '/archive/billing-copy.emod' }]);
+  });
+
+  it('emits no model:saved for a save that lands after another file opened', async () => {
+    const store = await openBillingForThePanel();
+    const saves = [];
+    const recordSave = ({ store: s }) => { if (s === store) saves.push(s.currentFile.path); };
+    let releaseWrite;
+    saveAnswer = { name: 'billing.emod', path: '/models/billing.emod' };
+    saveHangs = new Promise((resolve) => { releaseWrite = resolve; });
+    bus.on('model:saved', recordSave);
+    try {
+      const saving = save();
+      await flush();
+      saveHangs = null;
+      deliverFile({ name: 'hotel.emod', path: '/models/hotel.emod', content: 'emod = 1\n\nmodel "Hotel" {\n}\n' });
+      await flush();
+      releaseWrite();
+      await saving;
+      await flush();
+    } finally {
+      bus.off('model:saved', recordSave);
+    }
+
+    expect({ saves, open: store.currentFile.path }).toEqual({ saves: [], open: '/models/hotel.emod' });
+  });
+
   it('changes nothing when the proposal names the store of another page', async () => {
     await openBillingForThePanel();
     const parsesBefore = parses();

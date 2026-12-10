@@ -98,7 +98,7 @@
     },
     {
       "n": 5,
-      "done": false,
+      "done": true,
       "title": "Mark a proposal out of date when the source panel no longer holds the text it was made from",
       "language": "JavaScript",
       "testable": true,

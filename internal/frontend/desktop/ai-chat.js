@@ -152,11 +152,16 @@ function mount(container, store, edit) {
     className: 'ai-chat-notice',
     textContent: 'Resolve the diagram edit first: the diagram holds an edit that the source panel does not hold.',
   });
+  const outOfDateNotice = element('p', {
+    className: 'ai-chat-notice',
+    textContent: 'Out of date: the source panel no longer holds the text or the file that this proposal was made from.',
+  });
+  const runAgainButton = button('Run again on the current text', sendAgain);
 
   let calling = false;
   let callState = null;
+  let latestCall = null;
   let shownProposal = null;
-  let decisionButton = null;
 
   instructionField.addEventListener('input', showWhichButtonsAreOn);
   instructionField.addEventListener('keydown', function(event) {
@@ -166,7 +171,18 @@ function mount(container, store, edit) {
     }
   });
   sendButton.addEventListener('click', sendTypedInstruction);
-  bus.on('diagram-edit:changed', followDiagramEdit);
+  bus.on('diagram-edit:changed', forThisStore(followDiagramEdit));
+  bus.on('source:changed', forThisStore(showWhichButtonsAreOn));
+  bus.on('model:updated', forThisStore(showWhichButtonsAreOn));
+  bus.on('model:saved', forThisStore(followSave));
+
+  function forThisStore(follow) {
+    return function(event) {
+      if (event.store === store) {
+        follow(event);
+      }
+    };
+  }
 
   function canSend() {
     return !calling && !diagramEditUnresolved() && instructionField.value.trim() !== '';
@@ -178,9 +194,33 @@ function mount(container, store, edit) {
 
   function showWhichButtonsAreOn() {
     sendButton.disabled = !canSend();
-    if (decisionButton) {
-      decisionButton.disabled = diagramEditUnresolved();
+    if (shownProposal) {
+      showWhichDecisionsAreOn();
     }
+  }
+
+  function showWhichDecisionsAreOn() {
+    const outOfDate = shownProposalOutOfDate();
+    if (outOfDate) {
+      shownProposal.decisionRow.before(outOfDateNotice);
+    } else {
+      outOfDateNotice.remove();
+    }
+    if (shownProposal.tryAgainButton) {
+      shownProposal.tryAgainButton.disabled = diagramEditUnresolved();
+      return;
+    }
+    shownProposal.acceptButton.disabled = diagramEditUnresolved() || outOfDate;
+    if (outOfDate) {
+      shownProposal.acceptButton.after(runAgainButton);
+      runAgainButton.disabled = diagramEditUnresolved();
+    } else {
+      runAgainButton.remove();
+    }
+  }
+
+  function shownProposalOutOfDate() {
+    return store.dom.sourceInput.value !== latestCall.source || !sameFile(store.currentFile, latestCall.file);
   }
 
   function followDiagramEdit() {
@@ -188,6 +228,13 @@ function mount(container, store, edit) {
       actions.after(diagramEditNotice);
     } else {
       diagramEditNotice.remove();
+    }
+    showWhichButtonsAreOn();
+  }
+
+  function followSave({ previousFile }) {
+    if (latestCall && sameFile(latestCall.file, previousFile)) {
+      latestCall.file = store.currentFile;
     }
     showWhichButtonsAreOn();
   }
@@ -200,20 +247,20 @@ function mount(container, store, edit) {
   }
 
   function send(instruction) {
+    removeProposal();
+    latestCall = { instruction: instruction, source: store.dom.sourceInput.value, file: store.currentFile, focus: selectedFocus() };
     calling = true;
     showWhichButtonsAreOn();
-    removeProposal();
     showCallState('ai-chat-running', 'The model is working on the instruction…');
-    const request = requestOf(instruction);
 
     return new Promise(function(resolve) {
-      resolve(edit(request));
+      resolve(edit(requestOf(latestCall)));
     }).then(function(answer) {
       if (answer.error) {
         showCallState('ai-chat-error', answer.error);
         return;
       }
-      showProposal(instruction, answer, request.focus);
+      showProposal(answer);
       removeCallState();
     }, function(err) {
       showCallState('ai-chat-error', err.message || String(err));
@@ -225,12 +272,12 @@ function mount(container, store, edit) {
     });
   }
 
-  function requestOf(instruction) {
+  function requestOf(call) {
     return {
-      instruction: instruction,
-      source: store.dom.sourceInput.value,
-      filename: store.currentFile ? store.currentFile.name : undefined,
-      focus: selectedFocus(),
+      instruction: call.instruction,
+      source: call.source,
+      filename: call.file ? call.file.name : undefined,
+      focus: call.focus,
     };
   }
 
@@ -256,31 +303,32 @@ function mount(container, store, edit) {
     }
   }
 
-  function showProposal(instruction, proposal, focus) {
-    const shown = proposalView(proposal, focus, {
-      accept: function() {
-        if (!diagramEditUnresolved()) acceptProposal(proposal);
-      },
-      tryAgain: function() {
-        if (!diagramEditUnresolved()) send(instruction);
-      },
+  function showProposal(proposal) {
+    shownProposal = proposalView(proposal, latestCall.focus, {
+      accept: function() { acceptProposal(proposal); },
+      tryAgain: sendAgain,
       reject: removeProposal,
     });
-    shownProposal = shown.view;
-    decisionButton = shown.decision;
-    chat.appendChild(shownProposal);
+    chat.appendChild(shownProposal.view);
   }
 
   function acceptProposal(proposal) {
+    if (diagramEditUnresolved() || shownProposalOutOfDate()) {
+      showWhichButtonsAreOn();
+      return;
+    }
     removeProposal();
     bus.emit('ai:apply', { store: store, source: proposal.source });
   }
 
+  function sendAgain() {
+    if (!diagramEditUnresolved()) send(latestCall.instruction);
+  }
+
   function removeProposal() {
     if (shownProposal) {
-      shownProposal.remove();
+      shownProposal.view.remove();
       shownProposal = null;
-      decisionButton = null;
     }
   }
 }
@@ -304,11 +352,10 @@ function proposalView(proposal, focus, decisions) {
   view.appendChild(element('h3', { textContent: 'Check' }));
   view.appendChild(checkView(newFindings, newErrors));
 
-  const decision = newErrors.length > 0
-    ? button('Try Again', decisions.tryAgain)
-    : button(acceptLabel(newFindings.length), decisions.accept);
+  const tryAgainButton = newErrors.length > 0 ? button('Try Again', decisions.tryAgain) : null;
+  const acceptButton = tryAgainButton ? null : button(acceptLabel(newFindings.length), decisions.accept);
   const decisionRow = element('div', { className: 'ai-chat-actions' });
-  decisionRow.appendChild(decision);
+  decisionRow.appendChild(tryAgainButton || acceptButton);
   decisionRow.appendChild(button('Reject', decisions.reject));
   view.appendChild(decisionRow);
 
@@ -317,7 +364,7 @@ function proposalView(proposal, focus, decisions) {
     view.appendChild(diffView(proposal.diff));
   }
 
-  return { view: view, decision: decision };
+  return { view: view, decisionRow: decisionRow, acceptButton: acceptButton, tryAgainButton: tryAgainButton };
 }
 
 function changesHeading(changes, focus) {
@@ -356,12 +403,12 @@ function checkView(newFindings, newErrors) {
     return check;
   }
 
-  const shown = newErrors.length > 0 ? newErrors : newFindings;
+  const listed = newErrors.length > 0 ? newErrors : newFindings;
   const summary = newErrors.length > 0
     ? 'The proposal adds ' + Severity.buildCountText(newErrors) + ', so it cannot be accepted. Try Again asks the model again.'
     : 'New findings: ' + Severity.buildCountText(newFindings) + '.';
   check.appendChild(element('p', { textContent: summary }));
-  Severity.sortMostSevereFirst(shown).forEach(function(finding) {
+  Severity.sortMostSevereFirst(listed).forEach(function(finding) {
     check.appendChild(element('p', { className: 'ai-chat-finding-' + Severity.of(finding), textContent: findingText(finding) }));
   });
 
@@ -383,10 +430,10 @@ function acceptLabel(newFindings) {
 }
 
 function button(name, onClick) {
-  const shown = element('button', { type: 'button', textContent: name });
-  shown.addEventListener('click', onClick);
+  const created = element('button', { type: 'button', textContent: name });
+  created.addEventListener('click', onClick);
 
-  return shown;
+  return created;
 }
 
 function diffView(diff) {
@@ -406,6 +453,14 @@ function diffView(diff) {
   shown.appendChild(linesView);
 
   return shown;
+}
+
+function sameFile(a, b) {
+  if (!a || !b) {
+    return !a && !b;
+  }
+
+  return a.path === b.path && a.name === b.name;
 }
 
 function element(tag, properties) {

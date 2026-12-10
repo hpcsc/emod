@@ -293,12 +293,12 @@ arrived: typing, a reload from disk, an applied diagram edit and an open of anot
 panel holds the sent text again in the same file, the proposal is current again.
 
 **Acceptance Criteria:**
-- [ ] Typing in the source panel while the call runs: the answer shows out of date, with no Accept.
-- [ ] A reload of the file from disk after the answer makes the proposal out of date.
-- [ ] An open of another file with the same text makes the proposal out of date.
-- [ ] "Run again on the current text" sends one request with the instruction and the text that the source
+- [x] Typing in the source panel while the call runs: the answer shows out of date, with no Accept.
+- [x] A reload of the file from disk after the answer makes the proposal out of date.
+- [x] An open of another file with the same text makes the proposal out of date.
+- [x] "Run again on the current text" sends one request with the instruction and the text that the source
   panel holds now, and its answer is current.
-- [ ] Typing that puts back the sent text makes the proposal current again.
+- [x] Typing that puts back the sent text makes the proposal current again.
 
 **Affected Files/Modules:**
 - `internal/frontend/desktop/ai-chat.js` — the text and the file of a call, out of date and Run again
