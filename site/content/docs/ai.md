@@ -241,13 +241,32 @@ the `openai` provider needs no key:
 To use a provider that needs a key, keep the key in the key store, or start `emod-desktop` from a shell
 that holds the key.
 
+## The AI panel
+
+In the desktop app, **AI ▸ Show AI Panel** opens the AI panel beside the diagram. The same item closes it
+again.
+
+With no AI configured, the app hides the panel and each item of the AI menu except **AI ▸ Settings…**.
+The Save in the settings dialog that configures AI opens the panel and shows the menu items, with no
+restart.
+
+The header of the panel names the provider, the model and the host of the endpoint, for example
+`openai · llama3.1 · localhost:11434`. With no endpoint, the host is the API of the provider, for example
+`the Anthropic API`. For a model outside the [tested tier](#tested-and-compatible-models), the header also
+shows the notice that `emod ai` prints. Below the header, the panel states that each AI call sends the
+model source to that host.
+
+After a Save in the settings dialog, the header shows the new settings. When another program changes the
+config file, the header shows the change the next time **AI ▸ Show AI Panel** opens the panel.
+
 ## Data that leaves your machine
 
 `emod ai` sends a fixed prompt: an instruction, a small example model, and a request for a model of a
 library. It sends none of your files.
 
-With a remote provider, the prompt goes to the host of the endpoint. `emod ai status` names that host.
-With a local server, no data leaves your machine.
+With a remote provider, the prompt goes to the host of the endpoint. `emod ai status` names that host,
+and in the desktop app the header of the [AI panel](#the-ai-panel) names it too. With a local server, no
+data leaves your machine.
 
 Check in the desktop app sends a short fixed prompt and none of your files. It sends the prompt, and the
 API key that the configuration finds for the provider and the host of the endpoint in the dialog, to that
@@ -262,4 +281,5 @@ store keeps for another host.
 | Tested | Claude through the `anthropic` provider | emod tests its AI features on these models and sets their defaults. |
 | Compatible | Any model behind the `openai` provider that supports JSON Schema output | The check of emod applies to each answer. emod does not measure the quality of the judgement. |
 
-With the `openai` provider, `emod ai` prints a notice about the tier on each run.
+With the `openai` provider, `emod ai` prints a notice about the tier on each run, and the desktop app
+shows the notice in the header of the [AI panel](#the-ai-panel).

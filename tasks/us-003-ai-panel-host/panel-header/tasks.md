@@ -283,9 +283,9 @@ host. "Data that leaves your machine" says that the header of the panel names th
 compatible models" says that the panel shows the notice in its header.
 
 **Acceptance Criteria:**
-- [ ] The AI guide names AI ▸ Show AI Panel, the header with the provider, the model and the host, and
+- [x] The AI guide names AI ▸ Show AI Panel, the header with the provider, the model and the host, and
   the notice of the tested tier.
-- [ ] The AI guide says that the panel and Show AI Panel are hidden with no AI configured, and show after
+- [x] The AI guide says that the panel and Show AI Panel are hidden with no AI configured, and show after
   the Save that configures AI.
 
 **Affected Files/Modules:**

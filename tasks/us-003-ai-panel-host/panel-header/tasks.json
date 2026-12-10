@@ -109,7 +109,7 @@
     },
     {
       "n": 6,
-      "done": false,
+      "done": true,
       "title": "Describe the AI panel in the AI guide",
       "language": "Markdown",
       "testable": false,
