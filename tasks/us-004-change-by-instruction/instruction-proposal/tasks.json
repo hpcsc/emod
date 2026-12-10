@@ -1,0 +1,121 @@
+{
+  "story": "The AI panel shows the change that the model proposes for a typed instruction",
+  "story_id": "desktop-ai-panel/US-004",
+  "tasks_file": "tasks/us-004-change-by-instruction/instruction-proposal/tasks.md",
+  "tasks": [
+    {
+      "n": 1,
+      "done": false,
+      "title": "Send a typed instruction from the AI panel to `AIService.Edit`",
+      "language": "JavaScript",
+      "testable": true,
+      "certainty": "medium",
+      "blast_radius": "high",
+      "patterns_to_follow": [
+        "internal/frontend/desktop/ai-settings.js:204-258",
+        "internal/frontend/desktop/platform.desktop.js:557-608",
+        "internal/frontend/desktop/ai-panel.js:56-81",
+        "internal/frontend/tests/bindings-stub.js:101-118",
+        "internal/frontend/tests/platform.desktop.test.js:1473-1557",
+        "Taskfile.yml:61-69",
+        "tasks/learnings.md:2002-2007",
+        "tasks/learnings.md:2023-2028"
+      ],
+      "depends_on": [],
+      "affected_files": [
+        "internal/frontend/desktop/ai-chat.js",
+        "internal/frontend/tests/ai-chat.test.js",
+        "internal/frontend/desktop/ai-panel.js",
+        "internal/frontend/tests/ai-panel.test.js",
+        "internal/frontend/desktop/platform.desktop.js",
+        "internal/frontend/tests/platform.desktop.test.js",
+        "internal/frontend/tests/bindings-stub.js",
+        "Taskfile.yml"
+      ]
+    },
+    {
+      "n": 2,
+      "done": false,
+      "title": "Ask for the status before each call, and end the statement of where the model source goes",
+      "language": "JavaScript",
+      "testable": true,
+      "certainty": "high",
+      "blast_radius": "high",
+      "patterns_to_follow": [
+        "internal/frontend/desktop/ai-panel.js:83-122",
+        "internal/frontend/desktop/platform.desktop.js:563-570",
+        "internal/frontend/tests/platform.desktop.test.js:1492-1556",
+        "internal/frontend/tests/ai-panel.test.js:300-345",
+        "tasks/learnings.md:2016-2021"
+      ],
+      "depends_on": [1],
+      "affected_files": [
+        "internal/frontend/desktop/ai-panel.js",
+        "internal/frontend/tests/ai-panel.test.js",
+        "internal/frontend/tests/platform.desktop.test.js"
+      ]
+    },
+    {
+      "n": 3,
+      "done": false,
+      "title": "Show the notes and the diff of a proposal",
+      "language": "JavaScript",
+      "testable": true,
+      "certainty": "medium",
+      "blast_radius": "low",
+      "patterns_to_follow": [
+        "internal/desktop/binding_names_test.go:219-237",
+        "internal/frontend/desktop/ai-panel.js:1-52",
+        "tasks/learnings.md:1276-1281",
+        "tasks/learnings.md:1911-1916",
+        "tasks/learnings.md:1953-1958",
+        "tasks/learnings.md:1862-1867"
+      ],
+      "depends_on": [1],
+      "affected_files": [
+        "internal/frontend/desktop/ai-chat.js",
+        "internal/frontend/tests/ai-chat.test.js",
+        "internal/desktop/binding_names_test.go"
+      ]
+    },
+    {
+      "n": 4,
+      "done": false,
+      "title": "Count the tokens of the session in the header",
+      "language": "JavaScript",
+      "testable": true,
+      "certainty": "high",
+      "blast_radius": "low",
+      "patterns_to_follow": [
+        "internal/frontend/desktop/ai-panel.js:113-116",
+        "internal/frontend/desktop/ai-settings.js:233-234",
+        "internal/frontend/tests/ai-panel.test.js:226-265",
+        "tasks/learnings.md:1429-1434"
+      ],
+      "depends_on": [1],
+      "affected_files": [
+        "internal/frontend/desktop/ai-panel.js",
+        "internal/frontend/tests/ai-panel.test.js"
+      ]
+    },
+    {
+      "n": 5,
+      "done": false,
+      "title": "Discard a proposal with Reject",
+      "language": "JavaScript",
+      "testable": true,
+      "certainty": "high",
+      "blast_radius": "low",
+      "patterns_to_follow": [
+        "task:3",
+        "internal/frontend/desktop/ai-settings.js:189-200"
+      ],
+      "depends_on": [3],
+      "affected_files": [
+        "internal/frontend/desktop/ai-chat.js",
+        "internal/frontend/tests/ai-chat.test.js"
+      ]
+    }
+  ],
+  "design_file": "tasks/us-004-change-by-instruction/instruction-proposal/design.yaml"
+}

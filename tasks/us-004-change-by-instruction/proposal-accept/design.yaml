@@ -1,0 +1,27 @@
+design: planned
+types: []   # no Go code changes; the viewer, the store and the chat are JavaScript
+functions:
+  - "bus event 'ai:apply' { store, source }"   # emitted by AIChat on Accept; viewer.js renders the source through renderPanelSource for its own store, as Render does, and writes no file
+  - "store.unappliedDiagramEdit"   # internal/frontend/static/store.js, new field beside conflict; true while the diagram holds an edit that the source panel does not hold; viewer.js keeps it
+  - "bus event 'diagram-edit:changed' { store }"   # emitted by viewer.js each time store.unappliedDiagramEdit or store.conflict changes
+  - AIChat.mount(container, store, edit)   # internal/frontend/desktop/ai-chat.js, changed; imports the bus from ../static/bus.js; shows the check result with Accept or Try Again, keeps the text and the file of each call, marks a proposal out of date, and turns Send, Try Again and Accept off during a diagram edit or a conflict
+words:
+  - concept: a diagnostic of a proposal that the text before the change does not have, as the panel names it
+    word: new finding
+    not: [new diagnostic, new issue, regression]   # the word of the story; the code reads it from added
+  - concept: to take a proposal into the source panel as an unsaved edit
+    word: accept
+    not: [apply, approve, commit, confirm]   # ai:apply is the name of the bus event in the design
+  - concept: to remove a proposal and change nothing
+    word: reject
+    not: [discard, dismiss, cancel]   # cancel stops a call that runs
+  - concept: a proposal made from a text or a file that the source panel no longer holds
+    word: out of date
+    not: [stale, outdated, obsolete, expired]   # the words of the story; stale is the word of a diagram that no longer matches the panel
+  - concept: an edit of the diagram that the source panel does not hold yet
+    word: unapplied diagram edit
+    not: [pending edit, dirty diagram, local edit]
+  - concept: to send the instruction of a proposal again on the text that the source panel holds now
+    word: run again
+    not: [retry, resend, regenerate]   # Try Again is the button after a new error, and sends the same way
+dependencies: []

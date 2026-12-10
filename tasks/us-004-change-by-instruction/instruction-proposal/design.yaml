@@ -1,0 +1,28 @@
+design: planned
+types: []   # no Go type changes; the Go change is one subtest of the wire-key guard
+functions:
+  - AIPanel.mount(store, service)   # internal/frontend/desktop/ai-panel.js, changed; service is { status(), edit(request) } from platform.desktop.js; mounts the chat below the header and the statement, with an edit that asks for the status first, shows it, sends only for a configured status, ends the statement at the first call of the session and adds the tokens of the answer to the header
+  - AIChat.mount(container, store, edit)   # internal/frontend/desktop/ai-chat.js, new, the one exported object of the module; the instruction field, Send, Cmd-Enter and Ctrl-Enter, the state of a call, and the proposal of the last answer with its notes, its diff and Reject; edit(request) answers the decoded proposal or the failure
+  - mountAIPanel(store)   # platform.desktop.js, changed; gives AIPanel.mount the store and the service object
+  - service.edit(request)   # platform.desktop.js; calls AIService.Edit with the JSON of { instruction, source, filename } and decodes the answer, a rejected call as { error }
+  - service.status()   # platform.desktop.js; calls AIService.Status and decodes the answer, as togglePanel does
+words:
+  - concept: the part of the AI panel where the user types an instruction and reads the proposal
+    word: chat
+    not: [composer, console, prompt box, conversation]   # the word of the proposal
+  - concept: the field where the user types the instruction
+    word: instruction field
+    not: [prompt field, input, text box, query]
+  - concept: the life of the page from its load to its reload or its close
+    word: session
+    not: [run, visit, window]   # the word of the header of the AI panel
+  - concept: the sum of the input tokens and of the output tokens of each AI call of the session
+    word: tokens of the session
+    not: [cost, spend, budget, price, usage total]   # emod shows tokens, never a price
+  - concept: one Edit call of the panel, from Send to its answer
+    word: call
+    not: [request, job, run, turn]
+  - concept: the line below the header that says that each AI call sends the model source to the host
+    word: statement of where the model source goes
+    not: [warning, banner, disclaimer, notice]   # notice is the text of the tested tier; the code name is whereModelSourceGoes
+dependencies: []

@@ -1,0 +1,129 @@
+{
+  "story": "The list of changes of a proposal marks each change outside the node that the user selected",
+  "story_id": "desktop-ai-panel/US-004",
+  "tasks_file": "tasks/us-004-change-by-instruction/change-list/tasks.md",
+  "tasks": [
+    {
+      "n": 1,
+      "done": false,
+      "title": "List the elements that one model adds, removes or changes against another",
+      "language": "Go",
+      "testable": true,
+      "certainty": "medium",
+      "blast_radius": "low",
+      "patterns_to_follow": [
+        "internal/formatter/formatter_test.go:50-56",
+        "internal/parser/integration_test.go:18",
+        "internal/query/names.go:18-70",
+        "internal/ast/ast.go:33-171",
+        "tasks/learnings.md:1604-1609",
+        "tasks/learnings.md:1744-1749"
+      ],
+      "depends_on": [],
+      "affected_files": [
+        "internal/ai/edit/changes.go",
+        "internal/ai/edit/changes_test.go"
+      ]
+    },
+    {
+      "n": 2,
+      "done": false,
+      "title": "Mark each change inside or outside a focus",
+      "language": "Go",
+      "testable": true,
+      "certainty": "medium",
+      "blast_radius": "low",
+      "patterns_to_follow": [
+        "task:1",
+        "internal/query/names.go:18-70",
+        "tasks/learnings.md:1737-1742"
+      ],
+      "depends_on": [1],
+      "affected_files": [
+        "internal/ai/edit/changes.go",
+        "internal/ai/edit/changes_test.go"
+      ]
+    },
+    {
+      "n": 3,
+      "done": false,
+      "title": "Propose a change about a focus, with its list of changes",
+      "language": "Go",
+      "testable": true,
+      "certainty": "medium",
+      "blast_radius": "low",
+      "patterns_to_follow": [
+        "task:2",
+        "internal/oracle/oracle.go:14-19",
+        "internal/cli/ai.go:61-98",
+        "tasks/learnings.md:1415-1420"
+      ],
+      "depends_on": [2],
+      "affected_files": [
+        "internal/ai/edit/edit.go",
+        "internal/ai/edit/edit_test.go"
+      ]
+    },
+    {
+      "n": 4,
+      "done": false,
+      "title": "Read the focus from an `AIService.Edit` request, and answer the list of changes",
+      "language": "Go",
+      "testable": true,
+      "certainty": "high",
+      "blast_radius": "low",
+      "patterns_to_follow": [
+        "internal/desktop/ai_service.go:158-173",
+        "internal/desktop/binding_names_test.go:219-237",
+        "tasks/learnings.md:1974-1979"
+      ],
+      "depends_on": [3],
+      "affected_files": [
+        "internal/desktop/ai_service.go",
+        "internal/desktop/ai_service_test.go",
+        "internal/desktop/binding_names_test.go"
+      ]
+    },
+    {
+      "n": 5,
+      "done": false,
+      "title": "Send the selected node as the focus of a call",
+      "language": "JavaScript",
+      "testable": true,
+      "certainty": "high",
+      "blast_radius": "low",
+      "patterns_to_follow": [
+        "internal/frontend/static/ui.js:464-470",
+        "internal/frontend/static/ui.js:663-667",
+        "internal/frontend/static/store.js:22-33",
+        "tasks/learnings.md:1772-1777"
+      ],
+      "depends_on": [4],
+      "affected_files": [
+        "internal/frontend/desktop/ai-chat.js",
+        "internal/frontend/tests/ai-chat.test.js"
+      ]
+    },
+    {
+      "n": 6,
+      "done": false,
+      "title": "Show the list of changes before the diff, with each change outside the focus marked",
+      "language": "JavaScript",
+      "testable": true,
+      "certainty": "medium",
+      "blast_radius": "low",
+      "patterns_to_follow": [
+        "internal/frontend/static/ui.js:275-318",
+        "tasks/learnings.md:1276-1281",
+        "tasks/learnings.md:1911-1916",
+        "tasks/learnings.md:1953-1958"
+      ],
+      "depends_on": [4],
+      "affected_files": [
+        "internal/frontend/desktop/ai-chat.js",
+        "internal/frontend/tests/ai-chat.test.js"
+      ]
+    }
+  ],
+  "design_file": "tasks/us-004-change-by-instruction/change-list/design.yaml"
+}

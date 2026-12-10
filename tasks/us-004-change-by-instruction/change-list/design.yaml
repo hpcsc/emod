@@ -1,0 +1,75 @@
+design: planned
+types:
+  - name: Change
+    package: internal/ai/edit   # changes.go
+    change: new
+    does: one element that a proposal adds, removes or changes
+    owns:
+      - an element is the same in both models when it has the same kind, the same name and the same place (its context, its aggregate and its slice)
+      - a changed element differs in more than its place in the file; a change inside a child that the list names on its own does not make the parent changed
+      - InFocus is true when the element lies in the context that declares the focus element, or when there is no focus to be outside of
+    fields: [Action, Kind, Name, InFocus]
+  - name: Focus
+    package: internal/ai/edit   # changes.go
+    change: new
+    does: the kind and the name of the element that an instruction is about
+    owns:
+      - a screen has no context, so a screen focus holds only that screen
+      - a focus that the source before the change does not declare marks no change
+    fields: [Kind, Name]
+  - name: Request
+    package: internal/ai/edit   # edit.go
+    change: changed
+    does: holds what the user asks to change, and the model source it is about
+    owns:
+      - Focus is optional; with one, the user turn of the prompt names it as the element that the instruction is about
+    fields: [Instruction, Source, Filename, Focus]
+  - name: Proposal
+    package: internal/ai/edit   # edit.go
+    change: changed
+    does: the changed model source that a model proposes for an instruction, with its check against the source before the change
+    owns:
+      - Changes lists the elements that the proposed source adds, removes or changes against the sent source, added and changed in the order of the new source, then removed in the order of the old
+    fields: [Source, Diff, Changes, Added, Removed, Converged, Attempts, Notes, Usage]
+  - name: editRequest
+    package: internal/desktop   # ai_service.go
+    change: changed
+    does: holds the instruction, the model source, the file name and the focus that the page sends to Edit
+    owns:
+      - focus is optional, with the keys kind and name, both not empty; any other key is refused
+    fields: [Instruction, Source, Filename, Focus]
+  - name: focus
+    package: internal/desktop   # ai_service.go
+    change: new
+    does: the kind and the name of the selected node, as the page sends them
+    fields: [Kind, Name]
+  - name: change
+    package: internal/desktop   # ai_service.go
+    change: new
+    does: one entry of the list of changes of the answer of Edit
+    owns:
+      - its keys are action, kind, name and in_focus
+    fields: [Action, Kind, Name, InFocus]
+  - name: proposal
+    package: internal/desktop   # ai_service.go
+    change: changed
+    does: the answer of Edit that the page decodes
+    fields: [Source, Diff, Changes, Added, Removed, Converged, Attempts, Notes, Usage]
+functions:
+  - edit.Changes(before, after *ast.Model, focus *edit.Focus) []edit.Change   # internal/ai/edit/changes.go; no AI; a nil focus marks no change outside
+  - AIChat.mount(container, store, edit)   # internal/frontend/desktop/ai-chat.js, changed; sends the type and the label of the selected node as the focus of each call, and shows the list of changes between the notes and the diff
+words:
+  - concept: one element that a proposal adds, removes or changes
+    word: change
+    not: [diff entry, edit, modification, delta]   # the diff is the line view of the same proposal
+  - concept: whether a change adds, removes or changes its element
+    word: action
+    not: [type, status, kind, operation]   # kind is the kind of the element: command, event, slice
+  - concept: the element that the user selected before Send, which the instruction is about
+    word: focus
+    not: [selection, target, scope, subject]   # selection is the state of the viewer that the focus is read from
+  - concept: a change whose element lies in the context of the focus element
+    word: in focus
+    not: [related, relevant, expected, local]
+dependencies:
+  - internal/ai/edit -> internal/ast

@@ -1,0 +1,115 @@
+{
+  "story": "Accept puts a proposed change into the source panel as an unsaved edit while that panel holds the text the change was made from",
+  "story_id": "desktop-ai-panel/US-004",
+  "tasks_file": "tasks/us-004-change-by-instruction/proposal-accept/tasks.md",
+  "tasks": [
+    {
+      "n": 1,
+      "done": false,
+      "title": "Apply the source of `ai:apply` in the viewer as a Render applies the source panel",
+      "language": "JavaScript",
+      "testable": true,
+      "certainty": "medium",
+      "blast_radius": "high",
+      "patterns_to_follow": [
+        "internal/frontend/static/viewer.js:252-348",
+        "internal/frontend/static/viewer.js:706-722",
+        "internal/frontend/tests/viewer.test.js:277-330",
+        "internal/frontend/tests/viewer.test.js:2043-2100",
+        "internal/frontend/tests/viewer.test.js:5600-5679",
+        "tasks/learnings.md:1207-1213",
+        "tasks/learnings.md:1248-1253"
+      ],
+      "depends_on": [],
+      "affected_files": [
+        "internal/frontend/static/viewer.js",
+        "internal/frontend/tests/viewer.test.js"
+      ]
+    },
+    {
+      "n": 2,
+      "done": false,
+      "title": "Show the check result of a proposal with Accept or Try Again",
+      "language": "JavaScript",
+      "testable": true,
+      "certainty": "medium",
+      "blast_radius": "low",
+      "patterns_to_follow": [
+        "internal/frontend/static/bus.js",
+        "internal/frontend/static/severity.js",
+        "internal/frontend/desktop/ai-settings.js:224-257",
+        "tasks/learnings.md:1911-1916",
+        "tasks/learnings.md:1953-1958"
+      ],
+      "depends_on": [1],
+      "affected_files": [
+        "internal/frontend/desktop/ai-chat.js",
+        "internal/frontend/tests/ai-chat.test.js"
+      ]
+    },
+    {
+      "n": 3,
+      "done": false,
+      "title": "Put on the store whether the diagram holds an edit that the source panel does not hold",
+      "language": "JavaScript",
+      "testable": true,
+      "certainty": "medium",
+      "blast_radius": "low",
+      "patterns_to_follow": [
+        "internal/frontend/static/viewer.js:444-447",
+        "internal/frontend/static/viewer.js:479-500",
+        "internal/frontend/static/viewer.js:554-593",
+        "internal/frontend/static/viewer.js:595-620",
+        "internal/frontend/static/ui.js:427-441",
+        "internal/frontend/static/store.js:1-33",
+        "internal/frontend/tests/viewer.test.js:2225-2280",
+        "tasks/learnings.md:1758-1764"
+      ],
+      "depends_on": [],
+      "affected_files": [
+        "internal/frontend/static/store.js",
+        "internal/frontend/static/viewer.js",
+        "internal/frontend/tests/viewer.test.js"
+      ]
+    },
+    {
+      "n": 4,
+      "done": false,
+      "title": "Turn Send and Accept off while the diagram holds an edit that the source panel does not hold",
+      "language": "JavaScript",
+      "testable": true,
+      "certainty": "high",
+      "blast_radius": "high",
+      "patterns_to_follow": [
+        "task:2",
+        "task:3",
+        "internal/frontend/desktop/ai-settings.js:224-240"
+      ],
+      "depends_on": [2, 3],
+      "affected_files": [
+        "internal/frontend/desktop/ai-chat.js",
+        "internal/frontend/tests/ai-chat.test.js"
+      ]
+    },
+    {
+      "n": 5,
+      "done": false,
+      "title": "Mark a proposal out of date when the source panel no longer holds the text it was made from",
+      "language": "JavaScript",
+      "testable": true,
+      "certainty": "medium",
+      "blast_radius": "high",
+      "patterns_to_follow": [
+        "internal/frontend/desktop/ai-settings.js:216-248",
+        "internal/frontend/static/source-panel.js:17-45",
+        "task:2"
+      ],
+      "depends_on": [2],
+      "affected_files": [
+        "internal/frontend/desktop/ai-chat.js",
+        "internal/frontend/tests/ai-chat.test.js"
+      ]
+    }
+  ],
+  "design_file": "tasks/us-004-change-by-instruction/proposal-accept/design.yaml"
+}

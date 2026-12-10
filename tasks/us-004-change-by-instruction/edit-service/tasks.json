@@ -1,0 +1,136 @@
+{
+  "story": "AIService.Edit answers the change that a model proposes for an instruction, checked against the text before the change",
+  "story_id": "desktop-ai-panel/US-004",
+  "tasks_file": "tasks/us-004-change-by-instruction/edit-service/tasks.md",
+  "tasks": [
+    {
+      "n": 1,
+      "done": false,
+      "title": "Name the diagnostics that one check adds to another",
+      "language": "Go",
+      "testable": true,
+      "certainty": "high",
+      "blast_radius": "low",
+      "patterns_to_follow": [
+        "internal/diagnostic/entry.go:24-38",
+        "internal/diagnostic/record.go:11-23",
+        "internal/diagnostic/record_test.go:13-60"
+      ],
+      "depends_on": [],
+      "affected_files": [
+        "internal/diagnostic/compare.go",
+        "internal/diagnostic/compare_test.go"
+      ]
+    },
+    {
+      "n": 2,
+      "done": false,
+      "title": "Converge the repair loop against a baseline, and keep the last answer",
+      "language": "Go",
+      "testable": true,
+      "certainty": "high",
+      "blast_radius": "low",
+      "patterns_to_follow": [
+        "internal/llm/repair/repair.go:31-41",
+        "internal/llm/repair/repair.go:43-80",
+        "internal/llm/repair/repair.go:105-114",
+        "internal/llm/repair/repair_test.go:86-157",
+        "internal/llm/repair/repair_test.go:215-255",
+        "tasks/learnings.md:1415-1420"
+      ],
+      "depends_on": [1],
+      "affected_files": [
+        "internal/llm/repair/repair.go",
+        "internal/llm/repair/repair_test.go"
+      ]
+    },
+    {
+      "n": 3,
+      "done": false,
+      "title": "Write the unified line diff of two texts",
+      "language": "Go",
+      "testable": true,
+      "certainty": "low",
+      "blast_radius": "low",
+      "patterns_to_follow": [
+        "docs/proposals/ai/03-desktop-ai-panel.md:373-420"
+      ],
+      "depends_on": [],
+      "affected_files": [
+        "internal/textdiff/textdiff.go",
+        "internal/textdiff/textdiff_test.go"
+      ]
+    },
+    {
+      "n": 4,
+      "done": false,
+      "title": "Gather the text that teaches a model the emod language",
+      "language": "Go",
+      "testable": true,
+      "certainty": "high",
+      "blast_radius": "low",
+      "patterns_to_follow": [
+        "internal/mcp/server.go:264-276",
+        "internal/mcp/server.go:496-508",
+        "internal/cue/embed.go",
+        "examples/example.go:16-38",
+        "internal/linter/descriptions.go:24-30",
+        "tasks/learnings.md:1506-1511"
+      ],
+      "depends_on": [],
+      "affected_files": [
+        "internal/ai/grounding/grounding.go",
+        "internal/ai/grounding/grounding_test.go"
+      ]
+    },
+    {
+      "n": 5,
+      "done": false,
+      "title": "Propose a change to a model source for an instruction",
+      "language": "Go",
+      "testable": true,
+      "certainty": "medium",
+      "blast_radius": "high",
+      "patterns_to_follow": [
+        "internal/cli/ai.go:61-98",
+        "internal/pipeline/pipeline.go:69-75",
+        "internal/oracle/oracle.go:43-48",
+        "internal/llm/fake.go:17-42",
+        "internal/llm/repair/repair_test.go:26-37",
+        "tasks/learnings.md:1415-1420"
+      ],
+      "depends_on": [1, 2, 3, 4],
+      "affected_files": [
+        "internal/ai/edit/edit.go",
+        "internal/ai/edit/edit_test.go"
+      ]
+    },
+    {
+      "n": 6,
+      "done": false,
+      "title": "Answer a proposal through `AIService.Edit`",
+      "language": "Go",
+      "testable": true,
+      "certainty": "medium",
+      "blast_radius": "high",
+      "patterns_to_follow": [
+        "internal/desktop/ai_service.go:110-156",
+        "internal/desktop/ai_service.go:175-225",
+        "internal/desktop/ai_service.go:36-54",
+        "internal/desktop/ai_service.go:267-296",
+        "internal/desktop/ai_service_test.go:301-316",
+        "internal/desktop/ai_service_test.go:557-586",
+        "internal/desktop/ai_service_test.go:589-630",
+        "internal/desktop/ai_service_test.go:1033-1043",
+        "tasks/learnings.md:1918-1937",
+        "tasks/learnings.md:1974-1979"
+      ],
+      "depends_on": [5],
+      "affected_files": [
+        "internal/desktop/ai_service.go",
+        "internal/desktop/ai_service_test.go"
+      ]
+    }
+  ],
+  "design_file": "tasks/us-004-change-by-instruction/edit-service/design.yaml"
+}

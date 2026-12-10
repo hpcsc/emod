@@ -1,0 +1,115 @@
+design: planned
+types:
+  - name: Outcome
+    package: internal/llm/repair   # repair.go
+    change: changed
+    does: holds what the repair loop ends with
+    owns:
+      - Answer is the whole text of the last answer of the model, also when the loop does not converge
+      - with a baseline, Diagnostics holds only the diagnostics that the source adds to the baseline
+    fields: [Source, Converged, Attempts, Diagnostics, Usage, Answer]
+  - name: Request
+    package: internal/ai/edit   # edit.go
+    change: new
+    does: holds what the user asks to change, and the model source it is about
+    owns:
+      - the filename names the diagnostics and the JSON export of the source; the source is the text of the source panel as the page sent it
+    fields: [Instruction, Source, Filename]
+  - name: Proposal
+    package: internal/ai/edit   # edit.go
+    change: new
+    does: the changed model source that a model proposes for an instruction, with its check against the source before the change
+    owns:
+      - Added holds the diagnostics of the new source that the source before the change does not have; the findings that the file already had never count
+      - Removed holds the diagnostics of the source before the change that the new source does not have
+      - Diff is the unified line diff from the source before the change to the new source
+      - Notes is the text of the last answer outside its fenced block
+      - Usage holds the tokens of every model call, also when a call fails
+    fields: [Source, Diff, Added, Removed, Converged, Attempts, Notes, Usage]
+  - name: AIService
+    package: internal/desktop   # ai_service.go
+    change: changed
+    does: 'answers the page of the desktop app about the AI configuration and the AI calls, with the {"error": "..."} envelope of ModelService'
+    owns:
+      - Edit resolves the configuration at each call from the same sources as Status, and refuses a provider that needs an API key and has none
+      - Edit connects through the connection that NewAIService wraps, so no answer holds the API key
+      - Edit stops a call that has not ended after 10 minutes
+      - Edit refuses an empty instruction, an empty source and an unknown key of the request before any model call
+    fields: [getenv, connect, menu]
+    methods: [Settings, SaveSettings, Status, CheckSettings, Edit]
+  - name: editRequest
+    package: internal/desktop   # ai_service.go
+    change: new
+    does: holds the instruction, the model source and the file name that the page sends to Edit
+    owns:
+      - its keys are instruction, source and filename; a request with another key is refused
+    fields: [Instruction, Source, Filename]
+  - name: proposal
+    package: internal/desktop   # ai_service.go
+    change: new
+    does: the answer of Edit that the page decodes
+    owns:
+      - added and removed are lists of diagnostic records, so the page reads the severity, the rule, the line and the message of each
+    fields: [Source, Diff, Added, Removed, Converged, Attempts, Notes, Usage]
+  - name: usage
+    package: internal/desktop   # ai_service.go
+    change: new
+    does: the input tokens and the output tokens of every model call of an Edit
+    fields: [InputTokens, OutputTokens]
+  - name: failedEdit
+    package: internal/desktop   # ai_service.go
+    change: new
+    does: the answer of an Edit that failed or was refused
+    owns:
+      - it holds the error, and the tokens of the model calls that the failed Edit made
+    fields: [Error, Usage]
+functions:
+  - diagnostic.Added(before, after []*diagnostic.Entry) []*diagnostic.Entry   # internal/diagnostic/compare.go; the entries of after that before holds no match for; a match has the same severity, rule and message, and each entry matches at most one
+  - diagnostic.Removed(before, after []*diagnostic.Entry) []*diagnostic.Entry   # the entries of before that after holds no match for
+  - repair.WithBaseline(baseline []*diagnostic.Entry) repair.Option   # internal/llm/repair/repair.go; an attempt passes when its source adds no diagnostic to the baseline, and the feedback names only the added diagnostics
+  - textdiff.Unified(before, after string) string   # internal/textdiff/textdiff.go; three lines of context, empty for equal texts
+  - grounding.Text() string   # internal/ai/grounding/grounding.go; the CUE schema, each lint rule with its description, and each example model
+  - edit.Propose(ctx context.Context, model llm.Model, effort llm.Effort, request edit.Request) (edit.Proposal, error)   # internal/ai/edit/edit.go; at most 4 attempts; on an error the proposal holds the tokens of every call
+  - (s *AIService) Edit(ctx context.Context, request string) string   # internal/desktop/ai_service.go; the binding in the page is Edit(request)
+words:
+  - concept: the words that the user types to ask for a change of the model
+    word: instruction
+    not: [prompt, request, command, query]   # a prompt is what goes to the model; command is an element of emod
+  - concept: the changed model source that a model proposes, with its diff, its notes and its check, before a person accepts it
+    word: proposal
+    not: [result, suggestion, draft, patch]   # a draft is the new model of a description
+  - concept: the diagnostics of the model source before the change
+    word: baseline
+    not: [original findings, previous diagnostics, before]
+  - concept: a diagnostic that the new source has and the baseline has not
+    word: added
+    not: [new, introduced, extra]
+  - concept: a diagnostic that the baseline has and the new source has not
+    word: removed
+    not: [fixed, resolved, cleared]
+  - concept: the assumptions and the open questions that the model writes outside the fenced source
+    word: notes
+    not: [comments, explanation, rationale, summary]   # comments are the lines of emod that start with #
+  - concept: one model call of the repair loop and the check of its answer
+    word: attempt
+    not: [try, round, iteration, pass]
+  - concept: the unified line diff from the source before the change to the proposed source
+    word: diff
+    not: [patch, delta, changes]   # changes is the list of the elements that a proposal adds, removes or changes
+  - concept: the text that teaches a model the emod language
+    word: grounding
+    not: [context, knowledge, reference, docs]   # context is an element of emod
+  - concept: an entry that the check reports
+    word: diagnostic
+    not: [finding, issue, problem]   # finding is the word of the text that the panel shows, not of the code
+dependencies:
+  - internal/ai/edit -> internal/llm/repair
+  - internal/ai/edit -> internal/ai/grounding
+  - internal/ai/edit -> internal/textdiff
+  - internal/ai/edit -> internal/oracle
+  - internal/ai/edit -> internal/pipeline
+  - internal/ai/edit -> internal/diagnostic
+  - internal/ai/grounding -> internal/cue
+  - internal/ai/grounding -> internal/linter
+  - internal/ai/grounding -> examples
+  - internal/desktop -> internal/ai/edit

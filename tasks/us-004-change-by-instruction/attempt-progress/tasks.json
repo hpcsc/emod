@@ -1,0 +1,117 @@
+{
+  "story": "The AI panel shows each attempt of the repair loop while a call runs",
+  "story_id": "desktop-ai-panel/US-004",
+  "tasks_file": "tasks/us-004-change-by-instruction/attempt-progress/tasks.md",
+  "tasks": [
+    {
+      "n": 1,
+      "done": false,
+      "title": "Report each attempt of a proposal as it ends",
+      "language": "Go",
+      "testable": true,
+      "certainty": "high",
+      "blast_radius": "low",
+      "patterns_to_follow": [
+        "internal/llm/repair/repair.go:31-41",
+        "internal/llm/repair/repair_test.go:215-255"
+      ],
+      "depends_on": [],
+      "affected_files": [
+        "internal/ai/edit/edit.go",
+        "internal/ai/edit/edit_test.go"
+      ]
+    },
+    {
+      "n": 2,
+      "done": false,
+      "title": "Tell an `AIProgressListener` each attempt of an `AIService.Edit` call",
+      "language": "Go",
+      "testable": true,
+      "certainty": "high",
+      "blast_radius": "low",
+      "patterns_to_follow": [
+        "internal/desktop/ai_service.go:23-54",
+        "internal/desktop/open_file_watch.go:22-45",
+        "internal/desktop/ai_service_test.go:61-69",
+        "internal/desktop/ai_service_test.go:1045-1058",
+        "tasks/learnings.md:1974-1979"
+      ],
+      "depends_on": [
+        1
+      ],
+      "affected_files": [
+        "cmd/emod-desktop/main.go",
+        "internal/desktop/ai_service.go",
+        "internal/desktop/ai_service_test.go"
+      ]
+    },
+    {
+      "n": 3,
+      "done": false,
+      "title": "Emit `ai:progress` from the shell and give it to the AI panel",
+      "language": "Go",
+      "testable": true,
+      "certainty": "high",
+      "blast_radius": "low",
+      "patterns_to_follow": [
+        "cmd/emod-desktop/open_file_events.go:9-24",
+        "cmd/emod-desktop/main.go:182-186",
+        "internal/frontend/desktop/platform.desktop.js:288-319",
+        "internal/desktop/event_names_test.go:23-33",
+        "internal/frontend/tests/platform.desktop.test.js:1205-1270"
+      ],
+      "depends_on": [
+        2
+      ],
+      "affected_files": [
+        "cmd/emod-desktop/ai_progress_events.go",
+        "cmd/emod-desktop/main.go",
+        "internal/frontend/desktop/platform.desktop.js",
+        "internal/frontend/tests/platform.desktop.test.js"
+      ]
+    },
+    {
+      "n": 4,
+      "done": false,
+      "title": "Show a line for each attempt of the call that the panel waits on",
+      "language": "JavaScript",
+      "testable": true,
+      "certainty": "medium",
+      "blast_radius": "low",
+      "patterns_to_follow": [
+        "internal/cli/ai.go:100-113",
+        "internal/desktop/binding_names_test.go:219-237",
+        "tasks/learnings.md:1911-1916",
+        "tasks/learnings.md:1953-1958"
+      ],
+      "depends_on": [
+        3
+      ],
+      "affected_files": [
+        "internal/frontend/desktop/ai-chat.js",
+        "internal/frontend/tests/ai-chat.test.js",
+        "internal/desktop/binding_names_test.go"
+      ]
+    },
+    {
+      "n": 5,
+      "done": false,
+      "title": "Describe changing the model with an instruction in the AI guide",
+      "language": "Markdown",
+      "testable": false,
+      "certainty": "high",
+      "blast_radius": "low",
+      "patterns_to_follow": [
+        "site/content/docs/ai.md:244-260",
+        "site/content/docs/ai.md:262-276"
+      ],
+      "depends_on": [
+        4
+      ],
+      "affected_files": [
+        "site/content/docs/ai.md"
+      ]
+    }
+  ],
+  "design_file": "tasks/us-004-change-by-instruction/attempt-progress/design.yaml"
+}

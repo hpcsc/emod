@@ -1,0 +1,61 @@
+design: planned
+types:
+  - name: Option
+    package: internal/ai/edit   # edit.go
+    change: new
+    does: an option of edit.Propose
+    owns:
+      - with no option, Propose reports nothing
+  - name: AIProgressListener
+    package: internal/desktop   # ai_service.go
+    change: new
+    does: hears each attempt of an AI call as it ends
+    owns:
+      - the shell supplies it, because reaching the page needs a GUI framework and this package links none
+      - each report is the JSON of one attempt, with the number of its call, so the shell emits it as it is
+    methods: [AttemptEnded]
+  - name: AIService
+    package: internal/desktop   # ai_service.go
+    change: changed
+    does: 'answers the page of the desktop app about the AI configuration and the AI calls, with the {"error": "..."} envelope of ModelService'
+    owns:
+      - Edit gives the listener one report for each attempt of the call, with the call number of the request
+      - a nil listener hears nothing, as a nil menu is shown nothing
+    fields: [getenv, connect, menu, progress]
+    methods: [Settings, SaveSettings, Status, CheckSettings, Edit]
+  - name: editRequest
+    package: internal/desktop   # ai_service.go
+    change: changed
+    does: holds the instruction, the model source, the file name, the focus and the call number that the page sends to Edit
+    fields: [Instruction, Source, Filename, Focus, Call]
+  - name: attemptProgress
+    package: internal/desktop   # ai_service.go
+    change: new
+    does: the report of one attempt of an Edit call that the page decodes from ai:progress
+    owns:
+      - its keys are call, attempt, max_attempts and added; added holds the diagnostic records that the source of the attempt adds to the text before the change
+    fields: [Call, Attempt, MaxAttempts, Added]
+  - name: aiProgressEvents
+    package: cmd/emod-desktop   # ai_progress_events.go
+    change: new
+    does: emits each report of an attempt to the window as ai:progress
+    fields: [window]
+    methods: [AttemptEnded]
+functions:
+  - edit.WithProgress(report func(repair.Attempt)) edit.Option   # internal/ai/edit/edit.go; report gets each attempt as it ends, with the diagnostics that its source adds to the baseline
+  - edit.Propose(ctx context.Context, model llm.Model, effort llm.Effort, request edit.Request, options ...edit.Option) (edit.Proposal, error)   # changed: takes options
+  - desktop.NewAIService(getenv func(string) string, connect func(context.Context, config.Config) (llm.Model, error), menu AIMenu, progress AIProgressListener) *AIService   # changed: takes the listener; cmd/emod-desktop gives it an aiProgressEvents
+  - "Events.On('ai:progress')"   # platform.desktop.js; decodes each report and gives it to AIChat.showAttempt, from the chat module that it imports beside ai-panel.js
+  - AIChat.showAttempt(report)   # internal/frontend/desktop/ai-chat.js, new; shows the line of a report of the call that the chat waits on, and ignores the reports of any other call
+words:
+  - concept: the report of one attempt of the repair loop, as it ends
+    word: progress
+    not: [status, update, heartbeat, log]   # status is the answer of AIService.Status
+  - concept: the number that the page gives an Edit call, which each report of the call carries
+    word: call
+    not: [request id, job, run, session]   # session is the life of the page
+  - concept: the shell part that hears the reports and emits them to the page
+    word: listener
+    not: [observer, callback, sink, handler]   # the word of OpenFileListener
+dependencies:
+  - cmd/emod-desktop -> internal/desktop
