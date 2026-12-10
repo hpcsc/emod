@@ -91,12 +91,17 @@ func (s *AIService) Status() string {
 		return pipeline.ErrorJSON(err.Error())
 	}
 	cfg, err := config.ResolveSettings(read, s.getenv, keys)
-	if errors.Is(err, config.ErrNotConfigured) {
-		b, _ := json.Marshal(status{APIKeySources: config.APIKeySources(s.getenv)})
-		return string(b)
+	configured := !errors.Is(err, config.ErrNotConfigured)
+	if configured && err != nil {
+		return pipeline.ErrorJSON(err.Error())
 	}
+	sources, err := config.APIKeySources(s.getenv, keys, read.Endpoint.Value)
 	if err != nil {
 		return pipeline.ErrorJSON(err.Error())
+	}
+	if !configured {
+		b, _ := json.Marshal(status{APIKeySources: sources})
+		return string(b)
 	}
 
 	b, _ := json.Marshal(status{
@@ -105,7 +110,7 @@ func (s *AIService) Status() string {
 		Model:         cfg.Model,
 		Host:          cfg.Host(),
 		TestedTier:    cfg.InTestedTier(),
-		APIKeySources: config.APIKeySources(s.getenv),
+		APIKeySources: sources,
 	})
 
 	return string(b)

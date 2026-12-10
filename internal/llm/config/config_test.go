@@ -826,21 +826,62 @@ func TestRequireAPIKey(t *testing.T) {
 func TestAPIKeySources(t *testing.T) {
 	t.Run("sources", func(t *testing.T) {
 		t.Run("names EMOD_AI_API_KEY for each provider when it holds a key", func(t *testing.T) {
-			sources := config.APIKeySources(mapEnv(map[string]string{"EMOD_AI_API_KEY": "emod-key", "ANTHROPIC_API_KEY": "anthropic-key", "OPENAI_API_KEY": "openai-key"}))
+			sources, err := config.APIKeySources(mapEnv(map[string]string{"EMOD_AI_API_KEY": "emod-key", "ANTHROPIC_API_KEY": "anthropic-key", "OPENAI_API_KEY": "openai-key"}), noKeys(t), "")
 
+			require.NoError(t, err)
 			require.Equal(t, map[string]string{"anthropic": "EMOD_AI_API_KEY", "openai": "EMOD_AI_API_KEY"}, sources)
 		})
 
 		t.Run("names the variable of each provider when only that variable holds a key", func(t *testing.T) {
-			sources := config.APIKeySources(mapEnv(map[string]string{"ANTHROPIC_API_KEY": "anthropic-key", "OPENAI_API_KEY": "openai-key"}))
+			sources, err := config.APIKeySources(mapEnv(map[string]string{"ANTHROPIC_API_KEY": "anthropic-key", "OPENAI_API_KEY": "openai-key"}), noKeys(t), "")
 
+			require.NoError(t, err)
 			require.Equal(t, map[string]string{"anthropic": "ANTHROPIC_API_KEY", "openai": "OPENAI_API_KEY"}, sources)
 		})
 
-		t.Run("answers no source for a provider whose variable holds no key", func(t *testing.T) {
-			sources := config.APIKeySources(mapEnv(map[string]string{"OPENAI_API_KEY": "openai-key"}))
+		t.Run("answers no source for a provider whose variable holds no key and whose name the key store does not hold", func(t *testing.T) {
+			sources, err := config.APIKeySources(mapEnv(map[string]string{"OPENAI_API_KEY": "openai-key"}), noKeys(t), "")
 
+			require.NoError(t, err)
 			require.Equal(t, map[string]string{"anthropic": "", "openai": "OPENAI_API_KEY"}, sources)
+		})
+
+		t.Run("names the key store for each provider whose key it holds for the host of the endpoint", func(t *testing.T) {
+			path := credentialsFile(t, `{"anthropic/api.anthropic.com": "sk-ant-default", "openai/api.openai.com": "sk-openai-default", "openai/gateway.example.com": "sk-openai-gateway"}`)
+			keys := keyStore(t, map[string]string{"EMOD_AI_KEY_STORE": "file"}, path)
+
+			named := map[string]map[string]string{}
+			for _, endpoint := range []string{"", "https://Gateway.example.com/v1", "gateway.example.com/v1"} {
+				sources, err := config.APIKeySources(mapEnv(map[string]string{}), keys, endpoint)
+				require.NoError(t, err)
+				named[endpoint] = sources
+			}
+
+			require.Equal(t, map[string]map[string]string{
+				"":                               {"anthropic": path, "openai": path},
+				"https://Gateway.example.com/v1": {"anthropic": "", "openai": path},
+				"gateway.example.com/v1":         {"anthropic": "", "openai": ""},
+			}, named)
+		})
+
+		t.Run("names the variable of a provider before the key store", func(t *testing.T) {
+			keyring.MockInit()
+			require.NoError(t, keyring.Set("emod", "anthropic/api.anthropic.com", "sk-ant-stored"))
+			require.NoError(t, keyring.Set("emod", "openai/api.openai.com", "sk-openai-stored"))
+
+			sources, err := config.APIKeySources(mapEnv(map[string]string{"OPENAI_API_KEY": "openai-key"}), keyStore(t, map[string]string{}, missingFile(t)), "")
+
+			require.NoError(t, err)
+			require.Equal(t, map[string]string{"anthropic": "the OS credential store", "openai": "OPENAI_API_KEY"}, sources)
+		})
+
+		t.Run("answers the error of a key store that cannot be read", func(t *testing.T) {
+			path := credentialsFile(t, "not JSON")
+
+			sources, err := config.APIKeySources(mapEnv(map[string]string{"ANTHROPIC_API_KEY": "anthropic-key"}), keyStore(t, map[string]string{"EMOD_AI_KEY_STORE": "file"}, path), "")
+
+			require.ErrorContains(t, err, "credentials file "+path+" could not be parsed")
+			require.Nil(t, sources)
 		})
 	})
 }

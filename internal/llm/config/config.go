@@ -222,13 +222,21 @@ func RequireAPIKey(cfg Config, keys KeyStore) error {
 	return fmt.Errorf("%s, or keep the key under the name %s %s", required, keys.name(cfg.Provider, host), keys.places())
 }
 
-func APIKeySources(getenv func(string) string) map[string]string {
+func APIKeySources(getenv func(string) string, keys KeyStore, endpoint string) (map[string]string, error) {
 	sources := map[string]string{}
 	for provider := range apiKeyVariables {
-		_, sources[provider] = apiKeyOf(provider, getenv)
+		_, source := apiKeyOf(provider, getenv)
+		if source == "" {
+			var err error
+			_, source, err = keys.Key(provider, keyStoreHost(provider, endpoint))
+			if err != nil {
+				return nil, err
+			}
+		}
+		sources[provider] = source
 	}
 
-	return sources
+	return sources, nil
 }
 
 func ReadSettings(getenv func(string) string, filePath string) (Settings, error) {

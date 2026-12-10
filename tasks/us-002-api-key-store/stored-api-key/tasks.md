@@ -293,16 +293,16 @@ and the host of the request, and no key of another host. No answer holds a key o
 dialog shows the source that `Status` answers, with no change to the page.
 
 **Acceptance Criteria:**
-- [ ] With a key in the key store under `anthropic/api.anthropic.com` and no AI setting, `Status` answers
+- [x] With a key in the key store under `anthropic/api.anthropic.com` and no AI setting, `Status` answers
   configured, with the source `the OS credential store` for `anthropic`.
-- [ ] With the endpoint at another host in the config file, the key under `api.anthropic.com` gives no
+- [x] With the endpoint at another host in the config file, the key under `api.anthropic.com` gives no
   source for `anthropic`.
-- [ ] A variable that gives the key wins over the key store in the sources.
-- [ ] With the key of the credentials file and the OS credential store failing, `Status` names the path
+- [x] A variable that gives the key wins over the key store in the sources.
+- [x] With the key of the credentials file and the OS credential store failing, `Status` names the path
   of the credentials file.
-- [ ] `CheckSettings` connects with the key of the key store for the host of the endpoint of the request,
+- [x] `CheckSettings` connects with the key of the key store for the host of the endpoint of the request,
   and with no key when the request names another host than the config file does.
-- [ ] No answer of `Status` holds the key, and a model that repeats the key of the key store in its
+- [x] No answer of `Status` holds the key, and a model that repeats the key of the key store in its
   answer or its error reaches the page with `[API key]` in its place.
 
 **Affected Files/Modules:**

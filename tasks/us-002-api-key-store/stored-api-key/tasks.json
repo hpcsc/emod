@@ -74,7 +74,7 @@
     },
     {
       "n": 4,
-      "done": false,
+      "done": true,
       "title": "Use and name the key of the key store in `AIService.Status` and `AIService.CheckSettings`",
       "language": "Go",
       "testable": true,
