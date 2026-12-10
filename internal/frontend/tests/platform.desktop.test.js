@@ -73,6 +73,34 @@ function flush() {
   return new Promise((resolve) => setTimeout(resolve, 0));
 }
 
+function aiPanelPage() {
+  document.body.innerHTML = '<header></header><div id="canvas-container"></div><div id="stats"></div>';
+}
+
+function configuredStatus() {
+  return { configured: true, provider: 'openai', model: 'llama3.1', host: 'localhost:11434', tested_tier: false, api_key_sources: { anthropic: '', openai: '' } };
+}
+
+function notConfiguredStatus() {
+  return { configured: false, provider: '', model: '', host: '', tested_tier: false, api_key_sources: { anthropic: '', openai: '' } };
+}
+
+async function mountWithStatus(status) {
+  aiPanelPage();
+  stub.answers.Status = JSON.stringify(status);
+  await desktop.mountAiPanel({ dom: {} });
+}
+
+function requestPanel() {
+  return runtime.listeners['ai:panel-requested']();
+}
+
+function isPanelOpen() {
+  const shown = [...document.querySelectorAll('aside')].filter((panel) => getComputedStyle(panel).display !== 'none');
+
+  return shown.length === 1;
+}
+
 function collectDeliveries() {
   const delivered = [];
   desktop.onFileOpened((opened) => delivered.push(opened));
@@ -1442,7 +1470,7 @@ describe('mounting the AI panel', () => {
   });
 
   it('adds the AI panel beside the diagram, closed', () => {
-    document.body.innerHTML = '<header></header><div id="canvas-container"></div><div id="stats"></div>';
+    aiPanelPage();
 
     desktop.mountAiPanel({ dom: {} });
 
@@ -1456,23 +1484,8 @@ describe('mounting the AI panel', () => {
 });
 
 describe('the shell asking for the AI panel', () => {
-  function requestPanel() {
-    return runtime.listeners['ai:panel-requested']();
-  }
-
-  function isOpen() {
-    const shown = [...document.querySelectorAll('aside')].filter((panel) => getComputedStyle(panel).display !== 'none');
-
-    return shown.length === 1;
-  }
-
-  function configuredStatus() {
-    return { configured: true, provider: 'openai', model: 'llama3.1', host: 'localhost:11434', tested_tier: false, api_key_sources: { anthropic: '', openai: '' } };
-  }
-
   beforeEach(async () => {
-    document.body.innerHTML = '<header></header><div id="canvas-container"></div><div id="stats"></div>';
-    await desktop.mountAiPanel({ dom: {} });
+    await mountWithStatus(notConfiguredStatus());
   });
 
   afterEach(() => {
@@ -1483,18 +1496,18 @@ describe('the shell asking for the AI panel', () => {
     stub.answers.Status = JSON.stringify(configuredStatus());
 
     await requestPanel();
-    const afterFirst = isOpen();
+    const afterFirst = isPanelOpen();
     await requestPanel();
 
-    expect({ afterFirst: afterFirst, afterSecond: isOpen() }).toEqual({ afterFirst: true, afterSecond: false });
+    expect({ afterFirst: afterFirst, afterSecond: isPanelOpen() }).toEqual({ afterFirst: true, afterSecond: false });
   });
 
   it('opens no panel when the status says AI is not configured', async () => {
-    stub.answers.Status = JSON.stringify({ configured: false, provider: '', model: '', host: '', tested_tier: false, api_key_sources: { anthropic: '', openai: '' } });
+    stub.answers.Status = JSON.stringify(notConfiguredStatus());
 
     await requestPanel();
 
-    expect(isOpen()).toBe(false);
+    expect(isPanelOpen()).toBe(false);
   });
 
   it('opens no panel when the service answers the error envelope', async () => {
@@ -1502,7 +1515,7 @@ describe('the shell asking for the AI panel', () => {
 
     await requestPanel();
 
-    expect(isOpen()).toBe(false);
+    expect(isPanelOpen()).toBe(false);
   });
 
   it('opens no panel when the call to Status fails', async () => {
@@ -1510,29 +1523,18 @@ describe('the shell asking for the AI panel', () => {
 
     await requestPanel();
 
-    expect(isOpen()).toBe(false);
-  });
-
-  it('opens the closed panel one time when the status says AI is configured, after a status at mount that said it is not', async () => {
-    stub.answers.Status = JSON.stringify({ configured: false, provider: '', model: '', host: '', tested_tier: false, api_key_sources: { anthropic: '', openai: '' } });
-    document.body.innerHTML = '<header></header><div id="canvas-container"></div><div id="stats"></div>';
-    await desktop.mountAiPanel({ dom: {} });
-    stub.answers.Status = JSON.stringify(configuredStatus());
-
-    await requestPanel();
-
-    expect(isOpen()).toBe(true);
+    expect(isPanelOpen()).toBe(false);
   });
 
   it('asks the service for the status again at each request, so a request after AI is configured opens the panel', async () => {
-    stub.answers.Status = JSON.stringify({ configured: false, provider: '', model: '', host: '', tested_tier: false, api_key_sources: { anthropic: '', openai: '' } });
+    stub.answers.Status = JSON.stringify(notConfiguredStatus());
     await requestPanel();
-    const afterFirst = isOpen();
+    const afterFirst = isPanelOpen();
 
     stub.answers.Status = JSON.stringify(configuredStatus());
     await requestPanel();
 
-    expect({ afterFirst: afterFirst, afterSecond: isOpen() }).toEqual({ afterFirst: false, afterSecond: true });
+    expect({ afterFirst: afterFirst, afterSecond: isPanelOpen() }).toEqual({ afterFirst: false, afterSecond: true });
   });
 });
 
@@ -1736,22 +1738,6 @@ describe('the shell asking for the AI settings', () => {
     });
 
     describe('the AI panel', () => {
-      function notConfiguredStatus() {
-        return { configured: false, provider: '', model: '', host: '', tested_tier: false, api_key_sources: { anthropic: '', openai: '' } };
-      }
-
-      function isOpen() {
-        const shown = [...document.querySelectorAll('aside')].filter((panel) => getComputedStyle(panel).display !== 'none');
-
-        return shown.length === 1;
-      }
-
-      async function mountWithStatus(status) {
-        document.body.innerHTML = '<header></header><div id="canvas-container"></div><div id="stats"></div>';
-        stub.answers.Status = JSON.stringify(status);
-        await desktop.mountAiPanel({ dom: {} });
-      }
-
       async function save() {
         stub.answers.Settings = JSON.stringify(settingsAnswer('llama3.1'));
         await requestSettings();
@@ -1766,40 +1752,40 @@ describe('the shell asking for the AI settings', () => {
       it('opens after an accepted Save that turns AI on: the status at mount says AI is not configured, the status after the Save says it is', async () => {
         await mountWithStatus(notConfiguredStatus());
         stub.answers.SaveSettings = JSON.stringify(settingsAnswer('llama3.1'));
-        stub.answers.Status = JSON.stringify(statusAnswer(''));
+        stub.answers.Status = JSON.stringify(configuredStatus());
 
         await save();
 
-        expect(isOpen()).toBe(true);
+        expect(isPanelOpen()).toBe(true);
       });
 
       it('stays closed after an accepted Save while AI was already configured', async () => {
-        await mountWithStatus(statusAnswer(''));
+        await mountWithStatus(configuredStatus());
         stub.answers.SaveSettings = JSON.stringify(settingsAnswer('llama3.1'));
 
         await save();
 
-        expect(isOpen()).toBe(false);
+        expect(isPanelOpen()).toBe(false);
       });
 
       it('stays open after an accepted Save while AI was already configured', async () => {
-        await mountWithStatus(statusAnswer(''));
-        await runtime.listeners['ai:panel-requested']();
+        await mountWithStatus(configuredStatus());
+        await requestPanel();
         stub.answers.SaveSettings = JSON.stringify(settingsAnswer('llama3.1'));
 
         await save();
 
-        expect(isOpen()).toBe(true);
+        expect(isPanelOpen()).toBe(true);
       });
 
       it('stays closed after a Save that the service refuses, whatever the status says', async () => {
         await mountWithStatus(notConfiguredStatus());
         stub.answers.SaveSettings = JSON.stringify({ error: 'EMOD_AI_PROVIDER has an invalid value "bedrock"' });
-        stub.answers.Status = JSON.stringify(statusAnswer(''));
+        stub.answers.Status = JSON.stringify(configuredStatus());
 
         await save();
 
-        expect(isOpen()).toBe(false);
+        expect(isPanelOpen()).toBe(false);
       });
 
       it('lets an accepted Save close the dialog when no AI panel is mounted', async () => {
@@ -1809,7 +1795,7 @@ describe('the shell asking for the AI settings', () => {
         await import('../desktop/platform.desktop.js');
         unmountedStub.answers.Settings = JSON.stringify(settingsAnswer('llama3.1'));
         unmountedStub.answers.SaveSettings = JSON.stringify(settingsAnswer('llama3.1'));
-        unmountedStub.answers.Status = JSON.stringify(statusAnswer(''));
+        unmountedStub.answers.Status = JSON.stringify(configuredStatus());
         await unmountedRuntime.listeners['ai:settings-requested']();
 
         buttonNamed('Save').click();
@@ -1821,11 +1807,11 @@ describe('the shell asking for the AI settings', () => {
       it('stays closed after a Save whose call fails, whatever the status says', async () => {
         await mountWithStatus(notConfiguredStatus());
         stub.answers.SaveSettings = new Error('the shell did not answer');
-        stub.answers.Status = JSON.stringify(statusAnswer(''));
+        stub.answers.Status = JSON.stringify(configuredStatus());
 
         await save();
 
-        expect(isOpen()).toBe(false);
+        expect(isPanelOpen()).toBe(false);
       });
     });
 
