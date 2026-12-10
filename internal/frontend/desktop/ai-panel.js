@@ -84,7 +84,7 @@ function mount(store, service) {
   panel.appendChild(whereModelSourceGoes);
   const chat = AIChat.mount(panel, store, function(request) {
     return editAfterStatus(service, request);
-  });
+  }, service.setUndoAvailable);
   row.appendChild(panel);
 
   mounted = {

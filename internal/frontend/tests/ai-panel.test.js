@@ -57,7 +57,9 @@ function recordingService(editAnswer, statusAnswer) {
     editAnswer: editAnswer,
     statusAnswer: statusAnswer || configuredStatus(),
     headerAtEdit: [],
+    undoAvailable: [],
     status: () => Promise.resolve(service.statusAnswer),
+    setUndoAvailable: (available) => { service.undoAvailable.push(available); },
     edit: (request) => {
       edits.push(request);
       service.headerAtEdit.push(headerLines());
@@ -684,6 +686,17 @@ describe('the AI panel', () => {
       const send = [...panels()[0].querySelectorAll('button')].find((button) => button.textContent === 'Send');
 
       expect([field, send].map((control) => Boolean(statement.compareDocumentPosition(control) & Node.DOCUMENT_POSITION_FOLLOWING))).toEqual([true, true]);
+    });
+
+    it('tells the service whether Undo can go back: false at the mount, and true after an Accept', async () => {
+      const service = recordingService(proposalAnswer());
+      openPanel(service);
+      sendInstruction('Rename the model to Hotel Group');
+      await flush();
+
+      [...panels()[0].querySelectorAll('button')].find((button) => button.textContent === 'Accept').click();
+
+      expect(service.undoAvailable).toEqual([false, true]);
     });
   });
 

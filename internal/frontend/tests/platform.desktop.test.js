@@ -1770,6 +1770,96 @@ describe('a Send in the AI panel', () => {
   });
 });
 
+describe('telling the shell whether Undo can go back', () => {
+  const HOTEL_GROUP_SOURCE = 'emod = 1\n\nmodel "Hotel Group" {\n}\n';
+
+  let freshStub;
+  let freshBus;
+  let freshPage;
+
+  beforeEach(async () => {
+    vi.resetModules();
+    freshStub = await import('./bindings-stub.js');
+    await import('./wails-runtime-stub.js');
+    freshBus = (await import('../static/bus.js')).bus;
+    freshPage = await import('../desktop/platform.desktop.js');
+    freshStub.answers.Status = JSON.stringify(configuredStatus());
+    freshStub.answers.Edit = JSON.stringify({ source: HOTEL_GROUP_SOURCE, diff: '', changes: [], added: [], removed: [], converged: true, attempts: 1, notes: '', usage: { input_tokens: 1, output_tokens: 1 } });
+  });
+
+  afterEach(() => {
+    document.body.innerHTML = '';
+  });
+
+  function writeSourcePanel(store, text) {
+    store.dom.sourceInput.value = text;
+    freshBus.emit('source:changed', { store: store });
+  }
+
+  async function mountPage(store) {
+    aiPanelPage();
+    freshBus.on('ai:apply', (event) => writeSourcePanel(event.store, event.source));
+    await freshPage.mountAIPanel(store);
+    await flush();
+  }
+
+  async function sendAndAccept() {
+    sendInstruction('Rename the model to Hotel Group');
+    await flush();
+    [...document.querySelectorAll('aside button')].find((button) => button.textContent === 'Accept').click();
+    await flush();
+  }
+
+  function told() {
+    return freshStub.calls.filter((call) => call[0] === 'SetUndoAvailable').map((call) => call[1]);
+  }
+
+  it('a mount of the AI panel sends false, an Accept sends true, and two typed changes after it send one false', async () => {
+    const store = hotelStore();
+    await mountPage(store);
+    const afterMount = told();
+    await sendAndAccept();
+    const afterAccept = told();
+
+    writeSourcePanel(store, HOTEL_GROUP_SOURCE + '\ncontext "Billing" {\n}\n');
+    writeSourcePanel(store, HOTEL_GROUP_SOURCE + '\ncontext "Billings" {\n}\n');
+    await flush();
+
+    expect({ afterMount: afterMount, afterAccept: afterAccept, afterTyping: told() }).toEqual({
+      afterMount: [false],
+      afterAccept: [false, true],
+      afterTyping: [false, true, false],
+    });
+  });
+
+  it('leaves the shell holding the last answer of the page when an earlier call is held and lands after it', async () => {
+    let releaseFirst;
+    freshStub.answers.SetUndoAvailable = new Promise((resolve) => { releaseFirst = resolve; });
+    const store = hotelStore();
+    await mountPage(store);
+    freshStub.answers.SetUndoAvailable = undefined;
+    await sendAndAccept();
+
+    releaseFirst();
+    await flush();
+
+    expect(freshStub.undoAvailableLanded.at(-1)).toBe(true);
+  });
+
+  it('sends an answer again after a refused call, so the refusal does not stop it from reaching the shell', async () => {
+    const store = hotelStore();
+    await mountPage(store);
+    freshStub.answers.SetUndoAvailable = new Error('the shell did not answer');
+    await sendAndAccept();
+    freshStub.answers.SetUndoAvailable = undefined;
+
+    writeSourcePanel(store, HOTEL_GROUP_SOURCE);
+    await flush();
+
+    expect({ sent: told(), landed: freshStub.undoAvailableLanded }).toEqual({ sent: [false, true, true], landed: [false, true] });
+  });
+});
+
 describe('the shell reporting an attempt of an AI call', () => {
   const REPORT = {
     call_number: 1,

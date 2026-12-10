@@ -9,7 +9,7 @@ export const calls = [];
 export const answers = {
   ParseEmod: '{}', ExportJSON: '{}', ExportEmod: '{}', ApplyDiagram: '{}', TokenizeEmod: '{}', Read: '{}', Write: '{}',
   SetModified: undefined, Record: undefined, Open: '{}', Take: '', Watch: undefined, Stop: undefined, Settings: '{}', SaveSettings: '{}', Status: '{}', CheckSettings: '{}',
-  APIKeySource: '{}', ClearAPIKey: '{}', Edit: '{}',
+  APIKeySource: '{}', ClearAPIKey: '{}', Edit: '{}', SetUndoAvailable: undefined,
 };
 
 export const ModelService = {
@@ -99,7 +99,19 @@ export const OpenFileWatch = {
   Stop: () => watchRequest('Stop', '', answers.Stop),
 };
 
+export const undoAvailableLanded = [];
+
 export const AIService = {
+  SetUndoAvailable: (available) => {
+    calls.push(['SetUndoAvailable', available]);
+    const answer = answers.SetUndoAvailable;
+    if (answer instanceof Error) {
+      return Promise.reject(answer);
+    }
+    const held = answer instanceof Promise ? answer : Promise.resolve();
+
+    return held.then(() => { undoAvailableLanded.push(available); });
+  },
   Settings: () => {
     calls.push(['Settings']);
     return answers.Settings instanceof Error ? Promise.reject(answers.Settings) : Promise.resolve(answers.Settings);

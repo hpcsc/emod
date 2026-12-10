@@ -80,7 +80,7 @@
     },
     {
       "n": 4,
-      "done": false,
+      "done": true,
       "title": "Tell the shell whether Undo can go back, each time the answer changes",
       "language": "JavaScript",
       "testable": true,

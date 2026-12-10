@@ -175,53 +175,59 @@ function setWindowModified(modified) {
     showModifiedInTitle();
   }
 
-  return tellShell(modified);
+  return modifiedInShell.tell(modified);
 }
 
-// What the shell was last asked to hold, and whether that ask has landed. Both
-// start as nothing-delivered: this record is the page's and the shell's is the
-// process's, so a reload resets one and not the other, and a page that assumed
-// its first answer already delivered would never send it — leaving the shell
-// holding whatever the page before it said.
-let shellAsked = false;
-let shellHeard = false;
+function valueInShell(deliver) {
+  // What the shell was last asked to hold, and whether that ask has landed. Both
+  // start as nothing-delivered: this record is the page's and the shell's is the
+  // process's, so a reload resets one and not the other, and a page that assumed
+  // its first answer already delivered would never send it — leaving the shell
+  // holding whatever the page before it said.
+  let asked = false;
+  let heard = false;
 
-// Answers whether the shell now holds this value. Only for the answers the
-// viewer volunteers as the model changes; a decision the shell itself makes
-// goes to sendToShell, which never skips.
-function tellShell(modified) {
-  if (modified === shellAsked && shellHeard) {
-    return Promise.resolve(true);
+  // Binding calls are separate HTTP requests the shell serves one goroutine each,
+  // so two in flight at once land in whichever order they finish rather than the
+  // order they were sent — and the loser is permanent, because the check in tell
+  // then reads the shell as already holding the value it does not. Queuing is
+  // what makes the last answer the last one written.
+  let queue = Promise.resolve();
+
+  // Answers whether the shell now holds this value. Only for the answers the
+  // page volunteers as its state changes; a decision the shell itself makes
+  // goes to send, which never skips.
+  function tell(value) {
+    if (value === asked && heard) {
+      return Promise.resolve(true);
+    }
+
+    return send(value);
   }
 
-  return sendToShell(modified);
-}
+  function send(value) {
+    asked = value;
+    queue = queue.then(function() {
+      return deliver(value).then(function() {
+        // Only the newest ask landing means the shell holds what the page last
+        // said; an older one arriving after it does not.
+        heard = asked === value;
 
-// Binding calls are separate HTTP requests the shell serves one goroutine each,
-// so two in flight at once land in whichever order they finish rather than the
-// order they were sent — and the loser is permanent, because the check above
-// then reads the shell as already holding the value it does not. Queuing is
-// what makes the last answer the last one written.
-let shellQueue = Promise.resolve();
+        return heard;
+      }, function() {
+        heard = false;
 
-function sendToShell(modified) {
-  shellAsked = modified;
-  shellQueue = shellQueue.then(function() {
-    return WindowService.SetModified(modified).then(function() {
-      // Only the newest ask landing means the shell holds what the page last
-      // said; an older one arriving after it does not.
-      shellHeard = shellAsked === modified;
-
-      return shellHeard;
-    }, function() {
-      shellHeard = false;
-
-      return false;
+        return false;
+      });
     });
-  });
 
-  return shellQueue;
+    return queue;
+  }
+
+  return { tell: tell, send: send };
 }
+
+const modifiedInShell = valueInShell(function(modified) { return WindowService.SetModified(modified); });
 
 function showModifiedInTitle() {
   if (!marksItsOwnWindow() && windowName !== '') {
@@ -426,7 +432,7 @@ function leaveBy(leave) {
 // says the shell already knows. Skipping the call there vetoes the close, asks,
 // is authorised, and vetoes again — forever, with no way to shut the window.
 function proceedTo(leave) {
-  return sendToShell(false).then(function(heard) {
+  return modifiedInShell.send(false).then(function(heard) {
     // A shell that did not hear this still refuses, so asking would achieve
     // nothing; the window stays open, still saying it holds unsaved work, and
     // the next attempt tries again.
@@ -554,12 +560,17 @@ function initialState() {
   return Promise.resolve(null);
 }
 
+const undoAvailableInShell = valueInShell(function(available) { return AIService.SetUndoAvailable(available); });
+
 const aiPanelService = {
   status: function() {
     return answerOf(AIService.Status());
   },
   edit: function(request) {
     return answerOf(AIService.Edit(JSON.stringify(request)));
+  },
+  setUndoAvailable: function(available) {
+    return undoAvailableInShell.tell(available);
   },
 };
 

@@ -140,7 +140,7 @@ const STYLE = `
 
 const DIFF_LINE_KINDS = { '@': 'hunk', '+': 'added', '-': 'removed', '\\': 'no-newline' };
 
-function mount(container, store, edit) {
+function mount(container, store, edit, setUndoAvailable) {
   const chat = element('div', { className: 'ai-chat' });
   chat.appendChild(element('style', { textContent: STYLE }));
 
@@ -185,7 +185,7 @@ function mount(container, store, edit) {
   });
   sendButton.addEventListener('click', sendTypedInstruction);
   bus.on('diagram-edit:changed', forThisStore(followDiagramEdit));
-  bus.on('source:changed', forThisStore(showWhichButtonsAreOn));
+  bus.on('source:changed', forThisStore(followSourceChange));
   bus.on('model:updated', forThisStore(followModelUpdate));
   bus.on('model:saved', forThisStore(followSave));
 
@@ -243,11 +243,18 @@ function mount(container, store, edit) {
       diagramEditNotice.remove();
     }
     showWhichButtonsAreOn();
+    tellUndoAvailable();
+  }
+
+  function followSourceChange() {
+    showWhichButtonsAreOn();
+    tellUndoAvailable();
   }
 
   function followModelUpdate() {
     acceptedProposals.endOtherFiles();
     showWhichButtonsAreOn();
+    tellUndoAvailable();
   }
 
   function followSave({ previousFile }) {
@@ -256,6 +263,7 @@ function mount(container, store, edit) {
     }
     acceptedProposals.followSave(previousFile);
     showWhichButtonsAreOn();
+    tellUndoAvailable();
   }
 
   function sendTypedInstruction() {
@@ -342,6 +350,7 @@ function mount(container, store, edit) {
     const sourceBefore = store.dom.sourceInput.value;
     bus.emit('ai:apply', { store: store, source: proposal.source });
     acceptedProposals.add(sourceBefore, store.dom.sourceInput.value);
+    tellUndoAvailable();
   }
 
   function undo() {
@@ -354,6 +363,12 @@ function mount(container, store, edit) {
 
   function undoAvailable() {
     return !diagramEditUnresolved() && acceptedProposals.lastIsHeld();
+  }
+
+  function tellUndoAvailable() {
+    if (setUndoAvailable) {
+      setUndoAvailable(undoAvailable());
+    }
   }
 
   function sendAgain() {
@@ -388,6 +403,8 @@ function mount(container, store, edit) {
       shownAttempts = null;
     }
   }
+
+  tellUndoAvailable();
 
   return { showAttempt: showAttempt, undo: undo };
 }

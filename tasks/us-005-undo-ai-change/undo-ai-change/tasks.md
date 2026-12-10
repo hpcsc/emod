@@ -311,20 +311,20 @@ mounted with none tells nothing. `AIPanel.mount` gives the chat the `setUndoAvai
 call at a time, so the shell ends on the last answer of the page.
 
 **Acceptance Criteria:**
-- [ ] A chat tells false when it mounts.
-- [ ] The answer that the chat tells last is true after an Accept, false after a typed change, true again
+- [x] A chat tells false when it mounts.
+- [x] The answer that the chat tells last is true after an Accept, false after a typed change, true again
   when the source panel holds the text of the Accept, and false after the Undo of the only accepted proposal.
   With two accepted proposals, it is true after one Undo.
-- [ ] The answer that the chat tells last is false while `store.unappliedDiagramEdit` or `store.conflict` is
+- [x] The answer that the chat tells last is false while `store.unappliedDiagramEdit` or `store.conflict` is
   set, and true when the diagram edit resolves with the text of the Accept in the source panel.
-- [ ] The answer that the chat tells last is true after a Save As, and false after an open of another file.
-- [ ] `AIPanel.mount` gives the chat the `setUndoAvailable` of its service.
-- [ ] In the desktop platform, a mount of the AI panel sends `AIService.SetUndoAvailable(false)`, an Accept
+- [x] The answer that the chat tells last is true after a Save As, and false after an open of another file.
+- [x] `AIPanel.mount` gives the chat the `setUndoAvailable` of its service.
+- [x] In the desktop platform, a mount of the AI panel sends `AIService.SetUndoAvailable(false)`, an Accept
   sends true, and two typed changes after it send one false.
-- [ ] When an earlier call of `SetUndoAvailable` is held and lands after a later answer is stated, the last
+- [x] When an earlier call of `SetUndoAvailable` is held and lands after a later answer is stated, the last
   value that lands is the last answer of the page.
-- [ ] A refused call of `SetUndoAvailable` does not stop a later answer from reaching the shell.
-- [ ] `TestBindingNames` passes with the new call of `AIService` in `platform.desktop.js`.
+- [x] A refused call of `SetUndoAvailable` does not stop a later answer from reaching the shell.
+- [x] `TestBindingNames` passes with the new call of `AIService` in `platform.desktop.js`.
 
 **Affected Files/Modules:**
 - `internal/frontend/desktop/ai-chat.js` — tells the answer at mount and at each change

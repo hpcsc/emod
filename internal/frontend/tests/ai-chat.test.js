@@ -1036,16 +1036,17 @@ describe('the chat of the AI panel', () => {
 
     function chatAnswering(store, sources) {
       const requests = [];
+      const told = [];
       const answers = sources.slice();
       writeEachApplyInto(store);
       const chat = AIChat.mount(chatIn(), store, (request) => {
         requests.push(request);
 
         return Promise.resolve(hotelProposal({ source: answers.shift() }));
-      });
+      }, (available) => told.push(available));
       typeInstruction('Rename the model to Hotel Group');
 
-      return { chat: chat, requests: requests };
+      return { chat: chat, requests: requests, lastTold: () => told[told.length - 1] };
     }
 
     async function sendAndClick(decision) {
@@ -1264,6 +1265,88 @@ describe('the chat of the AI panel', () => {
       chat.undo();
 
       expect(appliedSources()).toEqual([HOTEL_GROUP_SOURCE]);
+    });
+
+    describe('the answer that the chat tells', () => {
+      it('is that Undo cannot go back when the chat mounts', () => {
+        const told = [];
+
+        AIChat.mount(chatIn(), hotelStore(), recordingEdit(hotelProposal()).edit, (available) => told.push(available));
+
+        expect(told).toEqual([false]);
+      });
+
+      it('is true after an Accept, false after a typed change, true when the source panel holds the text of the Accept again, and false after the Undo of the only accepted proposal', async () => {
+        const store = hotelStore();
+        const { chat, lastTold } = chatAnswering(store, [HOTEL_GROUP_SOURCE]);
+        await sendAndClick('Accept');
+        const afterAccept = lastTold();
+        writeSourcePanel(store, TYPED_SOURCE);
+        const afterTyping = lastTold();
+        writeSourcePanel(store, HOTEL_GROUP_SOURCE);
+        const withTextOfAccept = lastTold();
+
+        chat.undo();
+
+        expect({ afterAccept: afterAccept, afterTyping: afterTyping, withTextOfAccept: withTextOfAccept, afterUndo: lastTold() }).toEqual({
+          afterAccept: true,
+          afterTyping: false,
+          withTextOfAccept: true,
+          afterUndo: false,
+        });
+      });
+
+      it('is true after one Undo of two accepted proposals', async () => {
+        const store = hotelStore();
+        const { chat, lastTold } = chatAnswering(store, [HOTEL_GROUP_SOURCE, HOTEL_GROUP_WITH_BILLING]);
+        await sendAndClick('Accept');
+        await sendAndClick('Accept');
+
+        chat.undo();
+        const afterOneUndo = lastTold();
+        chat.undo();
+
+        expect({ afterOneUndo: afterOneUndo, afterTwoUndo: lastTold() }).toEqual({ afterOneUndo: true, afterTwoUndo: false });
+      });
+
+      it.each([
+        ['an unapplied diagram edit', { unappliedDiagramEdit: true, conflict: false }],
+        ['a conflict', { unappliedDiagramEdit: false, conflict: true }],
+      ])('is false during %s, and true when the diagram edit resolves with the text of the Accept in the source panel', async (_, state) => {
+        const store = hotelStore();
+        const { lastTold } = chatAnswering(store, [HOTEL_GROUP_SOURCE]);
+        await sendAndClick('Accept');
+
+        showDiagramEdit(store, state);
+        const during = lastTold();
+        showDiagramEdit(store, { unappliedDiagramEdit: false, conflict: false });
+
+        expect({ during: during, resolved: lastTold() }).toEqual({ during: false, resolved: true });
+      });
+
+      it('is true after a Save As, and false after an open of another file', async () => {
+        const store = hotelStore();
+        const { lastTold } = chatAnswering(store, [HOTEL_GROUP_SOURCE]);
+        await sendAndClick('Accept');
+
+        saveAt(store, { name: 'hotel-copy.emod', path: '/archive/hotel-copy.emod', content: HOTEL_GROUP_SOURCE });
+        const afterSaveAs = lastTold();
+        openFile(store, { name: 'hotels.emod', path: '/archive/hotels.emod', content: HOTEL_GROUP_SOURCE });
+
+        expect({ afterSaveAs: afterSaveAs, afterOpen: lastTold() }).toEqual({ afterSaveAs: true, afterOpen: false });
+      });
+
+      it('is false after a save of another file that opened with no event that says so', async () => {
+        const store = hotelStore();
+        const { lastTold } = chatAnswering(store, [HOTEL_GROUP_SOURCE]);
+        await sendAndClick('Accept');
+        const afterAccept = lastTold();
+
+        store.currentFile = { name: 'hotels.emod', path: '/archive/hotels.emod', content: HOTEL_GROUP_SOURCE };
+        saveAt(store, { name: 'hotels.emod', path: '/archive/hotels.emod', content: HOTEL_GROUP_SOURCE });
+
+        expect({ afterAccept: afterAccept, afterSave: lastTold() }).toEqual({ afterAccept: true, afterSave: false });
+      });
     });
 
     it('an Undo while a call runs puts back the text, and the answer of the call then shows out of date', async () => {
