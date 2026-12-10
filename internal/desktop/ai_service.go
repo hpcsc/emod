@@ -22,7 +22,7 @@ const (
 
 // AIMenu is the AI menu that the shell supplies, because a native menu needs a
 // GUI framework and this package links none. NewAIService calls Show before the
-// app runs, and SaveSettings calls it from a binding call.
+// app runs, and each write of the AI configuration calls it from a binding call.
 type AIMenu interface {
 	Show(configured bool)
 }
@@ -31,6 +31,8 @@ type AIService struct {
 	getenv  func(string) string
 	connect func(context.Context, config.Config) (llm.Model, error)
 	menu    AIMenu
+	// a channel and not a sync.Mutex, because synctest sees a writer that waits on a channel as blocked
+	writing chan struct{}
 }
 
 // NewAIService shows the menu whether AI is configured before it returns, so a
@@ -46,7 +48,8 @@ func NewAIService(getenv func(string) string, connect func(context.Context, conf
 			}
 			return apiKeyHidingModel{model: model, apiKey: apiKey(cfg.APIKey)}, nil
 		},
-		menu: menu,
+		menu:    menu,
+		writing: make(chan struct{}, 1),
 	}
 	s.showMenu()
 
@@ -71,6 +74,9 @@ func (s *AIService) Settings() string {
 }
 
 func (s *AIService) SaveSettings(request string) string {
+	s.writing <- struct{}{}
+	defer func() { <-s.writing }()
+
 	values, err := s.fieldValuesIn(request)
 	if err != nil {
 		return pipeline.ErrorJSON("reading the settings to save: " + err.Error())
@@ -161,6 +167,42 @@ func (s *AIService) CheckSettings(ctx context.Context, request string) string {
 	return string(b)
 }
 
+func (s *AIService) APIKeySource(request string) string {
+	values, err := s.fieldValuesIn(request)
+	if err != nil {
+		return pipeline.ErrorJSON("reading the settings to find the API key: " + err.Error())
+	}
+
+	keys, err := s.keyStore()
+	if err != nil {
+		return pipeline.ErrorJSON(err.Error())
+	}
+
+	return s.keySourceOf(values.settingsWith(s.getenv), keys)
+}
+
+func (s *AIService) ClearAPIKey(request string) string {
+	s.writing <- struct{}{}
+	defer func() { <-s.writing }()
+
+	values, err := s.fieldValuesIn(request)
+	if err != nil {
+		return pipeline.ErrorJSON("reading the settings to clear the API key: " + err.Error())
+	}
+	cleared := values.settingsWith(s.getenv)
+
+	keys, err := s.keyStore()
+	if err != nil {
+		return pipeline.ErrorJSON(err.Error())
+	}
+	if err := config.ClearAPIKey(cleared, keys); err != nil {
+		return pipeline.ErrorJSON(err.Error())
+	}
+	s.showMenu()
+
+	return s.keySourceOf(cleared, keys)
+}
+
 func (s *AIService) fieldValuesIn(request string) (fieldValues, error) {
 	var values fieldValues
 	decoder := json.NewDecoder(strings.NewReader(request))
@@ -168,6 +210,17 @@ func (s *AIService) fieldValuesIn(request string) (fieldValues, error) {
 	err := decoder.Decode(&values)
 
 	return values, err
+}
+
+func (s *AIService) keySourceOf(settings config.Settings, keys config.KeyStore) string {
+	source, host, err := config.APIKeySource(settings, s.getenv, keys)
+	if err != nil {
+		return pipeline.ErrorJSON(err.Error())
+	}
+
+	b, _ := json.Marshal(keySource{Source: source, Host: host})
+
+	return string(b)
 }
 
 func (s *AIService) keyStore() (config.KeyStore, error) {
@@ -291,6 +344,11 @@ type check struct {
 	Text         string `json:"text"`
 	InputTokens  int    `json:"input_tokens"`
 	OutputTokens int    `json:"output_tokens"`
+}
+
+type keySource struct {
+	Source string `json:"source"`
+	Host   string `json:"host"`
 }
 
 type fieldValue struct {

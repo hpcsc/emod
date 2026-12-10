@@ -967,6 +967,77 @@ func TestAPIKeySources(t *testing.T) {
 	})
 }
 
+func TestAPIKeySource(t *testing.T) {
+	t.Run("source", func(t *testing.T) {
+		t.Run("answers the source of the key and the host of the provider and the endpoint of the settings", func(t *testing.T) {
+			cases := []struct {
+				name     string
+				env      map[string]string
+				settings config.Settings
+				source   string
+				host     string
+			}{
+				{name: "the anthropic provider by default, whose key the key store holds", env: map[string]string{}, settings: config.Settings{}, source: "the OS credential store", host: "the Anthropic API"},
+				{name: "an endpoint whose key the key store holds", env: map[string]string{}, settings: config.Settings{Provider: config.Setting{Value: "openai"}, Endpoint: config.Setting{Value: "https://gateway.example.com/v1"}}, source: "the OS credential store", host: "gateway.example.com"},
+				{name: "an endpoint at another host, whose key no source gives", env: map[string]string{}, settings: config.Settings{Provider: config.Setting{Value: "openai"}, Endpoint: config.Setting{Value: "http://localhost:11434/v1"}}, host: "localhost:11434"},
+				{name: "a variable of the provider before the key store", env: map[string]string{"ANTHROPIC_API_KEY": "anthropic-key"}, settings: config.Settings{Provider: config.Setting{Value: "anthropic"}}, source: "ANTHROPIC_API_KEY", host: "the Anthropic API"},
+				{name: "EMOD_AI_API_KEY for each provider", env: map[string]string{"EMOD_AI_API_KEY": "emod-key"}, settings: config.Settings{Provider: config.Setting{Value: "openai"}, Endpoint: config.Setting{Value: "https://gateway.example.com/v1"}}, source: "EMOD_AI_API_KEY", host: "gateway.example.com"},
+			}
+
+			for _, tc := range cases {
+				t.Run(tc.name, func(t *testing.T) {
+					keyring.MockInit()
+					require.NoError(t, keyring.Set("emod", "anthropic/api.anthropic.com", "sk-ant-stored"))
+					require.NoError(t, keyring.Set("emod", "openai/gateway.example.com", "sk-openai-gateway"))
+
+					source, host, err := config.APIKeySource(tc.settings, mapEnv(tc.env), keyStore(t, map[string]string{}, missingFile(t)))
+
+					require.NoError(t, err)
+					require.Equal(t, []string{tc.source, tc.host}, []string{source, host})
+				})
+			}
+		})
+
+		t.Run("answers the error of a credentials file that does not parse", func(t *testing.T) {
+			keyring.MockInit()
+			path := credentialsFile(t, `{"anthropic/api.anthropic.com": "sk-ant-4417"`)
+
+			_, _, err := config.APIKeySource(config.Settings{}, mapEnv(map[string]string{}), keyStore(t, map[string]string{}, path))
+
+			require.ErrorContains(t, err, "credentials file "+path+" could not be parsed")
+		})
+	})
+}
+
+func TestClearAPIKey(t *testing.T) {
+	t.Run("clear", func(t *testing.T) {
+		t.Run("removes the key of the provider and the host of the settings from both stores, and keeps the key of each other host and provider", func(t *testing.T) {
+			keyring.MockInit()
+			for name, key := range map[string]string{"openai/gateway.example.com": "sk-openai-gateway", "openai/api.openai.com": "sk-openai-default", "anthropic/gateway.example.com": "sk-ant-gateway"} {
+				require.NoError(t, keyring.Set("emod", name, key))
+			}
+			path := credentialsFile(t, `{"openai/gateway.example.com": "sk-openai-gateway-in-the-file", "openai/localhost:11434": "sk-openai-local"}`)
+			settings := config.Settings{Provider: config.Setting{Value: "openai"}, Endpoint: config.Setting{Value: "https://Gateway.Example.com/v1"}}
+
+			err := config.ClearAPIKey(settings, keyStore(t, map[string]string{}, path))
+
+			require.NoError(t, err)
+			require.Equal(t, map[string]string{"openai/gateway.example.com": "", "openai/api.openai.com": "sk-openai-default", "anthropic/gateway.example.com": "sk-ant-gateway"}, osKeys(t, "openai/gateway.example.com", "openai/api.openai.com", "anthropic/gateway.example.com"))
+			require.Equal(t, map[string]string{"openai/localhost:11434": "sk-openai-local"}, credentialsIn(t, path))
+		})
+
+		t.Run("removes the key of the anthropic provider by default with no endpoint", func(t *testing.T) {
+			keyring.MockInit()
+			require.NoError(t, keyring.Set("emod", "anthropic/api.anthropic.com", "sk-ant-stored"))
+
+			err := config.ClearAPIKey(config.Settings{}, keyStore(t, map[string]string{}, missingFile(t)))
+
+			require.NoError(t, err)
+			require.Equal(t, map[string]string{"anthropic/api.anthropic.com": ""}, osKeys(t, "anthropic/api.anthropic.com"))
+		})
+	})
+}
+
 func TestSaveAPIKey(t *testing.T) {
 	t.Run("typed key", func(t *testing.T) {
 		t.Run("saves the typed key under the provider and the host of the endpoint", func(t *testing.T) {

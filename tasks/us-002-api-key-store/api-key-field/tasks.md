@@ -231,18 +231,18 @@ provider and the host of the request from the key store, and answers the source 
 removal. Neither answer holds a key.
 
 **Acceptance Criteria:**
-- [ ] `APIKeySource` answers `the OS credential store` and the host for a provider and an endpoint whose
+- [x] `APIKeySource` answers `the OS credential store` and the host for a provider and an endpoint whose
   key the key store holds, the variable for a key that a variable gives, and no source with the host for
   a host whose key no source gives.
-- [ ] `APIKeySource` for an endpoint at another host than the one whose key the key store holds answers no
+- [x] `APIKeySource` for an endpoint at another host than the one whose key the key store holds answers no
   source and the new host.
-- [ ] `ClearAPIKey` removes the key of the provider and the host of the request from the OS credential
+- [x] `ClearAPIKey` removes the key of the provider and the host of the request from the OS credential
   store and from the credentials file, keeps the key of each other host, and answers the source after the
   removal, which is the variable when a variable gives the key.
-- [ ] `ClearAPIKey` for a host whose key the key store does not hold answers no error.
-- [ ] Each answers the error envelope for a request that it cannot read, for a key store that fails, and
+- [x] `ClearAPIKey` for a host whose key the key store does not hold answers no error.
+- [x] Each answers the error envelope for a request that it cannot read, for a key store that fails, and
   without a home directory.
-- [ ] No answer of either holds a key.
+- [x] No answer of either holds a key.
 
 **Affected Files/Modules:**
 - `internal/desktop/ai_service.go` — `APIKeySource`, `ClearAPIKey` and their tagged answer type

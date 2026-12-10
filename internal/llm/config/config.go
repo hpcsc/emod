@@ -251,18 +251,30 @@ func RequireAPIKey(cfg Config, keys KeyStore) error {
 func APIKeySources(getenv func(string) string, keys KeyStore, endpoint string) (map[string]string, error) {
 	sources := map[string]string{}
 	for provider := range apiKeyVariables {
-		_, source := apiKeyOf(provider, getenv)
-		if source == "" {
-			var err error
-			_, source, err = keys.Key(provider, keyStoreHost(provider, endpoint))
-			if err != nil {
-				return nil, err
-			}
+		source, err := apiKeySourceOf(provider, endpoint, getenv, keys)
+		if err != nil {
+			return nil, err
 		}
 		sources[provider] = source
 	}
 
 	return sources, nil
+}
+
+func APIKeySource(settings Settings, getenv func(string) string, keys KeyStore) (source, host string, err error) {
+	provider := settings.provider()
+	endpoint := settings.Endpoint.Value
+	source, err = apiKeySourceOf(provider, endpoint, getenv, keys)
+	if err != nil {
+		return "", "", err
+	}
+
+	return source, Config{Provider: provider, Endpoint: endpoint}.Host(), nil
+}
+
+func ClearAPIKey(settings Settings, keys KeyStore) error {
+	provider := settings.provider()
+	return keys.Clear(provider, keyStoreHost(provider, settings.Endpoint.Value))
 }
 
 func SaveAPIKey(settings Settings, getenv func(string) string, keys KeyStore) error {
@@ -363,6 +375,15 @@ func apiKeyOf(provider string, getenv func(string) string) (apiKey, source strin
 	}
 
 	return "", ""
+}
+
+func apiKeySourceOf(provider, endpoint string, getenv func(string) string, keys KeyStore) (string, error) {
+	if _, variable := apiKeyOf(provider, getenv); variable != "" {
+		return variable, nil
+	}
+	_, source, err := keys.Key(provider, keyStoreHost(provider, endpoint))
+
+	return source, err
 }
 
 func keyStoreHost(provider, endpoint string) string {

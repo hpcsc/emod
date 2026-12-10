@@ -47,7 +47,7 @@
     },
     {
       "n": 3,
-      "done": false,
+      "done": true,
       "title": "Answer and clear the key of the provider and the host of the dialog through `AIService`",
       "language": "Go",
       "testable": true,

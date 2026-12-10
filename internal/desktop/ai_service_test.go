@@ -68,6 +68,22 @@ func (m *shownMenu) Show(configured bool) {
 	m.configured = configured
 }
 
+type waitingMenu struct {
+	release chan struct{}
+}
+
+func (m *waitingMenu) Show(bool) {
+	if m.release != nil {
+		<-m.release
+	}
+}
+
+type keySourceAnswer struct {
+	Source string `json:"source"`
+	Host   string `json:"host"`
+	Error  string `json:"error"`
+}
+
 type statusAnswer struct {
 	Configured    bool              `json:"configured"`
 	Provider      string            `json:"provider"`
@@ -1051,6 +1067,241 @@ func TestAIService(t *testing.T) {
 		})
 	})
 
+	t.Run("api key source", func(t *testing.T) {
+		t.Run("answers the source of the key and the host for the provider and the endpoint of the request", func(t *testing.T) {
+			cases := []struct {
+				name   string
+				env    map[string]string
+				values map[string]string
+				answer keySourceAnswer
+			}{
+				{name: "the anthropic provider with no endpoint, whose key the key store holds", env: map[string]string{}, values: map[string]string{"provider": "anthropic", "endpoint": ""}, answer: keySourceAnswer{Source: "the OS credential store", Host: "the Anthropic API"}},
+				{name: "no provider, which is the anthropic provider", env: map[string]string{}, values: map[string]string{}, answer: keySourceAnswer{Source: "the OS credential store", Host: "the Anthropic API"}},
+				{name: "an endpoint whose key the key store holds", env: map[string]string{}, values: map[string]string{"provider": "openai", "endpoint": "https://gateway.example.com/v1"}, answer: keySourceAnswer{Source: "the OS credential store", Host: "gateway.example.com"}},
+				{name: "an endpoint at another host, whose key no source gives", env: map[string]string{}, values: map[string]string{"provider": "openai", "endpoint": "http://localhost:11434/v1"}, answer: keySourceAnswer{Host: "localhost:11434"}},
+				{name: "a key that a variable gives", env: map[string]string{"OPENAI_API_KEY": "sk-openai-from-the-variable"}, values: map[string]string{"provider": "openai", "endpoint": "http://localhost:11434/v1"}, answer: keySourceAnswer{Source: "OPENAI_API_KEY", Host: "localhost:11434"}},
+				{name: "the provider and the endpoint that variables give, whatever the request holds", env: map[string]string{"EMOD_AI_PROVIDER": "openai", "EMOD_AI_ENDPOINT": "https://gateway.example.com/v1"}, values: map[string]string{"provider": "anthropic", "endpoint": "http://localhost:11434/v1"}, answer: keySourceAnswer{Source: "the OS credential store", Host: "gateway.example.com"}},
+			}
+
+			for _, tc := range cases {
+				t.Run(tc.name, func(t *testing.T) {
+					configFileInHome(t, "EMOD_AI_PROVIDER=openai\nEMOD_AI_ENDPOINT=https://gateway.example.com/v1\nEMOD_AI_MODEL=llama3.1\n")
+					osCredentialStore(t, map[string]string{"anthropic/api.anthropic.com": "sk-ant-stored-4417", "openai/gateway.example.com": "sk-openai-gateway-6658"})
+					service := serviceWithNoModel(t, environment(tc.env))
+
+					answer := service.APIKeySource(requestOf(t, tc.values))
+
+					require.Equal(t, tc.answer, keySourceAnswerOf(t, answer))
+					for _, part := range []string{"sk-", "4417", "6658"} {
+						require.NotContains(t, answer, part)
+					}
+				})
+			}
+		})
+
+		t.Run("names the credentials file when the OS credential store fails", func(t *testing.T) {
+			configPath := configFileInHome(t, "")
+			keyring.MockInitWithError(errors.New("the secret service is not running"))
+			t.Cleanup(keyring.MockInit)
+			path := credentialsFileInHome(t, configPath, `{"anthropic/api.anthropic.com": "sk-ant-in-the-file-4417"}`)
+			service := serviceWithNoModel(t, environment(map[string]string{}))
+
+			answer := service.APIKeySource(requestOf(t, map[string]string{"provider": "anthropic"}))
+
+			require.Equal(t, keySourceAnswer{Source: path, Host: "the Anthropic API"}, keySourceAnswerOf(t, answer))
+			require.NotContains(t, answer, "4417")
+		})
+
+		t.Run("refusals", func(t *testing.T) {
+			cases := []struct {
+				name    string
+				env     map[string]string
+				request string
+				setup   func(t *testing.T, configPath string)
+				refusal func(configPath string) string
+			}{
+				{name: "a request that is not valid JSON", env: map[string]string{}, request: `{"provider": {"value": "openai"`, refusal: func(string) string { return "reading the settings to find the API key" }},
+				{name: "a request with a key that the service does not read", env: map[string]string{}, request: `{"provider": {"value": "openai"}, "apiKey": {"value": "sk-typed-4417"}}`, refusal: func(string) string { return "reading the settings to find the API key" }},
+				{name: "a value of EMOD_AI_KEY_STORE other than file", env: map[string]string{"EMOD_AI_KEY_STORE": "keychain"}, request: `{}`, refusal: func(string) string { return `EMOD_AI_KEY_STORE has an invalid value "keychain"` }},
+				{name: "a credentials file that does not parse", env: map[string]string{}, request: `{}`, setup: func(t *testing.T, configPath string) {
+					credentialsFileInHome(t, configPath, `{"anthropic/api.anthropic.com": "sk-ant-4417"`)
+				}, refusal: func(configPath string) string {
+					return "credentials file " + filepath.Join(filepath.Dir(configPath), "credentials.json") + " could not be parsed"
+				}},
+			}
+
+			for _, tc := range cases {
+				t.Run("answers the error envelope for "+tc.name+", without a key", func(t *testing.T) {
+					configPath := configFileInHome(t, "")
+					osCredentialStore(t, map[string]string{})
+					if tc.setup != nil {
+						tc.setup(t, configPath)
+					}
+					service := serviceWithNoModel(t, environment(tc.env))
+
+					answer := service.APIKeySource(tc.request)
+
+					require.Contains(t, keySourceAnswerOf(t, answer).Error, tc.refusal(configPath))
+					require.Equal(t, keySourceAnswer{Error: keySourceAnswerOf(t, answer).Error}, keySourceAnswerOf(t, answer))
+					require.NotContains(t, answer, "4417")
+				})
+			}
+
+			t.Run("answers the error envelope without a home directory", func(t *testing.T) {
+				t.Setenv("HOME", "")
+				service := serviceWithNoModel(t, environment(map[string]string{}))
+
+				answer := keySourceAnswerOf(t, service.APIKeySource(`{}`))
+
+				require.Contains(t, answer.Error, "home directory")
+				require.Equal(t, keySourceAnswer{Error: answer.Error}, answer)
+			})
+		})
+	})
+
+	t.Run("clear", func(t *testing.T) {
+		t.Run("removes the key of the provider and the host of the request from both stores, keeps the key of each other host, and answers that no source gives a key", func(t *testing.T) {
+			configPath := configFileInHome(t, "EMOD_AI_PROVIDER=openai\nEMOD_AI_ENDPOINT=https://gateway.example.com/v1\nEMOD_AI_MODEL=llama3.1\n")
+			osCredentialStore(t, map[string]string{"openai/localhost:11434": "sk-openai-local-4417", "openai/gateway.example.com": "sk-openai-gateway", "anthropic/localhost:11434": "sk-ant-local"})
+			path := credentialsFileInHome(t, configPath, `{"openai/localhost:11434": "sk-openai-local-in-the-file", "openai/api.openai.com": "sk-openai-default"}`)
+			service := serviceWithNoModel(t, environment(map[string]string{}))
+
+			answer := service.ClearAPIKey(requestOf(t, map[string]string{"provider": "openai", "endpoint": "http://localhost:11434/v1"}))
+
+			require.Equal(t, keySourceAnswer{Host: "localhost:11434"}, keySourceAnswerOf(t, answer))
+			require.NotContains(t, answer, "4417")
+			require.Equal(t, map[string]string{"openai/localhost:11434": "", "openai/gateway.example.com": "sk-openai-gateway", "anthropic/localhost:11434": "sk-ant-local"}, osKeysOf(t, "openai/localhost:11434", "openai/gateway.example.com", "anthropic/localhost:11434"))
+			require.Equal(t, map[string]string{"openai/api.openai.com": "sk-openai-default"}, credentialsIn(t, path))
+			require.Equal(t, "EMOD_AI_PROVIDER=openai\nEMOD_AI_ENDPOINT=https://gateway.example.com/v1\nEMOD_AI_MODEL=llama3.1\n", contentOf(t, configPath))
+		})
+
+		t.Run("removes the key of the provider and the endpoint that variables give, whatever the request holds", func(t *testing.T) {
+			configFileInHome(t, "")
+			osCredentialStore(t, map[string]string{"openai/gateway.example.com": "sk-openai-gateway", "anthropic/localhost:11434": "sk-ant-local"})
+			service := serviceWithNoModel(t, environment(map[string]string{"EMOD_AI_PROVIDER": "openai", "EMOD_AI_ENDPOINT": "https://gateway.example.com/v1"}))
+
+			answer := keySourceAnswerOf(t, service.ClearAPIKey(requestOf(t, map[string]string{"provider": "anthropic", "endpoint": "http://localhost:11434/v1"})))
+
+			require.Equal(t, keySourceAnswer{Host: "gateway.example.com"}, answer)
+			require.Equal(t, map[string]string{"openai/gateway.example.com": "", "anthropic/localhost:11434": "sk-ant-local"}, osKeysOf(t, "openai/gateway.example.com", "anthropic/localhost:11434"))
+		})
+
+		t.Run("a save and a clear that start while the other runs wait until it ends, so each keeps the change of the other", func(t *testing.T) {
+			saveRequest := requestOf(t, map[string]string{"provider": "openai", "endpoint": "https://b.example/v1", "model": "llama3.1", "api_key": "sk-openai-b"})
+			clearRequest := requestOf(t, map[string]string{"provider": "openai", "endpoint": "https://a.example/v1"})
+			save := func(service *desktop.AIService) string { return service.SaveSettings(saveRequest) }
+			clear := func(service *desktop.AIService) string { return service.ClearAPIKey(clearRequest) }
+			cases := []struct {
+				name           string
+				first          func(*desktop.AIService) string
+				second         func(*desktop.AIService) string
+				whileFirstRuns map[string]string
+			}{
+				{name: "a clear while a save runs", first: save, second: clear, whileFirstRuns: map[string]string{"openai/a.example": "sk-openai-a", "openai/b.example": "sk-openai-b"}},
+				{name: "a save while a clear runs", first: clear, second: save, whileFirstRuns: map[string]string{}},
+			}
+
+			for _, tc := range cases {
+				t.Run(tc.name, func(t *testing.T) {
+					configPath := configFileInHome(t, "")
+					path := credentialsFileInHome(t, configPath, `{"openai/a.example": "sk-openai-a"}`)
+					synctest.Test(t, func(t *testing.T) {
+						menu := &waitingMenu{}
+						service := serviceShowing(t, environment(map[string]string{"EMOD_AI_KEY_STORE": "file"}), menu)
+						menu.release = make(chan struct{})
+						answers := make(chan string, 2)
+
+						go func() { answers <- tc.first(service) }()
+						synctest.Wait()
+						go func() { answers <- tc.second(service) }()
+						synctest.Wait()
+						whileFirstRuns := credentialsIn(t, path)
+						close(menu.release)
+
+						require.NotContains(t, <-answers+<-answers, `"error"`)
+						require.Equal(t, tc.whileFirstRuns, whileFirstRuns)
+						require.Equal(t, map[string]string{"openai/b.example": "sk-openai-b"}, credentialsIn(t, path))
+					})
+				})
+			}
+		})
+
+		t.Run("answers the variable that gives the key after the removal", func(t *testing.T) {
+			configFileInHome(t, "")
+			osCredentialStore(t, map[string]string{"anthropic/api.anthropic.com": "sk-ant-stored"})
+			service := serviceWithNoModel(t, environment(map[string]string{"ANTHROPIC_API_KEY": "sk-ant-from-the-variable"}))
+
+			answer := keySourceAnswerOf(t, service.ClearAPIKey(requestOf(t, map[string]string{"provider": "anthropic"})))
+
+			require.Equal(t, keySourceAnswer{Source: "ANTHROPIC_API_KEY", Host: "the Anthropic API"}, answer)
+			require.Equal(t, map[string]string{"anthropic/api.anthropic.com": ""}, osKeysOf(t, "anthropic/api.anthropic.com"))
+		})
+
+		t.Run("answers no error for a host whose key the key store does not hold", func(t *testing.T) {
+			configFileInHome(t, "")
+			osCredentialStore(t, map[string]string{"anthropic/api.anthropic.com": "sk-ant-stored"})
+			service := serviceWithNoModel(t, environment(map[string]string{}))
+
+			answer := keySourceAnswerOf(t, service.ClearAPIKey(requestOf(t, map[string]string{"provider": "anthropic", "endpoint": "https://gateway.example.com/anthropic"})))
+
+			require.Equal(t, keySourceAnswer{Host: "gateway.example.com"}, answer)
+			require.Equal(t, map[string]string{"anthropic/api.anthropic.com": "sk-ant-stored"}, osKeysOf(t, "anthropic/api.anthropic.com"))
+		})
+
+		t.Run("refusals", func(t *testing.T) {
+			cases := []struct {
+				name    string
+				env     map[string]string
+				request string
+				refusal string
+			}{
+				{name: "a request that is not valid JSON", env: map[string]string{}, request: `{"provider": {"value": "anthropic"`, refusal: "reading the settings to clear the API key"},
+				{name: "a request with a key that the service does not read", env: map[string]string{}, request: `{"provider": {"value": "anthropic"}, "apiKey": {"value": "sk-typed-4417"}}`, refusal: "reading the settings to clear the API key"},
+				{name: "a value of EMOD_AI_KEY_STORE other than file", env: map[string]string{"EMOD_AI_KEY_STORE": "keychain"}, request: `{"provider": {"value": "anthropic"}}`, refusal: `EMOD_AI_KEY_STORE has an invalid value "keychain"`},
+			}
+
+			for _, tc := range cases {
+				t.Run("answers the error envelope for "+tc.name+", and the key store keeps the key", func(t *testing.T) {
+					configFileInHome(t, "")
+					osCredentialStore(t, map[string]string{"anthropic/api.anthropic.com": "sk-ant-stored"})
+					service := serviceWithNoModel(t, environment(tc.env))
+
+					answer := service.ClearAPIKey(tc.request)
+
+					require.Contains(t, keySourceAnswerOf(t, answer).Error, tc.refusal)
+					require.Equal(t, keySourceAnswer{Error: keySourceAnswerOf(t, answer).Error}, keySourceAnswerOf(t, answer))
+					require.NotContains(t, answer, "4417")
+					require.Equal(t, map[string]string{"anthropic/api.anthropic.com": "sk-ant-stored"}, osKeysOf(t, "anthropic/api.anthropic.com"))
+				})
+			}
+
+			t.Run("answers the error envelope for a credentials file that does not parse, without a key, and both stores keep the key", func(t *testing.T) {
+				configPath := configFileInHome(t, "")
+				osCredentialStore(t, map[string]string{"anthropic/api.anthropic.com": "sk-ant-stored"})
+				original := `{"anthropic/api.anthropic.com": "sk-ant-4417"`
+				path := credentialsFileInHome(t, configPath, original)
+				service := serviceWithNoModel(t, environment(map[string]string{}))
+
+				answer := service.ClearAPIKey(requestOf(t, map[string]string{"provider": "anthropic"}))
+
+				require.Contains(t, keySourceAnswerOf(t, answer).Error, "credentials file "+path+" could not be parsed")
+				require.NotContains(t, answer, "4417")
+				require.Equal(t, original, contentOf(t, path))
+				require.Equal(t, map[string]string{"anthropic/api.anthropic.com": "sk-ant-stored"}, osKeysOf(t, "anthropic/api.anthropic.com"))
+			})
+
+			t.Run("answers the error envelope without a home directory", func(t *testing.T) {
+				t.Setenv("HOME", "")
+				service := serviceWithNoModel(t, environment(map[string]string{}))
+
+				answer := keySourceAnswerOf(t, service.ClearAPIKey(requestOf(t, map[string]string{"provider": "anthropic"})))
+
+				require.Contains(t, answer.Error, "home directory")
+				require.Equal(t, keySourceAnswer{Error: answer.Error}, answer)
+			})
+		})
+	})
+
 	t.Run("menu", func(t *testing.T) {
 		t.Run("a new service shows that AI is not configured with no AI setting in the environment or the config file", func(t *testing.T) {
 			configFileInHome(t, "# no AI setting\n")
@@ -1141,6 +1392,32 @@ func TestAIService(t *testing.T) {
 
 			require.Empty(t, answer.Error)
 			require.Equal(t, shownMenu{shown: true, configured: true}, *menu)
+		})
+
+		t.Run("an accepted clear of the only key shows that AI is not configured", func(t *testing.T) {
+			configFileInHome(t, "# no AI setting\n")
+			osCredentialStore(t, map[string]string{"anthropic/api.anthropic.com": "sk-ant-stored"})
+			menu := &shownMenu{}
+			service := serviceShowing(t, environment(map[string]string{}), menu)
+			require.Equal(t, shownMenu{shown: true, configured: true}, *menu)
+
+			answer := keySourceAnswerOf(t, service.ClearAPIKey(requestOf(t, map[string]string{"provider": "anthropic"})))
+
+			require.Empty(t, answer.Error)
+			require.Equal(t, shownMenu{shown: true, configured: false}, *menu)
+		})
+
+		t.Run("a refused clear shows the menu nothing", func(t *testing.T) {
+			configFileInHome(t, "# no AI setting\n")
+			osCredentialStore(t, map[string]string{"anthropic/api.anthropic.com": "sk-ant-stored"})
+			menu := &shownMenu{}
+			service := serviceShowing(t, environment(map[string]string{}), menu)
+			*menu = shownMenu{}
+
+			answer := keySourceAnswerOf(t, service.ClearAPIKey(`{"provider": {"value": "anthropic"`))
+
+			require.NotEmpty(t, answer.Error)
+			require.Equal(t, shownMenu{}, *menu)
 		})
 
 		t.Run("a refused save shows the menu nothing", func(t *testing.T) {
@@ -1401,4 +1678,13 @@ func osKeysOf(t *testing.T, names ...string) map[string]string {
 	}
 
 	return keys
+}
+
+func keySourceAnswerOf(t *testing.T, raw string) keySourceAnswer {
+	t.Helper()
+
+	var answer keySourceAnswer
+	require.NoError(t, json.Unmarshal([]byte(raw), &answer))
+
+	return answer
 }
