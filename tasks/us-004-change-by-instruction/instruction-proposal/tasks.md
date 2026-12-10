@@ -270,11 +270,11 @@ status after a Save and a Show AI Panel keep the count; a reload of the page sta
 settings dialog does not change it.
 
 **Acceptance Criteria:**
-- [ ] After answers with 14210 and 3000 input tokens and 5120 and 800 output tokens, the header shows 17210
+- [x] After answers with 14210 and 3000 input tokens and 5120 and 800 output tokens, the header shows 17210
   input and 5920 output tokens.
-- [ ] A failure that answers tokens adds them; a failure with no tokens adds nothing.
-- [ ] Before the first call the header has no line of tokens.
-- [ ] A status after a Save, and a Show AI Panel, keep the count.
+- [x] A failure that answers tokens adds them; a failure with no tokens adds nothing.
+- [x] Before the first call the header has no line of tokens.
+- [x] A status after a Save, and a Show AI Panel, keep the count.
 
 **Affected Files/Modules:**
 - `internal/frontend/desktop/ai-panel.js` — the tokens of the session in the header

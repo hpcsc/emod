@@ -84,7 +84,7 @@
     },
     {
       "n": 4,
-      "done": false,
+      "done": true,
       "title": "Count the tokens of the session in the header",
       "language": "JavaScript",
       "testable": true,

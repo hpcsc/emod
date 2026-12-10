@@ -49,6 +49,7 @@ function recordingService(editAnswer, statusAnswer) {
   const edits = [];
   const service = {
     edits: edits,
+    editAnswer: editAnswer,
     statusAnswer: statusAnswer || configuredStatus(),
     headerAtEdit: [],
     status: () => Promise.resolve(service.statusAnswer),
@@ -56,7 +57,7 @@ function recordingService(editAnswer, statusAnswer) {
       edits.push(request);
       service.headerAtEdit.push(headerLines());
 
-      return editAnswer instanceof Promise ? editAnswer : Promise.resolve(editAnswer);
+      return service.editAnswer instanceof Promise ? service.editAnswer : Promise.resolve(service.editAnswer);
     },
   };
 
@@ -404,7 +405,7 @@ describe('the AI panel', () => {
 
         expect({ beforeCall: beforeCall, afterCall: panelLines() }).toEqual({
           beforeCall: ['AI', 'openai · llama3.1 · localhost:11434', 'Each AI call sends the model source to localhost:11434.'],
-          afterCall: ['AI', 'openai · llama3.1 · localhost:11434'],
+          afterCall: ['AI', 'openai · llama3.1 · localhost:11434', 'This session: 14210 input tokens, 5120 output tokens'],
         });
       });
 
@@ -435,7 +436,7 @@ describe('the AI panel', () => {
 
         AIPanel.showStatus(openRouterStatus());
 
-        expect(panelLines()).toEqual(['AI', 'openai · qwen2.5 · openrouter.ai']);
+        expect(panelLines()).toEqual(['AI', 'openai · qwen2.5 · openrouter.ai', 'This session: 14210 input tokens, 5120 output tokens']);
       });
 
       it('a status after a save does not bring the statement back', async () => {
@@ -445,7 +446,7 @@ describe('the AI panel', () => {
 
         AIPanel.showStatusAfterSave(openRouterStatus());
 
-        expect(panelLines()).toEqual(['AI', 'openai · qwen2.5 · openrouter.ai']);
+        expect(panelLines()).toEqual(['AI', 'openai · qwen2.5 · openrouter.ai', 'This session: 14210 input tokens, 5120 output tokens']);
       });
 
       it('a status after a save that turns AI off and then on again does not bring the statement back', async () => {
@@ -456,7 +457,7 @@ describe('the AI panel', () => {
         AIPanel.showStatusAfterSave(notConfiguredStatus());
         AIPanel.showStatusAfterSave(configuredStatus());
 
-        expect(panelLines()).toEqual(['AI', 'openai · llama3.1 · localhost:11434']);
+        expect(panelLines()).toEqual(['AI', 'openai · llama3.1 · localhost:11434', 'This session: 14210 input tokens, 5120 output tokens']);
       });
 
       it('with a status that names no host, the text that the endpoint names no host stays after a call', async () => {
@@ -471,6 +472,7 @@ describe('the AI panel', () => {
         expect(panelLines()).toEqual([
           'AI',
           'openai · llama3.1 · no host in the endpoint',
+          'This session: 14210 input tokens, 5120 output tokens',
           'No AI call can reach a server with this endpoint. The endpoint must have the form http://host:port/path.',
         ]);
       });
@@ -488,9 +490,10 @@ describe('the AI panel', () => {
           noHost: [
             'AI',
             'openai · llama3.1 · no host in the endpoint',
+            'This session: 14210 input tokens, 5120 output tokens',
             'No AI call can reach a server with this endpoint. The endpoint must have the form http://host:port/path.',
           ],
-          withHost: ['AI', 'openai · llama3.1 · localhost:11434'],
+          withHost: ['AI', 'openai · llama3.1 · localhost:11434', 'This session: 14210 input tokens, 5120 output tokens'],
         });
       });
     });
@@ -559,6 +562,111 @@ describe('the AI panel', () => {
       await flush();
 
       expect(chatLines()).toEqual([expect.stringMatching(/not configured[\s\S]*not sent/)]);
+    });
+  });
+
+  describe('tokens of the session', () => {
+    async function sendAnswered(service, answer) {
+      service.editAnswer = answer;
+      sendInstruction('A guest can extend a hold once, by one more day');
+      await flush();
+    }
+
+    it('adds the input tokens and the output tokens of each answer, and shows both sums below the provider, the model and the host', async () => {
+      const service = recordingService(proposalAnswer());
+      openPanel(service);
+
+      await sendAnswered(service, Object.assign(proposalAnswer(), { usage: { input_tokens: 14210, output_tokens: 5120 } }));
+      await sendAnswered(service, Object.assign(proposalAnswer(), { usage: { input_tokens: 3000, output_tokens: 800 } }));
+
+      expect(headerLines()).toEqual(['AI', 'openai · llama3.1 · localhost:11434', 'This session: 17210 input tokens, 5920 output tokens']);
+    });
+
+    it('a failure that answers tokens adds them', async () => {
+      const service = recordingService(proposalAnswer());
+      openPanel(service);
+
+      await sendAnswered(service, Object.assign(proposalAnswer(), { usage: { input_tokens: 14210, output_tokens: 5120 } }));
+      await sendAnswered(service, { error: 'the provider did not answer in 10m0s', usage: { input_tokens: 2000, output_tokens: 300 } });
+
+      expect(headerLines()).toContain('This session: 16210 input tokens, 5420 output tokens');
+    });
+
+    it('a failure with no tokens adds nothing', async () => {
+      const service = recordingService(proposalAnswer());
+      openPanel(service);
+
+      await sendAnswered(service, Object.assign(proposalAnswer(), { usage: { input_tokens: 14210, output_tokens: 5120 } }));
+      await sendAnswered(service, { error: 'the shell did not answer the edit' });
+
+      expect({
+        tokens: headerLines().filter((line) => line.startsWith('This session')),
+        chat: chatLines(),
+      }).toEqual({
+        tokens: ['This session: 14210 input tokens, 5120 output tokens'],
+        chat: ['the shell did not answer the edit'],
+      });
+    });
+
+    it('before the first call that answers tokens the header has no line of tokens, also after a failure with no tokens', async () => {
+      const service = recordingService(proposalAnswer());
+      openPanel(service);
+      const beforeCall = headerLines();
+
+      await sendAnswered(service, { error: 'an API key is required: set EMOD_AI_API_KEY or ANTHROPIC_API_KEY in the environment' });
+      await sendAnswered(service, { error: 'the provider refused the call', usage: { input_tokens: 0, output_tokens: 0 } });
+
+      expect({ beforeCall: beforeCall, afterFailures: headerLines() }).toEqual({
+        beforeCall: ['AI', 'openai · llama3.1 · localhost:11434'],
+        afterFailures: ['AI', 'openai · llama3.1 · localhost:11434'],
+      });
+    });
+
+    it('a call that its status refuses adds no tokens', async () => {
+      const service = recordingService(Object.assign(proposalAnswer(), { usage: { input_tokens: 14210, output_tokens: 5120 } }), notConfiguredStatus());
+      openPanel(service);
+
+      await sendAnswered(service, service.editAnswer);
+      service.statusAnswer = configuredStatus();
+      AIPanel.showStatus(configuredStatus());
+      AIPanel.toggle();
+
+      expect(headerLines()).toEqual(['AI', 'openai · llama3.1 · localhost:11434']);
+    });
+
+    it('a status, a status after a save and a toggle of the panel keep the count', async () => {
+      const service = recordingService(proposalAnswer());
+      openPanel(service);
+      await sendAnswered(service, Object.assign(proposalAnswer(), { usage: { input_tokens: 14210, output_tokens: 5120 } }));
+
+      AIPanel.showStatus(openRouterStatus());
+      AIPanel.showStatusAfterSave(openRouterStatus());
+      AIPanel.toggle();
+      AIPanel.toggle();
+
+      expect(headerLines()).toEqual(['AI', 'openai · qwen2.5 · openrouter.ai', 'This session: 14210 input tokens, 5120 output tokens']);
+    });
+
+    it('a status after a save that turns AI off and on again keeps the count', async () => {
+      const service = recordingService(proposalAnswer());
+      openPanel(service);
+      await sendAnswered(service, Object.assign(proposalAnswer(), { usage: { input_tokens: 14210, output_tokens: 5120 } }));
+
+      AIPanel.showStatusAfterSave(notConfiguredStatus());
+      AIPanel.showStatusAfterSave(configuredStatus());
+
+      expect(headerLines()).toContain('This session: 14210 input tokens, 5120 output tokens');
+    });
+
+    it('shows the tokens above the notice of the header', async () => {
+      const service = recordingService(proposalAnswer(), outsideTestedTierStatus());
+      mountPanel(service);
+      AIPanel.showStatus(outsideTestedTierStatus());
+      AIPanel.toggle();
+
+      await sendAnswered(service, Object.assign(proposalAnswer(), { usage: { input_tokens: 14210, output_tokens: 5120 } }));
+
+      expect(headerLines()).toEqual(['AI', 'openai · llama3.1 · localhost:11434', 'This session: 14210 input tokens, 5120 output tokens', TESTED_TIER_NOTICE]);
     });
   });
 

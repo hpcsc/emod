@@ -1715,7 +1715,7 @@ describe('a Send in the AI panel', () => {
       await requestPanel();
       await requestPanel();
 
-      expect({ open: isPanelOpen(), lines: panelLines() }).toEqual({ open: true, lines: ['AI', 'openai · llama3.1 · localhost:11434'] });
+      expect({ open: isPanelOpen(), lines: panelLines() }).toEqual({ open: true, lines: ['AI', 'openai · llama3.1 · localhost:11434', 'This session: 14210 input tokens, 5120 output tokens'] });
     });
   });
 });
@@ -1991,6 +1991,22 @@ describe('the shell asking for the AI settings', () => {
     describe('the AI panel', () => {
       afterEach(() => {
         document.body.innerHTML = '';
+      });
+
+      it('keeps the tokens of the session after a Check, which shows its own tokens', async () => {
+        await mountWithStatus(configuredStatus());
+        await requestPanel();
+        stub.answers.Edit = JSON.stringify({ source: '', diff: '', added: [], removed: [], converged: true, attempts: 1, notes: '', usage: { input_tokens: 14210, output_tokens: 5120 } });
+        sendInstruction('Add a context for billing');
+        await flush();
+        stub.answers.Settings = JSON.stringify(settingsAnswer('llama3.1'));
+        stub.answers.CheckSettings = JSON.stringify({ text: 'Hello there, friend.', input_tokens: 1207, output_tokens: 38 });
+        await requestSettings();
+
+        buttonNamed('Check').click();
+        await flush();
+
+        expect(panelLines()).toContain('This session: 14210 input tokens, 5120 output tokens');
       });
 
       it('still says that each AI call sends the model source to the host after a Check, which sends no part of the model', async () => {

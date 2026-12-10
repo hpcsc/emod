@@ -75,6 +75,8 @@ function mount(store, service) {
   header.appendChild(element('h2', { id: 'ai-panel-title', textContent: 'AI' }));
   const providerModelHost = element('p');
   header.appendChild(providerModelHost);
+  const sessionTokensLine = element('p');
+  header.appendChild(sessionTokensLine);
   const notice = element('p', { className: 'ai-panel-notice' });
   header.appendChild(notice);
   panel.appendChild(header);
@@ -85,7 +87,17 @@ function mount(store, service) {
   });
   row.appendChild(panel);
 
-  mounted = { row: row, panel: panel, providerModelHost: providerModelHost, notice: notice, whereModelSourceGoes: whereModelSourceGoes, status: null, callSent: false };
+  mounted = {
+    row: row,
+    panel: panel,
+    providerModelHost: providerModelHost,
+    sessionTokensLine: sessionTokensLine,
+    notice: notice,
+    whereModelSourceGoes: whereModelSourceGoes,
+    status: null,
+    callSent: false,
+    sessionTokens: { input: 0, output: 0 },
+  };
 }
 
 function editAfterStatus(service, request) {
@@ -97,8 +109,23 @@ function editAfterStatus(service, request) {
     mounted.callSent = true;
     showWhereModelSourceGoes(status);
 
-    return service.edit(request);
+    return service.edit(request).then(function(answer) {
+      addTokens(answer.usage);
+
+      return answer;
+    });
   });
+}
+
+function addTokens(usage) {
+  if (!usage) {
+    return;
+  }
+  mounted.sessionTokens.input += usage.input_tokens;
+  mounted.sessionTokens.output += usage.output_tokens;
+  if (mounted.sessionTokens.input + mounted.sessionTokens.output > 0) {
+    mounted.sessionTokensLine.textContent = 'This session: ' + mounted.sessionTokens.input + ' input tokens, ' + mounted.sessionTokens.output + ' output tokens';
+  }
 }
 
 function showStatus(status) {
