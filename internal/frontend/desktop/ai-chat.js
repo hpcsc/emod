@@ -56,6 +56,10 @@ const STYLE = `
   margin: 8px 0 4px;
   font-size: 13px;
 }
+.ai-chat-focus {
+  margin: 0;
+  color: #555;
+}
 .ai-chat-notes {
   margin: 0;
   white-space: pre-wrap;
@@ -147,16 +151,17 @@ function mount(container, store, edit) {
     showWhetherSendIsOn();
     removeProposal();
     showCallState('ai-chat-running', 'The model is working on the instruction…');
+    const request = requestOf(instructionField.value);
 
     return new Promise(function(resolve) {
-      resolve(edit(requestOf(instructionField.value)));
+      resolve(edit(request));
     }).then(function(answer) {
       if (answer.error) {
         showCallState('ai-chat-error', answer.error);
         return;
       }
       removeCallState();
-      showProposal(answer);
+      showProposal(answer, request.focus);
     }, function(err) {
       showCallState('ai-chat-error', err.message || String(err));
     }).finally(function() {
@@ -170,7 +175,14 @@ function mount(container, store, edit) {
       instruction: instruction,
       source: store.dom.sourceInput.value,
       filename: store.currentFile ? store.currentFile.name : undefined,
+      focus: selectedFocus(),
     };
+  }
+
+  function selectedFocus() {
+    const node = store.nodeById.get(store.interaction.selectedNodeId);
+
+    return node ? { kind: node.type, name: node.label } : undefined;
   }
 
   function showCallState(className, text) {
@@ -189,8 +201,8 @@ function mount(container, store, edit) {
     }
   }
 
-  function showProposal(proposal) {
-    shownProposal = proposalView(proposal, removeProposal);
+  function showProposal(proposal, focus) {
+    shownProposal = proposalView(proposal, focus, removeProposal);
     chat.appendChild(shownProposal);
   }
 
@@ -202,8 +214,11 @@ function mount(container, store, edit) {
   }
 }
 
-function proposalView(proposal, reject) {
+function proposalView(proposal, focus, reject) {
   const view = element('div');
+  if (focus) {
+    view.appendChild(element('p', { className: 'ai-chat-focus', textContent: 'Focus: ' + focus.kind + ' ' + focus.name }));
+  }
   view.appendChild(element('h3', { textContent: 'Notes' }));
   const notes = proposal.notes.trim();
   view.appendChild(element('p', { className: 'ai-chat-notes', textContent: notes || 'The model gave no notes.' }));

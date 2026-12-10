@@ -259,11 +259,11 @@ example `Focus: event RoomHeld`. With no node selected, the request holds no foc
 selection at each send.
 
 **Acceptance Criteria:**
-- [ ] With the detail panel of the event `RoomHeld` open, Send sends the focus `{kind: "event", name:
+- [x] With the detail panel of the event `RoomHeld` open, Send sends the focus `{kind: "event", name:
   "RoomHeld"}`.
-- [ ] With no node selected, the request holds no focus.
-- [ ] After the detail panel closes, the next Send sends no focus.
-- [ ] The panel shows the focus of the call of the shown proposal, and none for a call with no focus.
+- [x] With no node selected, the request holds no focus.
+- [x] After the detail panel closes, the next Send sends no focus.
+- [x] The panel shows the focus of the call of the shown proposal, and none for a call with no focus.
 
 **Affected Files/Modules:**
 - `internal/frontend/desktop/ai-chat.js` — the focus of each call

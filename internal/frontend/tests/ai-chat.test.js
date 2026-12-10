@@ -7,8 +7,20 @@ function pageStore(source, currentFile) {
   const sourceInput = document.createElement('textarea');
   sourceInput.value = source;
 
-  return { dom: { sourceInput: sourceInput }, currentFile: currentFile };
+  return { dom: { sourceInput: sourceInput }, currentFile: currentFile, interaction: { selectedNodeId: null }, nodeById: new Map() };
 }
+
+function openDetailPanelOf(store, node) {
+  store.nodeById.set(node.id, node);
+  store.interaction.selectedNodeId = node.id;
+}
+
+function closeDetailPanel(store) {
+  store.interaction.selectedNodeId = null;
+}
+
+const ROOM_HELD = { id: 'node-event-room-held', type: 'event', label: 'RoomHeld' };
+const HOLD_ROOM = { id: 'node-command-hold-room', type: 'command', label: 'HoldRoom' };
 
 function hotelStore() {
   return pageStore(HOTEL_SOURCE, { name: 'hotel.emod', path: '/models/hotel.emod', content: HOTEL_SOURCE });
@@ -215,6 +227,64 @@ describe('the chat of the AI panel', () => {
       await flush();
 
       expect(instructionField().value).toBe('Add a context for billing');
+    });
+  });
+
+  describe('focus', () => {
+    function focusLines() {
+      return shownText().filter((line) => /focus/i.test(line));
+    }
+
+    it('sends the type and the label of the node whose detail panel is open at each Send as the focus, and no focus after the detail panel closes', async () => {
+      const recorded = recordingEdit(hotelProposal());
+      const store = hotelStore();
+      AIChat.mount(chatIn(), store, recorded.edit);
+      typeInstruction('A guest can extend a hold once, by one more day');
+
+      openDetailPanelOf(store, ROOM_HELD);
+      sendButton().click();
+      await flush();
+      openDetailPanelOf(store, HOLD_ROOM);
+      sendButton().click();
+      await flush();
+      closeDetailPanel(store);
+      sendButton().click();
+      await flush();
+
+      expect(recorded.requests.map((request) => request.focus)).toEqual([{ kind: 'event', name: 'RoomHeld' }, { kind: 'command', name: 'HoldRoom' }, undefined]);
+    });
+
+    it('shows the focus of the call of the shown proposal, also when the selection changes while the call runs', async () => {
+      const held = heldEdit();
+      const store = hotelStore();
+      openDetailPanelOf(store, ROOM_HELD);
+      AIChat.mount(chatIn(), store, held.edit);
+      typeInstruction('A guest can extend a hold once, by one more day');
+      sendButton().click();
+      await flush();
+
+      openDetailPanelOf(store, HOLD_ROOM);
+      held.release(hotelProposal());
+      await flush();
+
+      expect(focusLines()).toEqual([expect.stringContaining('event RoomHeld')]);
+    });
+
+    it('shows no focus for the proposal of a call with no focus', async () => {
+      const recorded = recordingEdit(hotelProposal());
+      const store = hotelStore();
+      openDetailPanelOf(store, ROOM_HELD);
+      AIChat.mount(chatIn(), store, recorded.edit);
+      typeInstruction('A guest can extend a hold once, by one more day');
+      sendButton().click();
+      await flush();
+      const withFocus = focusLines();
+
+      closeDetailPanel(store);
+      sendButton().click();
+      await flush();
+
+      expect({ withFocus: withFocus, withoutFocus: focusLines() }).toEqual({ withFocus: [expect.stringContaining('event RoomHeld')], withoutFocus: [] });
     });
   });
 

@@ -245,6 +245,15 @@ func TestServiceWireKeys(t *testing.T) {
 			"ai-chat.js reads a field of the proposal that ai_service.go does not write")
 	})
 
+	t.Run("the chat sends each key of a focus that the service reads, and no other", func(t *testing.T) {
+		read := jsonKeysWrittenFor(t, "ai_service.go", "focus")
+		sent := focusKeysSentBy(t, "../frontend/desktop/ai-chat.js")
+
+		require.NotEmpty(t, sent, "ai-chat.js must send the kind and the name of the selected node")
+		require.ElementsMatch(t, read, sent,
+			"ai-chat.js sends a key of a focus that ai_service.go does not read, or ai_service.go reads a key that the chat does not send")
+	})
+
 	t.Run("every field the chat reads off a change is a key the service writes", func(t *testing.T) {
 		written := jsonKeysWrittenFor(t, "ai_service.go", "change")
 		read := fieldsReadBy(t, "../frontend/desktop/ai-chat.js", `\bchange`)
@@ -313,6 +322,18 @@ func fieldsSentBy(t *testing.T, path string) []string {
 	addedControls := uniqueMatches(t, path, regexp.MustCompile(`\bcontrols\.(\w+) =`))
 
 	return uniqueMatchesIn(strings.Join(append(fieldTableKeys, addedControls...), " "), regexp.MustCompile(`(\w+)`))
+}
+
+func focusKeysSentBy(t *testing.T, path string) []string {
+	t.Helper()
+
+	raw, err := os.ReadFile(path)
+	require.NoError(t, err)
+
+	body := regexp.MustCompile(`function selectedFocus\(\) \{([\s\S]*?)\n  \}`).FindStringSubmatch(string(raw))
+	require.Len(t, body, 2, path+" must declare selectedFocus")
+
+	return uniqueMatchesIn(body[1], regexp.MustCompile(`(\w+): node\.`))
 }
 
 func settingFieldsReadBy(t *testing.T, path string) []string {

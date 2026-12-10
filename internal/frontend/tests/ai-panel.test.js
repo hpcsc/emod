@@ -38,7 +38,12 @@ function hotelStore() {
   const sourceInput = document.createElement('textarea');
   sourceInput.value = HOTEL_SOURCE;
 
-  return { dom: { sourceInput: sourceInput }, currentFile: { name: 'hotel.emod', path: '/models/hotel.emod', content: HOTEL_SOURCE } };
+  return {
+    dom: { sourceInput: sourceInput },
+    currentFile: { name: 'hotel.emod', path: '/models/hotel.emod', content: HOTEL_SOURCE },
+    interaction: { selectedNodeId: null },
+    nodeById: new Map(),
+  };
 }
 
 function proposalAnswer() {

@@ -91,7 +91,12 @@ function hotelStore() {
   const sourceInput = document.createElement('textarea');
   sourceInput.value = HOTEL_SOURCE;
 
-  return { dom: { sourceInput: sourceInput }, currentFile: { name: 'hotel.emod', path: '/models/hotel.emod', content: HOTEL_SOURCE } };
+  return {
+    dom: { sourceInput: sourceInput },
+    currentFile: { name: 'hotel.emod', path: '/models/hotel.emod', content: HOTEL_SOURCE },
+    interaction: { selectedNodeId: null },
+    nodeById: new Map(),
+  };
 }
 
 async function mountWithStatus(status, store) {
@@ -1596,6 +1601,21 @@ describe('a Send in the AI panel', () => {
 
     expect(sentToEdit()).toEqual([
       { instruction: 'A guest can extend a hold once, by one more day', source: HOTEL_SOURCE, filename: 'hotel.emod' },
+    ]);
+  });
+
+  it('sends the type and the label of the selected node as the focus to AIService.Edit', async () => {
+    const store = hotelStore();
+    store.nodeById.set('node-event-room-held', { id: 'node-event-room-held', type: 'event', label: 'RoomHeld' });
+    store.interaction.selectedNodeId = 'node-event-room-held';
+    await mountWithStatus(configuredStatus(), store);
+    await requestPanel();
+
+    sendInstruction('A guest can extend a hold once, by one more day');
+    await flush();
+
+    expect(sentToEdit()).toEqual([
+      { instruction: 'A guest can extend a hold once, by one more day', source: HOTEL_SOURCE, filename: 'hotel.emod', focus: { kind: 'event', name: 'RoomHeld' } },
     ]);
   });
 
