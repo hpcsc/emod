@@ -1130,11 +1130,10 @@ in this repo; append only learnings that generalise beyond the task that surface
 
 ## A criterion satisfied in prose is unguarded until something reads the prose
 - Type: recurring-finding
-- Recorded: 2026-09-08
-- Observed: us-007-install-and-run-a-packaged-app-on-macos
-- Learning: US-007's criterion "The README documents that step — Open Anyway, or `xattr -dr com.apple.quarantine` — and explains why it appears" was delivered in full and guarded by nothing: deleting the entire Gatekeeper section from README.md left every suite green. Two adversarial audit rounds missed it for the reason their own coverage_gaps state — no lens owns a README — and the breakdown had classed the task "Testable: No — prose", which is true of the wording and false of the artefact. The distinction that matters is that prose contains *tokens that are not prose*: a command, a path, a flag, a menu label. Assert those (`xattr -dr com.apple.quarantine`, "Open Anyway") and the guard cannot pin the sentences a later edit should improve while still failing when the instruction itself goes. Found at the match-request step, which is the only step that reads the story rather than a restatement of it.
-- Apply when: closing a story criterion whose deliverable is documentation, or writing a task that declares itself untestable because it is prose
-
+- Recorded: 2026-12-10
+- Observed: us-004-attempt-progress
+- Learning: US-007's criterion "The README documents that step — Open Anyway, or `xattr -dr com.apple.quarantine` — and explains why it appears" was delivered in full and guarded by nothing: deleting the entire Gatekeeper section from README.md left every suite green, and the breakdown had classed the task "Testable: No — prose", which is true of the wording and false of the artefact. US-004 attempt-progress repeated it: its breakdown classed the AI guide task (site/content/docs/ai.md) as prose again, and audit round 1 raised it. Prose contains tokens that are not prose — a command, a path, a flag, a menu or button label — so assert those: internal/desktop/ai_guide_test.go checks that the guide quotes each label as ai-chat.js and ai-panel.js write it, which fails when a label is renamed on either side and leaves the sentences free to improve.
+- Apply when: closing a story criterion whose deliverable is documentation, or writing a task that declares itself untestable because it is prose, such as a section of site/content/docs
 ## A guard over a copy chain must pin the source, not only the destination
 - Type: recurring-finding
 - Recorded: 2026-09-08
@@ -2100,10 +2099,9 @@ in this repo; append only learnings that generalise beyond the task that surface
 ## A built-app check of AIService.Edit opens the model with file:open-recent-requested and answers with notes and a fenced block that passes validate and lint
 - Type: pattern
 - Recorded: 2026-12-10
-- Observed: task 3 — us-004-instruction-proposal
-- Learning: A probe module emits Events.Emit('file:open-recent-requested', path) to open a model with its file name, because RecentFiles.Open reads any model path; setting the source textarea leaves store.currentFile null. The stand-in OpenAI server answers /v1/chat/completions with the notes, then a fenced hcl block of the whole model, checked first with emod validate and emod lint, so the repair loop converges on attempt 1; a key-leak check must search for a key string that no scratch path of the probe holds.
+- Observed: us-004-attempt-progress
+- Learning: A probe module emits Events.Emit('file:open-recent-requested', path) to open a model with its file name, because RecentFiles.Open reads any model path; setting the source textarea leaves store.currentFile null. The stand-in OpenAI server answers /v1/chat/completions with the notes, then a fenced hcl block of the whole model, checked first with emod validate and emod lint, so the repair loop converges on attempt 1; a key-leak check must search for a key string that no scratch path of the probe holds. To see the attempt lines while a call runs, the stand-in answers the first request (2 messages: system and user) with a source that adds a finding, and sleeps 2 s before it answers a later one (4 messages) with a clean source; the probe samples the chat every 100 ms while 'The model is working' still shows.
 - Apply when: checking the AI panel's Edit, Accept, Try Again or the progress of attempts in the built desktop app with a probe module and a stand-in OpenAI server
-
 ## The viewer draws a screen only as shows boxes in slices, so a selected node is never of type screen
 - Type: constraint
 - Recorded: 2026-12-10
@@ -2166,3 +2164,10 @@ in this repo; append only learnings that generalise beyond the task that surface
 - Observed: desktop-ai-panel/US-004 proposal-accept
 - Learning: When a parallel deliverable that changed the same file lands first, clerk land --integrate stops on the conflict and leaves the branch as it was. The second run runs git rebase main, resolves each conflict inside the task commit whose change conflicts so that both deliverables' changes stay, runs task test and records a receipt, then follows clerk step: the audit acceptance and the match against the request are bound to the old code tree and need the run to record them again before clerk land succeeds.
 - Apply when: landing a deliverable of /deliver-story or /deliver-feature in trunk mode after a parallel deliverable that changed one of its files landed first, as change-list and proposal-accept both changed internal/frontend/desktop/ai-chat.js
+
+## Plan a shell event subscription in the same task as its first visible effect
+- Type: convention
+- Recorded: 2026-12-10
+- Observed: task 3 — us-004-attempt-progress
+- Learning: The attempt-progress breakdown put the ai:progress subscription in platform.desktop.js in one task and the line it shows in the next. So the first task shipped an empty AIChat showAttempt and a platform leaf that stubbed AIPanel.showAttempt with vi.spyOn, and the next task replaced that leaf with one that reads the line on the screen. A subscription task that ends at a module boundary has nothing a caller sees, so its test can only stub the next module.
+- Apply when: decomposing a story that adds a shell event in cmd/emod-desktop and its handling in internal/frontend/desktop, or splitting platform.desktop.js wiring from the panel or chat that shows the result
