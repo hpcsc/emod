@@ -132,6 +132,68 @@ context "Lending" {
 }
 `;
 
+// MakeAttempt produces AttemptPlanned, which Plan Attempt declares two slices
+// away, so the exporter draws a copy of it in Make Attempt. RetryAttempt
+// produces it from the slice next to Plan Attempt.
+const FLOW_PRODUCING_FAR = `emod = 1
+
+model "Outreach" {
+}
+
+context "Outreach" {
+  aggregate "Outreach" {
+    slice "Plan Attempt" {
+      command "PlanAttempt" {
+        fields {
+          attempt = required(int)
+        }
+      }
+
+      event "AttemptPlanned" {
+        fields {
+          attempt = required(int)
+        }
+      }
+
+      flow = <<-FLOW
+        command -> event:    PlanAttempt -> AttemptPlanned
+      FLOW
+    }
+
+    slice "Retry Attempt" {
+      command "RetryAttempt" {
+        fields {
+          attempt = required(int)
+        }
+      }
+
+      flow = <<-FLOW
+        command -> event:    RetryAttempt -> AttemptPlanned
+      FLOW
+    }
+
+    slice "Make Attempt" {
+      command "MakeAttempt" {
+        fields {
+          attempt = required(int)
+        }
+      }
+
+      event "AttemptMade" {
+        fields {
+          attempt = required(int)
+        }
+      }
+
+      flow = <<-FLOW
+        command -> event:    MakeAttempt -> AttemptMade
+        command -> event:    MakeAttempt -> AttemptPlanned
+      FLOW
+    }
+  }
+}
+`;
+
 const block = (page, nodeId) => page.locator('.diagram-node[data-node-id="' + nodeId + '"]');
 
 function paintOf(locator) {
@@ -187,6 +249,25 @@ test.describe('a copy of an event', () => {
     const event = await block(page, 'event-3').locator('rect').first().boundingBox();
     expect(event.x + event.width / 2).toBeCloseTo(canvas.x + canvas.width / 2, -1);
     expect(event.y + event.height / 2).toBeCloseTo(canvas.y + canvas.height / 2, -1);
+  });
+});
+
+test.describe('a copy of an event that a flow produces', () => {
+  test('is drawn in the slice of the command when the event is two or more slices away', async ({ page }) => {
+    await open(page);
+    await render(page, FLOW_PRODUCING_FAR);
+
+    await expect(page.locator('.copy-block')).toHaveCount(1);
+    await expect(block(page, 'event_copy-1')).toContainText('from Plan Attempt');
+  });
+
+  test('ends the flow arrow of the command, and an event in the slice next to the command gets its arrow itself', async ({ page }) => {
+    await open(page);
+    await render(page, FLOW_PRODUCING_FAR);
+
+    await expect(page.locator('path.arrow[data-edge-id="command-3--event_copy-1"]')).toHaveCount(1);
+    await expect(page.locator('path.arrow[data-edge-id="command-3--event-1"]')).toHaveCount(0);
+    await expect(page.locator('path.arrow[data-edge-id="command-2--event-1"]')).toHaveCount(1);
   });
 });
 

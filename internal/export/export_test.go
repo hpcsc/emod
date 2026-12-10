@@ -3966,6 +3966,28 @@ func TestExport(t *testing.T) {
 			})
 		})
 
+		t.Run("a copy of a produced event", func(t *testing.T) {
+			t.Run("is drawn in the slice of the command whose flow produces it from two or more slices away, naming the event it copies", func(t *testing.T) {
+				doc := diagramDocOf(t, farFlowModel())
+
+				require.Equal(t, []string{
+					"AttemptPlanned in Make Attempt copies event AttemptPlanned in Plan Attempt",
+				}, eventCopiesIn(doc))
+			})
+
+			t.Run("ends a flow edge at the copy of an event two or more slices away, and at the event in the slice next to it", func(t *testing.T) {
+				doc := diagramDocOf(t, farFlowModel())
+
+				require.Equal(t, map[string][]string{
+					"MakeAttempt":  {"event AttemptMade", "event_copy AttemptPlanned"},
+					"RetryAttempt": {"event AttemptPlanned"},
+				}, map[string][]string{
+					"MakeAttempt":  edgeTargetsOutOf(doc, "flow", "MakeAttempt"),
+					"RetryAttempt": edgeTargetsOutOf(doc, "flow", "RetryAttempt"),
+				})
+			})
+		})
+
 		t.Run("a copy of a read view or an issued command", func(t *testing.T) {
 			t.Run("is drawn in the slice that reads the view from two or more slices away, naming the view it copies", func(t *testing.T) {
 				doc := diagramDocOf(t, test.AppearanceReadsLibraryLendingModel(t))
@@ -4209,6 +4231,7 @@ func TestExport(t *testing.T) {
 				"automation delays": test.AutomationDelayLibraryLendingModel(t),
 				"shows reads":       test.AppearanceReadsLibraryLendingModel(t),
 				"a far translation": farTranslationModel(),
+				"a far flow":        farFlowModel(),
 			} {
 				decided := make(map[string][]string)
 				copies := diagram.NewElementCopies(model)
@@ -6419,6 +6442,42 @@ func copyNodesBySlice(doc map[string]any) map[string][]string {
 		copies[slice] = append(copies[slice], node["type"].(string)+" "+node["label"].(string))
 	}
 	return copies
+}
+
+// farFlowModel has a command whose flow produces an event two slices away, and
+// a command whose flow produces the same event from the slice next to it.
+func farFlowModel() *ast.Model {
+	return &ast.Model{
+		Name: "Contact Attempts",
+		Contexts: []*ast.Context{{
+			Name: "Outreach",
+			Aggregates: []*ast.Aggregate{{
+				Name: "Outreach",
+				Slices: []*ast.Slice{
+					{
+						Name:     "Plan Attempt",
+						Commands: []*ast.Command{{Name: "PlanAttempt"}},
+						Events:   []*ast.Event{{Name: "AttemptPlanned"}},
+						Flows:    []*ast.Flow{{CommandName: "PlanAttempt", EventName: "AttemptPlanned"}},
+					},
+					{
+						Name:     "Retry Attempt",
+						Commands: []*ast.Command{{Name: "RetryAttempt"}},
+						Flows:    []*ast.Flow{{CommandName: "RetryAttempt", EventName: "AttemptPlanned"}},
+					},
+					{
+						Name:     "Make Attempt",
+						Commands: []*ast.Command{{Name: "MakeAttempt"}},
+						Events:   []*ast.Event{{Name: "AttemptMade"}},
+						Flows: []*ast.Flow{
+							{CommandName: "MakeAttempt", EventName: "AttemptMade"},
+							{CommandName: "MakeAttempt", EventName: "AttemptPlanned"},
+						},
+					},
+				},
+			}},
+		}},
+	}
 }
 
 // farTranslationModel has a translation that reads a view three slices away and

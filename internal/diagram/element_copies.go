@@ -140,6 +140,8 @@ func copiedEnd(edge Edge) (ElementKind, string, bool) {
 	switch edge.Kind {
 	case EdgeSubscription, EdgeAutomationTrigger:
 		return ElementEvent, edge.From, true
+	case EdgeFlow:
+		return ElementEvent, edge.To, true
 	case EdgeAutomationReads, EdgeTranslationReads, EdgeScreenReads:
 		return ElementView, edge.From, true
 	case EdgeAutomationCommand, EdgeTranslationCommand, EdgeScreenCommand:

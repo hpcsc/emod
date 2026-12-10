@@ -164,11 +164,10 @@ func TestElementCopies(t *testing.T) {
 				&ast.Slice{Name: "Unnamed", Events: []*ast.Event{event("")}},
 				declaringSlice("Between"),
 				&ast.Slice{
-					Name:     "Order",
-					Commands: []*ast.Command{{Name: "PlaceOrder"}},
-					Events:   []*ast.Event{event("OrderPlaced")},
-					Views:    []*ast.View{{Name: "OrderView", Subscribes: []string{"Far"}}},
-					Flows:    []*ast.Flow{{CommandName: "PlaceOrder", EventName: "OrderPlaced"}},
+					Name:       "Order",
+					Commands:   []*ast.Command{{Name: "PlaceOrder"}},
+					Views:      []*ast.View{{Name: "OrderView", Subscribes: []string{"Far"}}},
+					Rejections: []*ast.Rejection{{CommandName: "PlaceOrder", InvariantName: "OneOrderPerCart"}},
 				},
 			)
 
@@ -231,6 +230,32 @@ func TestElementCopies(t *testing.T) {
 			)
 
 			require.Equal(t, map[string][]string{"React": {"Far"}}, namesCopiedBySliceName(model))
+		})
+	})
+
+	t.Run("copy a produced event", func(t *testing.T) {
+		t.Run("a command copies the event its flow produces from two or more slices away, and none from the slice next to it or its own slice", func(t *testing.T) {
+			model := farFlowModel()
+
+			require.Equal(t, map[string][]diagram.DeclaredElement{
+				"Make Attempt": {
+					{Kind: diagram.ElementEvent, Name: "AttemptPlanned", Slice: sliceNamed(t, model, "Plan Attempt")},
+				},
+			}, copiesBySliceName(model))
+		})
+
+		t.Run("an event that a flow and a view in one slice both join is copied once", func(t *testing.T) {
+			model := slicesModel(
+				declaringSlice("Far"), declaringSlice("Between"),
+				&ast.Slice{
+					Name:     "Act",
+					Commands: []*ast.Command{{Name: "Act"}},
+					Views:    []*ast.View{{Name: "FarView", Subscribes: []string{"Far"}}},
+					Flows:    []*ast.Flow{{CommandName: "Act", EventName: "Far"}},
+				},
+			)
+
+			require.Equal(t, map[string][]string{"Act": {"Far"}}, namesCopiedBySliceName(model))
 		})
 	})
 
@@ -501,16 +526,38 @@ func TestElementCopies(t *testing.T) {
 			model := slicesModel(
 				&ast.Slice{Name: "Unnamed", Events: []*ast.Event{event("")}},
 				&ast.Slice{
-					Name:     "Place Order",
-					Commands: []*ast.Command{{Name: "PlaceOrder"}},
-					Events:   []*ast.Event{event("OrderPlaced")},
+					Name:       "Place Order",
+					Commands:   []*ast.Command{{Name: "PlaceOrder"}},
+					Rejections: []*ast.Rejection{{CommandName: "PlaceOrder", InvariantName: "OneOrderPerCart"}},
 				},
 			)
 
 			element, copied, found := diagram.NewElementCopies(model).Joined(sliceNamed(t, model, "Place Order"),
-				diagram.Edge{Kind: diagram.EdgeFlow, From: "PlaceOrder", To: "OrderPlaced"})
+				diagram.Edge{Kind: diagram.EdgeRejection, From: "PlaceOrder", To: "OneOrderPerCart"})
 
 			require.Equal(t, []any{diagram.DeclaredElement{}, false, false}, []any{element, copied, found})
+		})
+
+		t.Run("a flow arrow into a copied event joins the copy in the command's slice", func(t *testing.T) {
+			model := farFlowModel()
+
+			element, copied, found := diagram.NewElementCopies(model).Joined(sliceNamed(t, model, "Make Attempt"),
+				diagram.Edge{Kind: diagram.EdgeFlow, From: "MakeAttempt", To: "AttemptPlanned"})
+
+			require.Equal(t, []any{
+				diagram.DeclaredElement{Kind: diagram.ElementEvent, Name: "AttemptPlanned", Slice: sliceNamed(t, model, "Plan Attempt")}, true, true,
+			}, []any{element, copied, found})
+		})
+
+		t.Run("a flow arrow into an event in the slice next to the command's joins that event, and no copy", func(t *testing.T) {
+			model := farFlowModel()
+
+			element, copied, found := diagram.NewElementCopies(model).Joined(sliceNamed(t, model, "Retry Attempt"),
+				diagram.Edge{Kind: diagram.EdgeFlow, From: "RetryAttempt", To: "AttemptPlanned"})
+
+			require.Equal(t, []any{
+				diagram.DeclaredElement{Kind: diagram.ElementEvent, Name: "AttemptPlanned", Slice: sliceNamed(t, model, "Plan Attempt")}, false, true,
+			}, []any{element, copied, found})
 		})
 
 		t.Run("an arrow from an event no slice declares joins no element", func(t *testing.T) {
@@ -558,6 +605,33 @@ func farTranslationModel() *ast.Model {
 			Command:        "ImportBooking",
 			Event:          event("BookingImported"),
 		}}},
+	)
+}
+
+// farFlowModel has a command whose flow produces an event two slices away, and
+// a command whose flow produces the same event from the slice next to it.
+func farFlowModel() *ast.Model {
+	return slicesModel(
+		&ast.Slice{
+			Name:     "Plan Attempt",
+			Commands: []*ast.Command{{Name: "PlanAttempt"}},
+			Events:   []*ast.Event{event("AttemptPlanned")},
+			Flows:    []*ast.Flow{{CommandName: "PlanAttempt", EventName: "AttemptPlanned"}},
+		},
+		&ast.Slice{
+			Name:     "Retry Attempt",
+			Commands: []*ast.Command{{Name: "RetryAttempt"}},
+			Flows:    []*ast.Flow{{CommandName: "RetryAttempt", EventName: "AttemptPlanned"}},
+		},
+		&ast.Slice{
+			Name:     "Make Attempt",
+			Commands: []*ast.Command{{Name: "MakeAttempt"}},
+			Events:   []*ast.Event{event("AttemptMade")},
+			Flows: []*ast.Flow{
+				{CommandName: "MakeAttempt", EventName: "AttemptMade"},
+				{CommandName: "MakeAttempt", EventName: "AttemptPlanned"},
+			},
+		},
 	)
 }
 

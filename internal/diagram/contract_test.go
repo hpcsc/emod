@@ -2182,6 +2182,22 @@ func TestExporterEventCopies(t *testing.T) {
 				})
 			})
 
+			t.Run("draws a copy of the event a flow produces from two or more slices away in the Events lane", func(t *testing.T) {
+				boxes := e.boxes(t, e.run(t, farFlowModel(), diagram.StyleAuto))
+
+				require.Equal(t, []string{"AttemptPlanned\nfrom Plan Attempt"},
+					labelsOf(copyBoxesIn(boxesWithin(boxes, boxLabelled(t, boxes, "Events").rect))))
+			})
+
+			t.Run("the flow arrow from a command ends at the copy of an event two or more slices away, and at the event in the slice next to it", func(t *testing.T) {
+				connections := e.connections(t, e.run(t, farFlowModel(), diagram.StyleAuto))
+
+				require.Equal(t, map[string][]string{
+					"MakeAttempt":  {"AttemptMade", "AttemptPlanned\nfrom Plan Attempt"},
+					"RetryAttempt": {"AttemptPlanned"},
+				}, linesOfEach(targetsOutOfEach(connections, []string{"MakeAttempt", "RetryAttempt"})))
+			})
+
 			t.Run("a copy is outlined in the stroke of the event it copies", func(t *testing.T) {
 				boxes := e.boxes(t, e.run(t, test.SubscribedEventsHotelStaysModel(t), diagram.StyleAuto))
 

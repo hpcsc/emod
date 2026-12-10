@@ -515,7 +515,10 @@ func (b *diagramBuilder) appendEdges(m *ast.Model) {
 	for _, ref := range m.SliceRefs() {
 		for _, e := range diagram.SliceEdges(ref.Slice) {
 			switch e.Kind {
-			case diagram.EdgeFlow, diagram.EdgeTranslationFlow:
+			case diagram.EdgeFlow:
+				b.link(b.commandIDs, e.From, b.copiedEndIDs(ref.Slice, e, b.eventIDs), e.To, "flow")
+
+			case diagram.EdgeTranslationFlow:
 				b.link(b.copiedEndIDs(ref.Slice, e, b.commandIDs), e.From, b.eventIDs, e.To, "flow")
 
 			case diagram.EdgeAutomationReads:

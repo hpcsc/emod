@@ -318,7 +318,7 @@ func placeBoxes(entries []sliceEntry, columns []sliceColumn, copies ElementCopie
 			case EdgeTranslationExternal:
 				arrows = append(arrows, boxArrow{from: externalBoxes[edge.To], to: nameToBox[edge.To]})
 
-			case EdgeAutomationCommand, EdgeTranslationCommand:
+			case EdgeAutomationCommand, EdgeTranslationCommand, EdgeFlow:
 				from, fromDrawn := nameToBox[edge.From]
 				to, toDrawn := joinedBox(i, edge)
 				if fromDrawn && toDrawn {
