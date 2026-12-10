@@ -7,12 +7,10 @@ import { describe, it, expect, vi, beforeAll, beforeEach, afterEach } from 'vite
 let desktop;
 let stub;
 let runtime;
-let panel;
 beforeAll(async () => {
   stub = await import('./bindings-stub.js');
   runtime = await import('./wails-runtime-stub.js');
   desktop = await import('../desktop/platform.desktop.js');
-  panel = await import('../desktop/ai-panel.js');
 });
 
 beforeEach(async () => {
@@ -122,6 +120,10 @@ function panelLines() {
   return [...document.querySelectorAll('aside h2, aside p')]
     .filter((line) => getComputedStyle(line).display !== 'none' && line.textContent !== '' && !line.closest('.ai-chat'))
     .map((line) => line.textContent);
+}
+
+function chatLines() {
+  return [...document.querySelectorAll('aside .ai-chat p')].map((line) => line.textContent);
 }
 
 function isPanelOpen() {
@@ -1583,10 +1585,6 @@ describe('a Send in the AI panel', () => {
     return stub.calls.filter((call) => call[0] === 'Edit').map((call) => JSON.parse(call[1]));
   }
 
-  function chatLines() {
-    return [...document.querySelectorAll('aside .ai-chat p')].map((line) => line.textContent);
-  }
-
   beforeEach(async () => {
     stub.answers.Edit = JSON.stringify({ source: HOTEL_SOURCE, diff: '', changes: [], added: [], removed: [], converged: true, attempts: 1, notes: '', usage: { input_tokens: 14210, output_tokens: 5120 } });
     await mountWithStatus(configuredStatus());
@@ -1602,7 +1600,7 @@ describe('a Send in the AI panel', () => {
     await flush();
 
     expect(sentToEdit()).toEqual([
-      { instruction: 'A guest can extend a hold once, by one more day', source: HOTEL_SOURCE, filename: 'hotel.emod' },
+      { call_number: 1, instruction: 'A guest can extend a hold once, by one more day', source: HOTEL_SOURCE, filename: 'hotel.emod' },
     ]);
   });
 
@@ -1617,7 +1615,7 @@ describe('a Send in the AI panel', () => {
     await flush();
 
     expect(sentToEdit()).toEqual([
-      { instruction: 'A guest can extend a hold once, by one more day', source: HOTEL_SOURCE, filename: 'hotel.emod', focus: { kind: 'event', name: 'RoomHeld' } },
+      { call_number: 1, instruction: 'A guest can extend a hold once, by one more day', source: HOTEL_SOURCE, filename: 'hotel.emod', focus: { kind: 'event', name: 'RoomHeld' } },
     ]);
   });
 
@@ -1774,28 +1772,37 @@ describe('a Send in the AI panel', () => {
 
 describe('the shell reporting an attempt of an AI call', () => {
   const REPORT = {
-    call: 3,
+    call_number: 1,
     attempt: 1,
     max_attempts: 4,
     added: [{ file: 'hotel.emod', line: 9, rule: 'command-past-tense', severity: 'warning', message: 'command "HoldExtended" appears to be past tense' }],
   };
 
+  let answerEdit;
+
+  beforeEach(() => {
+    stub.answers.Edit = new Promise((resolve) => { answerEdit = resolve; });
+  });
+
   afterEach(() => {
+    answerEdit(JSON.stringify({ error: 'the test ended' }));
+    stub.answers.Edit = '{}';
     document.body.innerHTML = '';
   });
 
-  it('gives the AI panel the report that the shell emits, decoded', async () => {
+  it('shows the line of the report that the shell emits for the call that the panel waits on', async () => {
     await mountWithStatus(configuredStatus());
-    const shown = [];
-    const showAttempt = vi.spyOn(panel.AIPanel, 'showAttempt').mockImplementation((report) => shown.push(report));
+    await requestPanel();
+    sendInstruction('A guest can extend a hold once, by one more day');
+    await flush();
 
-    try {
-      await Promise.resolve(runtime.listeners['ai:progress']({ data: JSON.stringify(REPORT) })).then(flush);
-    } finally {
-      showAttempt.mockRestore();
-    }
+    await Promise.resolve(runtime.listeners['ai:progress']({ data: JSON.stringify(REPORT) })).then(flush);
 
-    expect(shown).toEqual([REPORT]);
+    expect(chatLines()).toEqual([
+      expect.stringMatching(/model/i),
+      'attempt 1 of 4: adds 1 finding',
+      expect.stringContaining('command "HoldExtended" appears to be past tense'),
+    ]);
   });
 
   it('throws nothing for a report when no AI panel is mounted', async () => {

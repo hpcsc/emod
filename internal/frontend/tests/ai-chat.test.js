@@ -166,7 +166,7 @@ describe('the chat of the AI panel', () => {
       await flush();
 
       expect(recorded.requests).toEqual([
-        { instruction: 'A guest can extend a hold once, by one more day', source: HOTEL_SOURCE, filename: 'hotel.emod' },
+        { call_number: 1, instruction: 'A guest can extend a hold once, by one more day', source: HOTEL_SOURCE, filename: 'hotel.emod' },
       ]);
     });
 
@@ -388,6 +388,139 @@ describe('the chat of the AI panel', () => {
       await flush();
 
       expect(recorded.requests.map((request) => request.instruction)).toEqual(['Add a context for billing', 'Add a context for billing']);
+    });
+  });
+
+  describe('the attempts of a call', () => {
+    const PAST_TENSE = { file: 'hotel.emod', line: 9, rule: 'command-past-tense', severity: 'warning', message: 'command "HoldExtended" appears to be past tense' };
+    const NO_REJECTION = { file: 'hotel.emod', line: 14, rule: 'no-rejection-path', severity: 'warning', message: 'command "ExtendHold" is exercised by specs but none states a rejection' };
+
+    function attemptReport(callNumber, attempt, added) {
+      return { call_number: callNumber, attempt: attempt, max_attempts: 4, added: added };
+    }
+
+    async function sendHeld(store) {
+      const held = heldEdit();
+      const chat = AIChat.mount(chatIn(), store || hotelStore(), held.edit);
+      typeInstruction('A guest can extend a hold once, by one more day');
+      sendButton().click();
+      await flush();
+
+      return { held: held, chat: chat };
+    }
+
+    it('each Send gives its call the next number', async () => {
+      const recorded = recordingEdit(hotelProposal());
+      AIChat.mount(chatIn(), hotelStore(), recorded.edit);
+      typeInstruction('A guest can extend a hold once, by one more day');
+
+      sendButton().click();
+      await flush();
+      sendButton().click();
+      await flush();
+      sendButton().click();
+      await flush();
+
+      expect(recorded.requests.map((request) => request.call_number)).toEqual([1, 2, 3]);
+    });
+
+    it('two reports of the call that the chat waits on show attempt 1 of 4 with its finding, then attempt 2 of 4 that passes the check', async () => {
+      const { chat } = await sendHeld();
+
+      chat.showAttempt(attemptReport(1, 1, [PAST_TENSE]));
+      chat.showAttempt(attemptReport(1, 2, []));
+
+      expect(chatLines()).toEqual([
+        expect.stringMatching(/model/i),
+        'attempt 1 of 4: adds 1 finding',
+        expect.stringMatching(/9.*command-past-tense.*command "HoldExtended" appears to be past tense/),
+        'attempt 2 of 4: passes the check',
+      ]);
+    });
+
+    it('an attempt that adds two findings shows the count and each finding', async () => {
+      const { chat } = await sendHeld();
+
+      chat.showAttempt(attemptReport(1, 1, [PAST_TENSE, NO_REJECTION]));
+
+      expect(chatLines().slice(1)).toEqual([
+        'attempt 1 of 4: adds 2 findings',
+        expect.stringMatching(/9.*command-past-tense.*command "HoldExtended" appears to be past tense/),
+        expect.stringMatching(/14.*no-rejection-path.*command "ExtendHold" is exercised by specs but none states a rejection/),
+      ]);
+    });
+
+    it('shows a finding of an attempt as text, also when it holds markup', async () => {
+      const { chat } = await sendHeld();
+      const markup = { file: 'hotel.emod', line: 3, rule: 'slice-without-flow', severity: 'warning', message: 'slice "<img src=x onerror=window.injected=true>" has no flow' };
+
+      chat.showAttempt(attemptReport(1, 1, [markup]));
+
+      expect({ images: chatIn().querySelectorAll('img').length, lines: chatLines().slice(1) }).toEqual({
+        images: 0,
+        lines: ['attempt 1 of 4: adds 1 finding', expect.stringContaining('slice "<img src=x onerror=window.injected=true>" has no flow')],
+      });
+    });
+
+    it('a report before any Send shows nothing', () => {
+      const chat = AIChat.mount(chatIn(), hotelStore(), recordingEdit(hotelProposal()).edit);
+
+      chat.showAttempt(attemptReport(1, 1, [PAST_TENSE]));
+
+      expect(chatLines()).toEqual([]);
+    });
+
+    it('a report of an earlier call that arrives after the next Send shows nothing, and a report of the next call shows', async () => {
+      const recorded = recordingEdit(hotelProposal());
+      const chat = AIChat.mount(chatIn(), hotelStore(), (request) => (request.call_number === 1 ? recorded.edit(request) : new Promise(() => {})));
+      typeInstruction('A guest can extend a hold once, by one more day');
+      sendButton().click();
+      await flush();
+      sendButton().click();
+      await flush();
+
+      chat.showAttempt(attemptReport(1, 1, [PAST_TENSE]));
+      const afterEarlierReport = chatLines().filter((line) => line.startsWith('attempt '));
+      chat.showAttempt(attemptReport(2, 1, []));
+
+      expect({ afterEarlierReport: afterEarlierReport, afterReport: chatLines().filter((line) => line.startsWith('attempt ')) }).toEqual({
+        afterEarlierReport: [],
+        afterReport: ['attempt 1 of 4: passes the check'],
+      });
+    });
+
+    it('the lines stay above the proposal of their call, and the next Send clears them', async () => {
+      const { held, chat } = await sendHeld();
+      chat.showAttempt(attemptReport(1, 1, [PAST_TENSE]));
+      chat.showAttempt(attemptReport(1, 2, []));
+
+      held.release(hotelProposal());
+      await flush();
+      const withProposal = shownText();
+      sendButton().click();
+      await flush();
+
+      expect({
+        attemptsBeforeNotes: withProposal.indexOf('attempt 2 of 4: passes the check') < withProposal.indexOf('Notes'),
+        attemptsWithProposal: withProposal.filter((line) => line.startsWith('attempt ')),
+        attemptsAfterNextSend: chatLines().filter((line) => line.startsWith('attempt ')),
+      }).toEqual({
+        attemptsBeforeNotes: true,
+        attemptsWithProposal: ['attempt 1 of 4: adds 1 finding', 'attempt 2 of 4: passes the check'],
+        attemptsAfterNextSend: [],
+      });
+    });
+
+    it('a report of the call that arrives after its proposal shows above the proposal', async () => {
+      const { held, chat } = await sendHeld();
+      held.release(hotelProposal());
+      await flush();
+
+      chat.showAttempt(attemptReport(1, 1, []));
+
+      const shown = shownText();
+      expect(shown.indexOf('attempt 1 of 4: passes the check')).toBeGreaterThan(-1);
+      expect(shown.indexOf('attempt 1 of 4: passes the check')).toBeLessThan(shown.indexOf('Notes'));
     });
   });
 
@@ -873,7 +1006,7 @@ describe('the chat of the AI panel', () => {
       await flush();
 
       expect(recorded.requests.slice(1)).toEqual([
-        { instruction: 'Rename the model to Hotel Group', source: HOTEL_GROUP_SOURCE, filename: 'hotel.emod' },
+        { call_number: 2, instruction: 'Rename the model to Hotel Group', source: HOTEL_GROUP_SOURCE, filename: 'hotel.emod' },
       ]);
     });
 
@@ -1205,7 +1338,7 @@ describe('the chat of the AI panel', () => {
       await flush();
 
       expect({ requests: recorded.requests.slice(1), shown: shownState() }).toEqual({
-        requests: [{ instruction: 'Rename the model to Hotel Group', source: TYPED_SOURCE, filename: 'hotel.emod' }],
+        requests: [{ call_number: 2, instruction: 'Rename the model to Hotel Group', source: TYPED_SOURCE, filename: 'hotel.emod' }],
         shown: CURRENT,
       });
     });

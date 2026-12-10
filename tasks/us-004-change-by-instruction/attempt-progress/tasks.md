@@ -209,13 +209,13 @@ passes the check. The panel gives each call its number and ignores the reports o
 of a call stay above its proposal until the next call starts.
 
 **Acceptance Criteria:**
-- [ ] Two reports of the call that the panel waits on show `attempt 1 of 4: adds 1 finding` with the
+- [x] Two reports of the call that the panel waits on show `attempt 1 of 4: adds 1 finding` with the
   finding, then `attempt 2 of 4: passes the check`.
-- [ ] A report with another call number shows nothing.
-- [ ] The lines stay with the proposal of their call, and the next Send clears them.
-- [ ] `TestServiceWireKeys` has a subtest that pairs each field that the chat reads off a report with a key
+- [x] A report with another call number shows nothing.
+- [x] The lines stay with the proposal of their call, and the next Send clears them.
+- [x] `TestServiceWireKeys` has a subtest that pairs each field that the chat reads off a report with a key
   that `internal/desktop/ai_service.go` writes, and it passes.
-- [ ] In the built app with a stand-in OpenAI chat server on port 11434 that answers a source with a new
+- [x] In the built app with a stand-in OpenAI chat server on port 11434 that answers a source with a new
   warning and then a source that passes, the two lines show in the open panel, on the screen.
 
 **Affected Files/Modules:**

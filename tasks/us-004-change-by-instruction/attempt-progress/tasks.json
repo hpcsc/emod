@@ -72,7 +72,7 @@
     },
     {
       "n": 4,
-      "done": false,
+      "done": true,
       "title": "Show a line for each attempt of the call that the panel waits on",
       "language": "JavaScript",
       "testable": true,

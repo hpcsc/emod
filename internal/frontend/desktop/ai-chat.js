@@ -49,6 +49,16 @@ const STYLE = `
   margin: 0;
   color: #7d5a00;
 }
+.ai-chat-attempts p {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.ai-chat-attempt {
+  color: #555;
+}
+.ai-chat-attempt-finding {
+  padding-left: 12px;
+}
 .ai-chat-error {
   margin: 0;
   padding: 8px 10px;
@@ -159,8 +169,10 @@ function mount(container, store, edit) {
   const runAgainButton = button('Run again on the current text', sendAgain);
 
   let calling = false;
+  let lastCallNumber = 0;
   let callState = null;
   let latestCall = null;
+  let shownAttempts = null;
   let shownProposal = null;
 
   instructionField.addEventListener('input', showWhichButtonsAreOn);
@@ -248,7 +260,8 @@ function mount(container, store, edit) {
 
   function send(instruction) {
     removeProposal();
-    latestCall = { instruction: instruction, source: store.dom.sourceInput.value, file: store.currentFile, focus: selectedFocus() };
+    removeAttempts();
+    latestCall = { number: ++lastCallNumber, instruction: instruction, source: store.dom.sourceInput.value, file: store.currentFile, focus: selectedFocus() };
     calling = true;
     showWhichButtonsAreOn();
     showCallState('ai-chat-running', 'The model is working on the instruction…');
@@ -274,6 +287,7 @@ function mount(container, store, edit) {
 
   function requestOf(call) {
     return {
+      call_number: call.number,
       instruction: call.instruction,
       source: call.source,
       filename: call.file ? call.file.name : undefined,
@@ -332,9 +346,49 @@ function mount(container, store, edit) {
     }
   }
 
-  function showAttempt() {}
+  function showAttempt(report) {
+    if (!latestCall || report.call_number !== latestCall.number) {
+      return;
+    }
+    if (!shownAttempts) {
+      shownAttempts = element('div', { className: 'ai-chat-attempts' });
+      if (shownProposal) {
+        shownProposal.view.before(shownAttempts);
+      } else {
+        chat.appendChild(shownAttempts);
+      }
+    }
+    shownAttempts.appendChild(attemptView(report));
+  }
+
+  function removeAttempts() {
+    if (shownAttempts) {
+      shownAttempts.remove();
+      shownAttempts = null;
+    }
+  }
 
   return { showAttempt: showAttempt };
+}
+
+function attemptView(report) {
+  const view = element('div');
+  view.appendChild(element('p', { className: 'ai-chat-attempt', textContent: attemptSummary(report) }));
+  report.added.forEach(function(finding) {
+    view.appendChild(element('p', { className: 'ai-chat-attempt-finding ai-chat-finding-' + Severity.of(finding), textContent: findingText(finding) }));
+  });
+
+  return view;
+}
+
+function attemptSummary(report) {
+  const attempt = 'attempt ' + report.attempt + ' of ' + report.max_attempts + ': ';
+  const findings = report.added.length;
+  if (findings === 0) {
+    return attempt + 'passes the check';
+  }
+
+  return attempt + 'adds ' + findings + (findings === 1 ? ' finding' : ' findings');
 }
 
 function proposalView(proposal, focus, decisions) {
