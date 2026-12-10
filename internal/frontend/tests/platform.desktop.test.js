@@ -1601,7 +1601,7 @@ describe('the shell asking for the AI settings', () => {
   function keySourceText() {
     return [...dialogs()[0].querySelectorAll('label')]
       .find((label) => label.textContent.startsWith('API key'))
-      .textContent.replace('API key', '');
+      .querySelector('[role="status"]').textContent;
   }
 
   beforeEach(() => {
@@ -1704,6 +1704,77 @@ describe('the shell asking for the AI settings', () => {
 
       expect(modelField().value).toBe('llama3.1');
       expect(dialogs()[0].textContent).toContain('the shell did not answer the status');
+    });
+  });
+
+  describe('clear', () => {
+    afterEach(() => {
+      document.body.innerHTML = '';
+    });
+
+    it('Clear sends the provider and the endpoint of the dialog to the service, saves nothing, and names the source of the answer', async () => {
+      stub.answers.Settings = JSON.stringify(settingsAnswer('llama3.1'));
+      stub.answers.ClearAPIKey = JSON.stringify({ source: '', variable: '', host: 'the OpenAI API' });
+      await requestSettings();
+
+      buttonNamed('Clear').click();
+      await flush();
+
+      expect(sentTo('ClearAPIKey')).toEqual([{ provider: { value: 'openai' }, endpoint: { value: '' } }]);
+      expect(sentTo('SaveSettings')).toEqual([]);
+      expect(keySourceText()).toBe('Type the API key for the OpenAI API.');
+    });
+
+    it('shows the error of an envelope that refuses the Clear, and keeps the dialog open', async () => {
+      stub.answers.Settings = JSON.stringify(settingsAnswer('llama3.1'));
+      stub.answers.ClearAPIKey = JSON.stringify({ error: 'credentials file /home/u/.config/emod/credentials.json could not be parsed' });
+      await requestSettings();
+
+      buttonNamed('Clear').click();
+      await flush();
+
+      expect(dialogs()).toHaveLength(1);
+      expect(keySourceText()).toBe('credentials file /home/u/.config/emod/credentials.json could not be parsed');
+    });
+
+    it('shows the reason when the call to clear fails', async () => {
+      stub.answers.Settings = JSON.stringify(settingsAnswer('llama3.1'));
+      stub.answers.ClearAPIKey = new Error('the shell did not answer the clear');
+      await requestSettings();
+
+      buttonNamed('Clear').click();
+      await flush();
+
+      expect(keySourceText()).toBe('the shell did not answer the clear');
+    });
+
+    it('gives the AI panel the status after an accepted Clear, so a Clear that turns AI off closes the panel', async () => {
+      await mountWithStatus(configuredStatus());
+      await requestPanel();
+      stub.answers.Settings = JSON.stringify(settingsAnswer('llama3.1'));
+      stub.answers.ClearAPIKey = JSON.stringify({ source: '', variable: '', host: 'the Anthropic API' });
+      await requestSettings();
+      const beforeClear = isPanelOpen();
+
+      stub.answers.Status = JSON.stringify(notConfiguredStatus());
+      buttonNamed('Clear').click();
+      await flush();
+
+      expect({ beforeClear: beforeClear, afterClear: isPanelOpen() }).toEqual({ beforeClear: true, afterClear: false });
+    });
+
+    it('gives the AI panel no status after a Clear that the service refuses', async () => {
+      await mountWithStatus(configuredStatus());
+      await requestPanel();
+      stub.answers.Settings = JSON.stringify(settingsAnswer('llama3.1'));
+      stub.answers.ClearAPIKey = JSON.stringify({ error: 'credentials file /home/u/.config/emod/credentials.json could not be parsed' });
+      await requestSettings();
+
+      stub.answers.Status = JSON.stringify(notConfiguredStatus());
+      buttonNamed('Clear').click();
+      await flush();
+
+      expect(isPanelOpen()).toBe(true);
     });
   });
 

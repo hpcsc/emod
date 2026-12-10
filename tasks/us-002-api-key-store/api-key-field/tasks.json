@@ -102,7 +102,7 @@
     },
     {
       "n": 5,
-      "done": false,
+      "done": true,
       "title": "Clear the API key of the provider and the host from the settings dialog",
       "language": "JavaScript",
       "testable": true,

@@ -42,6 +42,10 @@ function fieldLabelled(name) {
   return label && label.querySelector('input, select');
 }
 
+function keySourceText() {
+  return fieldLabelled('API key').closest('label').querySelector('[role="status"]').textContent;
+}
+
 function shownFields() {
   return [...dialogs()[0].querySelectorAll('label')]
     .filter((label) => getComputedStyle(label).display !== 'none')
@@ -91,7 +95,7 @@ function flush() {
 }
 
 function waitingService() {
-  const service = { saves: [], pendingSaves: [], checks: [], pendingChecks: [], sources: [], pendingSources: [] };
+  const service = { saves: [], pendingSaves: [], checks: [], pendingChecks: [], sources: [], pendingSources: [], clears: [], pendingClears: [] };
   service.saveSettings = (values) => {
     service.saves.push(values);
     return new Promise((resolve, reject) => service.pendingSaves.push({ resolve: resolve, reject: reject }));
@@ -103,6 +107,10 @@ function waitingService() {
   service.apiKeySource = (values) => {
     service.sources.push(values);
     return new Promise((resolve, reject) => service.pendingSources.push({ resolve: resolve, reject: reject }));
+  };
+  service.clearAPIKey = (values) => {
+    service.clears.push(values);
+    return new Promise((resolve, reject) => service.pendingClears.push({ resolve: resolve, reject: reject }));
   };
 
   return service;
@@ -306,9 +314,6 @@ describe('the settings dialog', () => {
       return fieldLabelled('API key');
     }
 
-    function keySourceText() {
-      return apiKeyField().closest('label').textContent.replace('API key', '');
-    }
 
     it('shows an empty password field with no spelling check and no autocomplete, at each open', () => {
       openDialog(openaiAnswer(), statusAnswer());
@@ -460,6 +465,140 @@ describe('the settings dialog', () => {
 
       expect(dialogText().split(message)).toHaveLength(2);
       expect(dialogText()).not.toContain('API key');
+    });
+  });
+
+  describe('clear', () => {
+    it('Clear sends the provider and the endpoint in the fields, also values that are not saved, and saves no setting', () => {
+      const service = waitingService();
+      openDialog(openaiAnswer(), statusAnswer(), service);
+      choose('Provider', 'anthropic');
+      type('Endpoint', 'https://gateway.example.com/anthropic');
+      type('API key', 'sk-typed-4417');
+
+      buttonNamed('Clear').click();
+
+      expect(service.clears).toEqual([{ provider: { value: 'anthropic' }, endpoint: { value: 'https://gateway.example.com/anthropic' } }]);
+      expect(service.saves).toEqual([]);
+    });
+
+    it('after an accepted Clear the field is empty and the dialog names the source that the answer gives', async () => {
+      for (const answered of [keySource('OPENAI_API_KEY', 'OPENAI_API_KEY', 'localhost:11434'), keySource('/home/u/.config/emod/credentials.json', '', 'localhost:11434')]) {
+        const service = waitingService();
+        openDialog(openaiAnswer(), statusAnswer(), service);
+        service.pendingSources[0].resolve(keySource('the OS credential store', '', 'localhost:11434'));
+        await flush();
+        type('API key', 'sk-typed-4417');
+
+        buttonNamed('Clear').click();
+        service.pendingClears[0].resolve(answered);
+        await flush();
+
+        expect([fieldLabelled('API key').value, keySourceText()]).toEqual(['', 'from ' + answered.source]);
+      }
+    });
+
+    it('after an accepted Clear the dialog asks for the key of the host when no source gives one', async () => {
+      const service = waitingService();
+      openDialog(openaiAnswer(), statusAnswer(), service);
+      service.pendingSources[0].resolve(keySource('the OS credential store', '', 'localhost:11434'));
+      await flush();
+
+      buttonNamed('Clear').click();
+      service.pendingClears[0].resolve(keySource('', '', 'localhost:11434'));
+      await flush();
+
+      expect(keySourceText()).toBe('Type the API key for localhost:11434.');
+      expect(dialogs()).toHaveLength(1);
+    });
+
+    it('a refused Clear shows the error, keeps the dialog open, and the fields keep their values', async () => {
+      const service = waitingService();
+      openDialog(openaiAnswer(), statusAnswer(), service);
+      service.pendingSources[0].resolve(keySource('the OS credential store', '', 'localhost:11434'));
+      await flush();
+      type('Model', 'qwen2.5');
+      type('API key', 'sk-typed-4417');
+
+      buttonNamed('Clear').click();
+      service.pendingClears[0].reject(new Error('credentials file /home/u/.config/emod/credentials.json could not be parsed'));
+      await flush();
+
+      expect(dialogs()).toHaveLength(1);
+      expect(keySourceText()).toBe('credentials file /home/u/.config/emod/credentials.json could not be parsed');
+      expect([...fieldValues(), fieldLabelled('API key').value]).toEqual(['openai', 'http://localhost:11434/v1', 'qwen2.5', '', 'high', 'sk-typed-4417']);
+    });
+
+    it('a Clear pressed again while a Clear runs sends no second request, and Clear sends again once the Clear is answered', async () => {
+      const service = waitingService();
+      openDialog(openaiAnswer(), statusAnswer(), service);
+
+      buttonNamed('Clear').click();
+      buttonNamed('Clear').click();
+      const whileRunning = service.clears.length;
+      service.pendingClears[0].reject(new Error('the shell did not answer the clear'));
+      await flush();
+      buttonNamed('Clear').click();
+
+      expect([whileRunning, service.clears.length]).toEqual([1, 2]);
+    });
+
+    it('does not show the answer of a Clear over the source of values that the user typed while it ran', async () => {
+      const service = waitingService();
+      openDialog(openaiAnswer(), statusAnswer(), service);
+      buttonNamed('Clear').click();
+      type('Endpoint', 'https://gateway.example.com/v1');
+
+      service.pendingSources[1].resolve(keySource('the OS credential store', '', 'gateway.example.com'));
+      await flush();
+      service.pendingClears[0].resolve(keySource('', '', 'localhost:11434'));
+      await flush();
+
+      expect(keySourceText()).toBe('from the OS credential store');
+    });
+
+    it('keeps a key that the user typed while the Clear ran', async () => {
+      const service = waitingService();
+      openDialog(openaiAnswer(), statusAnswer(), service);
+      type('API key', 'sk-typed-before-4417');
+
+      buttonNamed('Clear').click();
+      type('API key', 'sk-typed-after-6658');
+      service.pendingClears[0].resolve(keySource('', '', 'localhost:11434'));
+      await flush();
+
+      expect(fieldLabelled('API key').value).toBe('sk-typed-after-6658');
+    });
+
+    it('does not show the answer of a source call asked before the Clear over the answer of the Clear', async () => {
+      const service = waitingService();
+      openDialog(openaiAnswer(), statusAnswer(), service);
+      buttonNamed('Clear').click();
+
+      service.pendingClears[0].resolve(keySource('', '', 'localhost:11434'));
+      await flush();
+      service.pendingSources[0].resolve(keySource('the OS credential store', '', 'localhost:11434'));
+      await flush();
+
+      expect(keySourceText()).toBe('Type the API key for localhost:11434.');
+    });
+
+    it('a dialog whose configuration refuses the settings offers Clear and names the source that its answer gives', async () => {
+      const service = waitingService();
+      openDialog(openaiAnswer(), { error: 'EMOD_AI_EFFORT has an invalid value "ultra"' }, service);
+
+      buttonNamed('Clear').click();
+      service.pendingClears[0].resolve(keySource('', '', 'localhost:11434'));
+      await flush();
+
+      expect(keySourceText()).toBe('Type the API key for localhost:11434.');
+    });
+
+    it('a dialog with the error of the settings offers no Clear', () => {
+      openDialog({ error: 'reading config file /x: is a directory' }, statusAnswer(), waitingService());
+
+      expect(buttonNamed('Clear')).toBeUndefined();
+      expect(buttonNamed('Close')).toBeDefined();
     });
   });
 

@@ -68,6 +68,14 @@ const STYLE = `
 .ai-settings-key-source code {
   font-family: "SF Mono", "Fira Code", Menlo, Consolas, monospace;
 }
+.ai-settings-api-key-entry {
+  display: flex;
+  gap: 6px;
+  min-width: 0;
+}
+.ai-settings-api-key-entry input {
+  flex: 1;
+}
 .ai-settings-error {
   margin: 0;
   padding: 8px 10px;
@@ -111,7 +119,7 @@ const STYLE = `
   gap: 8px;
   margin-top: 16px;
 }
-.ai-settings-actions button {
+.ai-settings button {
   padding: 4px 16px;
   border: 1px solid #c8c8c8;
   border-radius: 4px;
@@ -120,7 +128,7 @@ const STYLE = `
   font: inherit;
   cursor: pointer;
 }
-.ai-settings-actions button:hover {
+.ai-settings button:hover {
   background: #ebebeb;
 }
 `;
@@ -151,8 +159,10 @@ function addDialog(settings, status, service) {
   if (settings.error) {
     dialog.appendChild(element('p', { className: 'ai-settings-error', textContent: settings.error }));
   } else {
-    controls = addFields(dialog, settings);
-    addAPIKeySource(dialog, status, controls, service);
+    const apiKey = apiKeyRow();
+    controls = addFields(dialog, settings, apiKey);
+    const showLatest = addAPIKeySource(dialog, status, controls, apiKey, service);
+    addClearButton(apiKey, controls, service, showLatest);
   }
 
   const actions = element('div', { className: 'ai-settings-actions' });
@@ -286,7 +296,7 @@ function addSaveButton(dialog, actions, controls, service, close) {
   }
 }
 
-function addFields(dialog, settings) {
+function addFields(dialog, settings, apiKey) {
   const provider = fieldRow(PROVIDER_FIELD, settings.provider);
   dialog.appendChild(provider.row);
 
@@ -297,7 +307,6 @@ function addFields(dialog, settings) {
     return { field: field, row: added.row, control: added.control };
   });
 
-  const apiKey = apiKeyRow();
   dialog.appendChild(apiKey.row);
 
   function showFieldsOfChosenProvider() {
@@ -323,6 +332,7 @@ function addFields(dialog, settings) {
 function apiKeyRow() {
   const label = element('label');
   label.appendChild(element('span', { textContent: 'API key' }));
+  const entry = element('span', { className: 'ai-settings-api-key-entry' });
   const fieldControl = element('input', {
     type: 'password',
     name: 'api_key',
@@ -330,60 +340,93 @@ function apiKeyRow() {
     spellcheck: false,
     autocomplete: 'off',
   });
-  label.appendChild(fieldControl);
+  entry.appendChild(fieldControl);
+  label.appendChild(entry);
+  const sourceLine = element('span', { className: 'ai-settings-key-source' });
+  sourceLine.setAttribute('role', 'status');
+  label.appendChild(sourceLine);
 
-  return { row: label, control: fieldControl };
+  return { row: label, entry: entry, control: fieldControl, sourceLine: sourceLine };
 }
 
-function addAPIKeySource(dialog, status, controls, service) {
-  if (status.error) {
-    dialog.appendChild(element('p', { className: 'ai-settings-error', textContent: status.error }));
-    return;
-  }
-
-  const source = element('span', { className: 'ai-settings-key-source' });
-  controls.api_key.parentNode.appendChild(source);
-
+function addAPIKeySource(dialog, status, controls, apiKey, service) {
   let asked = 0;
 
-  function askSource() {
+  function showLatest(call) {
     asked++;
     const askedAt = asked;
 
-    return service.apiKeySource({
-      provider: { value: controls.provider.value },
-      endpoint: { value: controls.endpoint.value },
-    }).then(function(keySource) {
+    return call.then(function(keySource) {
       if (askedAt === asked) {
         showKeySource(keySource);
       }
     }, function(err) {
       if (askedAt === asked) {
-        source.className = 'ai-settings-key-source failed';
-        source.textContent = err.message || String(err);
+        apiKey.sourceLine.className = 'ai-settings-key-source failed';
+        apiKey.sourceLine.textContent = err.message || String(err);
       }
     });
   }
 
+  function askSource() {
+    return showLatest(service.apiKeySource(providerAndEndpoint(controls)));
+  }
+
   function showKeySource(keySource) {
-    source.className = 'ai-settings-key-source';
-    controls.api_key.readOnly = Boolean(keySource.variable);
+    const sourceLine = apiKey.sourceLine;
+    sourceLine.className = 'ai-settings-key-source';
+    apiKey.control.readOnly = Boolean(keySource.variable);
     if (keySource.variable) {
-      controls.api_key.value = '';
-      source.textContent = 'from ';
-      source.appendChild(element('code', { textContent: keySource.variable }));
+      apiKey.control.value = '';
+      sourceLine.textContent = 'from ';
+      sourceLine.appendChild(element('code', { textContent: keySource.variable }));
     } else if (keySource.source) {
-      source.textContent = 'from ' + keySource.source;
+      sourceLine.textContent = 'from ' + keySource.source;
     } else if (keySource.host) {
-      source.textContent = 'Type the API key for ' + keySource.host + '.';
+      sourceLine.textContent = 'Type the API key for ' + keySource.host + '.';
     } else {
-      source.textContent = 'Type the API key.';
+      sourceLine.textContent = 'Type the API key.';
     }
   }
 
+  if (status.error) {
+    dialog.appendChild(element('p', { className: 'ai-settings-error', textContent: status.error }));
+    return showLatest;
+  }
   controls.provider.addEventListener('change', askSource);
   controls.endpoint.addEventListener('input', askSource);
   askSource();
+
+  return showLatest;
+}
+
+function addClearButton(apiKey, controls, service, showLatest) {
+  const clearButton = element('button', { type: 'button', textContent: 'Clear' });
+  clearButton.addEventListener('click', clear);
+  apiKey.entry.appendChild(clearButton);
+
+  let clearing = false;
+
+  function clear() {
+    if (clearing) {
+      return undefined;
+    }
+    clearing = true;
+    const typedAtClear = apiKey.control.value;
+
+    return showLatest(service.clearAPIKey(providerAndEndpoint(controls)).then(function(keySource) {
+      if (apiKey.control.value === typedAtClear) {
+        apiKey.control.value = '';
+      }
+      return keySource;
+    })).finally(function() {
+      clearing = false;
+    });
+  }
+}
+
+function providerAndEndpoint(controls) {
+  return { provider: { value: controls.provider.value }, endpoint: { value: controls.endpoint.value } };
 }
 
 function chosenProvider(providerControl, settings) {

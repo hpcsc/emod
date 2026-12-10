@@ -336,13 +336,13 @@ refused Clear shows its error, and the dialog stays open. `platform.desktop.js` 
 `clearAPIKey`.
 
 **Acceptance Criteria:**
-- [ ] Clear sends the provider and the endpoint in the fields, also values that are not saved, and saves
+- [x] Clear sends the provider and the endpoint in the fields, also values that are not saved, and saves
   no setting.
-- [ ] After an accepted Clear, the field is empty and the dialog names the source that the answer gives,
+- [x] After an accepted Clear, the field is empty and the dialog names the source that the answer gives,
   or asks for the key of the host.
-- [ ] A refused Clear shows the error, and the fields keep their values.
-- [ ] A Clear pressed again while a Clear runs sends no second request.
-- [ ] A dialog with the error of the settings offers no Clear.
+- [x] A refused Clear shows the error, and the fields keep their values.
+- [x] A Clear pressed again while a Clear runs sends no second request.
+- [x] A dialog with the error of the settings offers no Clear.
 
 **Affected Files/Modules:**
 - `internal/frontend/desktop/ai-settings.js` — the Clear button

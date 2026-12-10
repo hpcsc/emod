@@ -573,7 +573,7 @@ Events.On('ai:settings-requested', openSettings);
 
 function openSettings() {
   return Promise.all([answerOf(AIService.Settings()), answerOf(AIService.Status())]).then(function(answers) {
-    AISettings.openDialog(answers[0], answers[1], { saveSettings: saveSettings, checkSettings: checkSettings, apiKeySource: apiKeySource });
+    AISettings.openDialog(answers[0], answers[1], { saveSettings: saveSettings, checkSettings: checkSettings, apiKeySource: apiKeySource, clearAPIKey: clearAPIKey });
   });
 }
 
@@ -600,6 +600,20 @@ function apiKeySource(values) {
       throw new Error(keySource.error);
     }
     return keySource;
+  });
+}
+
+function clearAPIKey(values) {
+  return AIService.ClearAPIKey(JSON.stringify(values)).then(function(raw) {
+    const keySource = JSON.parse(raw);
+    if (keySource.error) {
+      throw new Error(keySource.error);
+    }
+    return answerOf(AIService.Status()).then(function(status) {
+      AIPanel.showStatus(status);
+
+      return keySource;
+    });
   });
 }
 
