@@ -412,6 +412,59 @@ func TestPropose(t *testing.T) {
 		})
 	})
 
+	t.Run("progress", func(t *testing.T) {
+		t.Run("an answer that adds a warning, then an answer that passes, report attempt 1 of 4 with the warning before the second request, then attempt 2 of 4 with no diagnostic", func(t *testing.T) {
+			warnings := oracle.Check(pastTenseSource, filename)
+			require.Len(t, warnings, 1)
+			model := llm.NewFake(answer(fenced(pastTenseSource), 1000, 200), answer(fenced(currencySource), 1400, 250))
+			type reported struct {
+				attempt       edit.Attempt
+				requestsSoFar int
+			}
+			var reports []reported
+
+			_, err := edit.Propose(context.Background(), model, llm.EffortMedium, addCurrency(),
+				edit.WithProgress(func(attempt edit.Attempt) {
+					reports = append(reports, reported{attempt: attempt, requestsSoFar: len(model.Requests())})
+				}))
+			require.NoError(t, err)
+
+			require.Equal(t, []reported{
+				{attempt: edit.Attempt{Number: 1, MaxAttempts: 4, Added: warnings}, requestsSoFar: 1},
+				{attempt: edit.Attempt{Number: 2, MaxAttempts: 4}, requestsSoFar: 2},
+			}, reports)
+		})
+
+		t.Run("an answer that keeps a finding of the source before the change reports its attempt with no diagnostic", func(t *testing.T) {
+			require.NotEmpty(t, oracle.Check(warnedCurrencySource, filename))
+			model := llm.NewFake(answer(fenced(warnedCurrencySource), 700, 90))
+			var attempts []edit.Attempt
+
+			_, err := edit.Propose(context.Background(), model, llm.EffortMedium,
+				edit.Request{Instruction: "Add the currency of the payment.", Source: warnedSource, Filename: filename},
+				edit.WithProgress(func(attempt edit.Attempt) { attempts = append(attempts, attempt) }))
+			require.NoError(t, err)
+
+			require.Equal(t, []edit.Attempt{
+				{Number: 1, MaxAttempts: 4},
+			}, attempts)
+		})
+
+		t.Run("a model call that fails reports no attempt for that call", func(t *testing.T) {
+			warnings := oracle.Check(pastTenseSource, filename)
+			model := llm.NewFake(answer(fenced(pastTenseSource), 1000, 200)).WithError(errors.New("the provider is unavailable"))
+			var attempts []edit.Attempt
+
+			_, err := edit.Propose(context.Background(), model, llm.EffortMedium, addCurrency(),
+				edit.WithProgress(func(attempt edit.Attempt) { attempts = append(attempts, attempt) }))
+			require.Error(t, err)
+
+			require.Equal(t, []edit.Attempt{
+				{Number: 1, MaxAttempts: 4, Added: warnings},
+			}, attempts)
+		})
+	})
+
 	t.Run("failure", func(t *testing.T) {
 		t.Run("a model call that fails answers its error and the tokens of each earlier call and of the failed one", func(t *testing.T) {
 			unavailable := errors.New("the provider is unavailable")

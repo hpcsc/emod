@@ -39,13 +39,38 @@ type Proposal struct {
 	Usage     llm.Usage
 }
 
-func Propose(ctx context.Context, model llm.Model, effort llm.Effort, request Request) (Proposal, error) {
+type Attempt struct {
+	Number      int
+	MaxAttempts int
+	Added       []*diagnostic.Entry
+}
+
+type Option func(*options)
+
+type options struct {
+	progress func(Attempt)
+}
+
+func WithProgress(report func(Attempt)) Option {
+	return func(o *options) {
+		o.progress = report
+	}
+}
+
+func Propose(ctx context.Context, model llm.Model, effort llm.Effort, request Request, opts ...Option) (Proposal, error) {
+	settings := options{progress: func(Attempt) {}}
+	for _, opt := range opts {
+		opt(&settings)
+	}
+
 	sent, baseline := oracle.Run(request.Source, request.Filename)
 	outcome, err := repair.Generate(ctx, model, llm.GenerateRequest{
 		System:   grounding.Text() + "\n" + editPrompt,
 		Messages: []llm.Message{{Role: "user", Content: userTurn(request)}},
 		Effort:   effort,
-	}, maxAttempts, repair.WithBaseline(baseline))
+	}, maxAttempts, repair.WithBaseline(baseline), repair.WithProgress(func(attempt repair.Attempt) {
+		settings.progress(Attempt{Number: attempt.Number, MaxAttempts: attempt.MaxAttempts, Added: relabeled(attempt.Diagnostics, request.Filename)})
+	}))
 	if err != nil {
 		return Proposal{Usage: outcome.Usage}, err
 	}

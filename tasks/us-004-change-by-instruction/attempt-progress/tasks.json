@@ -5,7 +5,7 @@
   "tasks": [
     {
       "n": 1,
-      "done": false,
+      "done": true,
       "title": "Report each attempt of a proposal as it ends",
       "language": "Go",
       "testable": true,

@@ -95,11 +95,11 @@ of its repair loop as the attempt ends: the number, the bound and the diagnostic
 attempt adds to the text before the change. With no option it reports nothing, as today.
 
 **Acceptance Criteria:**
-- [ ] A model that answers a source with a new warning, then a source that passes, reports two attempts:
+- [x] A model that answers a source with a new warning, then a source that passes, reports two attempts:
   attempt 1 of 4 with the warning, then attempt 2 of 4 with no diagnostic.
-- [ ] A source that keeps a finding of the text before the change reports that attempt with no diagnostic.
-- [ ] A model call that fails reports no attempt for that call.
-- [ ] With no option, `edit.Propose` answers as before.
+- [x] A source that keeps a finding of the text before the change reports that attempt with no diagnostic.
+- [x] A model call that fails reports no attempt for that call.
+- [x] With no option, `edit.Propose` answers as before.
 
 **Affected Files/Modules:**
 - `internal/ai/edit/edit.go` — `Option` and `WithProgress`
