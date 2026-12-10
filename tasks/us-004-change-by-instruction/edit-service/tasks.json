@@ -65,7 +65,7 @@
     },
     {
       "n": 4,
-      "done": false,
+      "done": true,
       "title": "Gather the text that teaches a model the emod language",
       "language": "Go",
       "testable": true,

@@ -246,9 +246,9 @@ emod, each lint rule with its name and its description, and each example model w
 description and its source. A prompt of an AI feature can start with it. It reads nothing from the disk.
 
 **Acceptance Criteria:**
-- [ ] The text holds the CUE schema, the name and the description of each rule of `linter.Rules()`, and the
+- [x] The text holds the CUE schema, the name and the description of each rule of `linter.Rules()`, and the
   name, the description and the source of each model of `examples.All()`.
-- [ ] No leaf pins the sentences that join them.
+- [x] No leaf pins the sentences that join them.
 
 **Affected Files/Modules:**
 - `internal/ai/grounding/grounding.go` — new
