@@ -159,8 +159,8 @@ store.
 - [x] `internal/llm/config` builds with cgo off for linux, darwin and windows.
 
 **Affected Files/Modules:**
-- `internal/llm/config/keystore.go` — new: `KeyStore`, `NewKeyStore`, `CredentialsPath`, `KeyStore.Key`
-- `internal/llm/config/keystore_test.go` — new: `TestKeyStore`; each leaf that reaches the OS credential
+- `internal/llm/config/key_store.go` — new: `KeyStore`, `NewKeyStore`, `CredentialsPath`, `KeyStore.Key`
+- `internal/llm/config/key_store_test.go` — new: `TestKeyStore`; each leaf that reaches the OS credential
   store calls `keyring.MockInit` or `keyring.MockInitWithError` first
 - `internal/llm/isolation_test.go` — the guard that only the configuration imports the library
 - `go.mod` — `github.com/zalando/go-keyring` moves to the direct requirements (written by `go mod tidy`)

@@ -18,8 +18,8 @@
       ],
       "depends_on": [],
       "affected_files": [
-        "internal/llm/config/keystore.go",
-        "internal/llm/config/keystore_test.go",
+        "internal/llm/config/key_store.go",
+        "internal/llm/config/key_store_test.go",
         "internal/llm/isolation_test.go",
         "go.mod"
       ]
