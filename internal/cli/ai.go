@@ -22,9 +22,6 @@ then from the key store: the OS credential store under the service emod, then th
 in ~/.config/emod/credentials.json. The key store keeps one key for each provider and host,
 under a name such as anthropic/api.anthropic.com, and a key there turns AI on.`
 
-const outsideTestedTier = `Notice: emod tests its AI features on Claude through the anthropic provider. With this provider,
-emod checks the structure of each answer, but it does not measure the quality of the judgement.`
-
 const smokeAttempts = 3
 
 const smokeSystem = "You write event models in the emod language. Answer with one emod source and nothing else.\n" +
@@ -71,8 +68,8 @@ func RunAI(ctx context.Context, loadConfig func() (config.Config, error), connec
 	}
 
 	printSettings(cfg)
-	if !cfg.InTestedTier() {
-		fmt.Println(outsideTestedTier)
+	if notice := cfg.TestedTierNotice(); notice != "" {
+		fmt.Println(notice)
 	}
 
 	model, err := connect(ctx, cfg)

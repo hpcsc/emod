@@ -97,11 +97,11 @@ tier, and an empty text inside it. The text is the text that `emod ai` prints to
 notice through it, and its output does not change. `internal/cli` holds no copy of the text.
 
 **Acceptance Criteria:**
-- [ ] An `openai` configuration answers the notice, with the text written in the test. An `anthropic`
+- [x] An `openai` configuration answers the notice, with the text written in the test. An `anthropic`
   configuration answers an empty text.
-- [ ] `TestAI` passes with no change to its expected values.
-- [ ] `internal/cli` holds no copy of the notice.
-- [ ] `TestIsolation` of `internal/llm` passes.
+- [x] `TestAI` passes with no change to its expected values.
+- [x] `internal/cli` holds no copy of the notice.
+- [x] `TestIsolation` of `internal/llm` passes.
 
 **Affected Files/Modules:**
 - `internal/llm/config/config.go` — `TestedTierNotice`, with the text of the notice

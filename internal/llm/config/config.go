@@ -26,6 +26,9 @@ const (
 	defaultAnthropicModel      = "claude-opus-4-8"
 	defaultAnthropicCheapModel = "claude-haiku-4-5"
 	defaultEffort              = llm.EffortMedium
+
+	testedTierNotice = `Notice: emod tests its AI features on Claude through the anthropic provider. With this provider,
+emod checks the structure of each answer, but it does not measure the quality of the judgement.`
 )
 
 var apiKeyVariables = map[string]string{
@@ -74,6 +77,13 @@ func (c Config) Host() string {
 
 func (c Config) InTestedTier() bool {
 	return c.Provider == ProviderAnthropic
+}
+
+func (c Config) TestedTierNotice() string {
+	if c.InTestedTier() {
+		return ""
+	}
+	return testedTierNotice
 }
 
 type Setting struct {

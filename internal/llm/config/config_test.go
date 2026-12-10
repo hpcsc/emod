@@ -49,6 +49,19 @@ func TestConfig(t *testing.T) {
 
 			require.Equal(t, map[string]bool{"anthropic": true, "openai": false}, tested)
 		})
+
+		t.Run("a provider outside the tested tier answers the notice, and the anthropic provider answers no notice", func(t *testing.T) {
+			notices := map[string]string{}
+			for _, provider := range []string{config.ProviderAnthropic, config.ProviderOpenAI} {
+				notices[provider] = config.Config{Provider: provider}.TestedTierNotice()
+			}
+
+			require.Equal(t, map[string]string{
+				"anthropic": "",
+				"openai": "Notice: emod tests its AI features on Claude through the anthropic provider. With this provider,\n" +
+					"emod checks the structure of each answer, but it does not measure the quality of the judgement.",
+			}, notices)
+		})
 	})
 }
 
