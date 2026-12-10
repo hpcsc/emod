@@ -5,6 +5,7 @@
 // own frontend directory as platform.js.
 import { Application, Dialogs, Events, System, Window } from '/wails/runtime.js';
 import { AIService, FileService, ModelService, OpenFileWatch, OpenRequests, RecentFiles, WindowService } from '../bindings/github.com/hpcsc/emod/internal/desktop/index.js';
+import { AIPanel } from './ai-panel.js';
 import { AISettings } from './ai-settings.js';
 
 // The Go core is linked into the binary, so there is nothing to fetch and
@@ -553,6 +554,10 @@ function initialState() {
   return Promise.resolve(null);
 }
 
+function mountAiPanel() {
+  AIPanel.mount();
+}
+
 Events.On('ai:settings-requested', openSettings);
 
 function openSettings() {
@@ -587,4 +592,4 @@ function saveSettings(values) {
   });
 }
 
-export { parseEmod, exportEmod, applyDiagram, tokenizeEmod, droppedFiles, saveFile, setWindowTitle, setWindowModified, rememberOpenedFile, watchOpenFile, resolveUnsavedEdits, resolveExternalChange, onFileOpened, onFilesDropped, onSaveRequested, onLeaveRequested, onOpenFileChanged, initialState, ready, isReady };
+export { parseEmod, exportEmod, applyDiagram, tokenizeEmod, droppedFiles, saveFile, setWindowTitle, setWindowModified, rememberOpenedFile, watchOpenFile, resolveUnsavedEdits, resolveExternalChange, onFileOpened, onFilesDropped, onSaveRequested, onLeaveRequested, onOpenFileChanged, initialState, mountAiPanel, ready, isReady };

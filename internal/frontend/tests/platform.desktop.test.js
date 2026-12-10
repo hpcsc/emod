@@ -1436,6 +1436,25 @@ describe('starting up', () => {
   });
 });
 
+describe('mounting the AI panel', () => {
+  afterEach(() => {
+    document.body.innerHTML = '';
+  });
+
+  it('adds the AI panel beside the diagram, closed', () => {
+    document.body.innerHTML = '<header></header><div id="canvas-container"></div><div id="stats"></div>';
+
+    desktop.mountAiPanel({ dom: {} });
+
+    const panels = [...document.querySelectorAll('aside')];
+    expect(panels.map((panel) => ({
+      title: panel.textContent,
+      open: getComputedStyle(panel).display !== 'none',
+      besideDiagram: panel.parentElement === document.getElementById('canvas-container').parentElement,
+    }))).toEqual([{ title: 'AI', open: false, besideDiagram: true }]);
+  });
+});
+
 describe('the shell asking for the AI settings', () => {
   function settingsAnswer(model) {
     const setting = (value, defaultValue) => ({ value: value, variable: '', default: defaultValue, defaults: { anthropic: defaultValue, openai: defaultValue } });

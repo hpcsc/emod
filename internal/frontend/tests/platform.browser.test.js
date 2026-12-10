@@ -235,6 +235,21 @@ describe('asking which version to keep after a change on disk', () => {
   });
 });
 
+describe('mounting the AI panel', () => {
+  afterEach(() => {
+    document.body.innerHTML = '';
+  });
+
+  it('leaves the page exactly as it was, because the web viewer has no AI', () => {
+    document.body.innerHTML = '<header></header><div id="canvas-container"></div><div id="stats"></div>';
+    const before = { body: document.body.innerHTML, head: document.head.innerHTML };
+
+    browser.mountAiPanel({ dom: {} });
+
+    expect({ body: document.body.innerHTML, head: document.head.innerHTML }).toEqual(before);
+  });
+});
+
 describe('the unsaved-edits marker', () => {
   it('leaves the page exactly as it was, having no window of its own to mark', () => {
     browser.setWindowTitle('hotel.emod — Emod Diagram Viewer');

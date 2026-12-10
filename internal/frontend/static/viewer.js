@@ -11,7 +11,7 @@ import { Model } from './model.js';
 import { bus } from './bus.js';
 import { Export } from './emod-export.js';
 import { REVALIDATE_PAUSE_MS } from './config.js';
-import { ready, isReady, applyDiagram, tokenizeEmod, droppedFiles, saveFile, setWindowTitle, setWindowModified, rememberOpenedFile, watchOpenFile, resolveUnsavedEdits, resolveExternalChange, onFileOpened, onFilesDropped, onSaveRequested, onLeaveRequested, onOpenFileChanged, initialState } from './platform.js';
+import { ready, isReady, applyDiagram, tokenizeEmod, droppedFiles, saveFile, setWindowTitle, setWindowModified, rememberOpenedFile, watchOpenFile, resolveUnsavedEdits, resolveExternalChange, onFileOpened, onFilesDropped, onSaveRequested, onLeaveRequested, onOpenFileChanged, initialState, mountAiPanel } from './platform.js';
 
 const POINTER_RELEASE_CHECK_MS = 50;
 
@@ -190,6 +190,7 @@ function init() {
   store.dom.conflictMessage = document.getElementById("conflict-message");
   store.dom.keepDiagramEditsBtn = document.getElementById("keep-diagram-edits");
   store.dom.keepSourceEditsBtn = document.getElementById("keep-source-edits");
+  mountAiPanel(store);
 
   Interaction.initEventListeners(store);
   UI.initDelegation(store);

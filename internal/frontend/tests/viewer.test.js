@@ -96,6 +96,7 @@ vi.mock('../static/platform.js', () => ({
     externalChangeAsked.push(name);
     return externalChangeAnswerer ? externalChangeAnswerer() : Promise.resolve(externalChangeAnswer);
   }),
+  mountAiPanel: vi.fn(),
   onFileOpened: vi.fn((handler) => { deliverFile = handler; }),
   onFilesDropped: vi.fn((handler) => { deliverDroppedFiles = handler; }),
   droppedFiles: vi.fn((dataTransfer) => Array.from(dataTransfer.files).map((file) => ({
@@ -4510,6 +4511,19 @@ describe('what the viewer says it has opened', () => {
   });
 });
 
+describe('the AI panel', () => {
+  it('asks the host one time to mount the AI panel as the page starts, with the store that holds the page', async () => {
+    platform.mountAiPanel.mockClear();
+    let svgAtMount = null;
+    platform.mountAiPanel.mockImplementationOnce((store) => { svgAtMount = store.dom.svg; });
+
+    await startEmpty();
+
+    expect({ calls: platform.mountAiPanel.mock.calls.length, svg: svgAtMount })
+      .toEqual({ calls: 1, svg: document.getElementById('diagram-canvas') });
+  });
+});
+
 // The host watches one file for other programs' writes, and only the viewer
 // knows which file is open: it says so every time it commits one.
 describe('what the viewer asks the host to watch', () => {
@@ -7268,6 +7282,40 @@ describe('only the desktop implementation reaches the host', () => {
   });
 });
 
+// The web bundle and the CLI's server ship static/ wholesale, so a shared file
+// that names a desktop AI module or the AI service puts AI code in the web viewer.
+describe('only the desktop app holds AI code', () => {
+  const files = readdirSync(resolve(__dirname, '../static'));
+  const aiNames = ['ai-panel.js', 'ai-settings.js', 'AIService'];
+  const desktopImport = /['"][^'"\n]*\/desktop\/[^'"\n]*['"]/;
+
+  it('scans the page and every shared module, so the check below is not scanning nothing', () => {
+    expect(files).toEqual(expect.arrayContaining(['viewer.html', 'viewer.js', 'platform.js', 'platform.browser.js']));
+  });
+
+  it('holds no copy of a desktop module', () => {
+    const desktopModules = readdirSync(resolve(__dirname, '../desktop'));
+
+    expect(desktopModules).toEqual(expect.arrayContaining(['ai-panel.js', 'ai-settings.js', 'platform.desktop.js']));
+    expect(files.filter((file) => desktopModules.includes(file))).toEqual([]);
+  });
+
+  it.each(files)('%s names no AI module of the desktop app, and imports no desktop module', (file) => {
+    const src = readFileSync(resolve(__dirname, '../static', file), 'utf-8');
+
+    aiNames.forEach((name) => expect(src).not.toContain(name));
+    expect(src).not.toMatch(desktopImport);
+  });
+
+  it('is checking for names and imports that the desktop modules and their tests hold', () => {
+    const desktop = readFileSync(resolve(__dirname, '../desktop/platform.desktop.js'), 'utf-8');
+    const panelTest = readFileSync(resolve(__dirname, 'ai-panel.test.js'), 'utf-8');
+
+    aiNames.forEach((name) => expect(desktop).toContain(name));
+    expect(panelTest).toMatch(desktopImport);
+  });
+});
+
 // The seam is written three times — the contract and its two implementations —
 // and the shared modules import names from it by hand. A name added to one copy
 // and used by a shared module gives the distribution built from the other copy a
@@ -7291,7 +7339,7 @@ describe('the platform seam has one contract', () => {
 
   it('names every host operation the shared modules reach for', () => {
     expect(contract).toEqual(
-      ['applyDiagram', 'droppedFiles', 'exportEmod', 'initialState', 'isReady', 'onFileOpened', 'onFilesDropped',
+      ['applyDiagram', 'droppedFiles', 'exportEmod', 'initialState', 'isReady', 'mountAiPanel', 'onFileOpened', 'onFilesDropped',
        'onLeaveRequested', 'onOpenFileChanged', 'onSaveRequested', 'parseEmod', 'ready', 'rememberOpenedFile',
        'resolveExternalChange', 'resolveUnsavedEdits', 'saveFile', 'setWindowModified', 'setWindowTitle', 'tokenizeEmod', 'watchOpenFile'],
     );

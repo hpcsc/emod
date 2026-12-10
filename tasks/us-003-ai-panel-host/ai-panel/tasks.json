@@ -27,7 +27,7 @@
     },
     {
       "n": 2,
-      "done": false,
+      "done": true,
       "title": "Mount the AI panel through the platform seam, in the desktop app only",
       "language": "JavaScript",
       "testable": true,

@@ -171,17 +171,17 @@ and its `mountAiPanel` mounts the panel, closed. `build:desktop` copies `ai-pane
 hold no AI code, and show no AI panel.
 
 **Acceptance Criteria:**
-- [ ] At start, the viewer calls `mountAiPanel` one time, with its store.
-- [ ] The contract, the browser implementation and the desktop implementation export the same names,
+- [x] At start, the viewer calls `mountAiPanel` one time, with its store.
+- [x] The contract, the browser implementation and the desktop implementation export the same names,
   with `mountAiPanel` among them.
-- [ ] The browser `mountAiPanel` leaves the page as it was.
-- [ ] The desktop `mountAiPanel` adds the panel, closed.
-- [ ] A guard fails when a file of `internal/frontend/static/` names `ai-panel.js`, `ai-settings.js` or
+- [x] The browser `mountAiPanel` leaves the page as it was.
+- [x] The desktop `mountAiPanel` adds the panel, closed.
+- [x] A guard fails when a file of `internal/frontend/static/` names `ai-panel.js`, `ai-settings.js` or
   `AIService`, or imports a module from `internal/frontend/desktop/`. The guard also checks that the
   desktop modules hold these names, so it cannot pass by checking for text that no file holds.
-- [ ] `TestFrontendAssembly` passes with `ai-panel.js` imported from `platform.desktop.js`.
+- [x] `TestFrontendAssembly` passes with `ai-panel.js` imported from `platform.desktop.js`.
   `TestDesktopIsolation` passes with no change.
-- [ ] After `task build:web`, no file of `web/` is `ai-panel.js` or `ai-settings.js`.
+- [x] After `task build:web`, no file of `web/` is `ai-panel.js` or `ai-settings.js`.
 
 **Affected Files/Modules:**
 - `internal/frontend/static/platform.js` — `mountAiPanel` in the contract
