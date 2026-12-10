@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeEach, afterEach } from 'vitest';
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { AIChat } from '../desktop/ai-chat.js';
 import { bus } from '../static/bus.js';
 
@@ -139,6 +139,30 @@ const UNKNOWN_EVENT = { file: '', line: 12, rule: 'known-event', severity: 'erro
 
 function namedButton(name) {
   return [...chatIn().querySelectorAll('button')].find((button) => button.textContent.startsWith(name));
+}
+
+const TYPED_SOURCE = HOTEL_SOURCE + '\ncontext "Billing" {\n}\n';
+
+function writeSourcePanel(store, text) {
+  store.dom.sourceInput.value = text;
+  bus.emit('source:changed', { store: store });
+}
+
+function openFile(store, file) {
+  writeSourcePanel(store, file.content);
+  store.currentFile = file;
+  bus.emit('model:updated', { store: store });
+}
+
+function saveAt(store, file) {
+  const previousFile = store.currentFile;
+  store.currentFile = file;
+  bus.emit('model:saved', { store: store, previousFile: previousFile });
+}
+
+function showDiagramEdit(store, state) {
+  Object.assign(store, state);
+  bus.emit('diagram-edit:changed', { store: store });
 }
 
 let applies = [];
@@ -991,6 +1015,205 @@ describe('the chat of the AI panel', () => {
     });
   });
 
+  describe('undo', () => {
+    const HOTEL_GROUP_WITH_BILLING = HOTEL_GROUP_SOURCE + '\ncontext "Billing" {\n}\n';
+    const HOTEL_GROUP_WITH_PAYMENTS = HOTEL_GROUP_WITH_BILLING + '\ncontext "Payments" {\n}\n';
+
+    let viewerStandIn = null;
+
+    afterEach(() => {
+      bus.off('ai:apply', viewerStandIn);
+    });
+
+    function writeEachApplyInto(store) {
+      viewerStandIn = (event) => {
+        if (event.store === store) {
+          writeSourcePanel(store, event.source);
+        }
+      };
+      bus.on('ai:apply', viewerStandIn);
+    }
+
+    function chatAnswering(store, sources) {
+      const requests = [];
+      const answers = sources.slice();
+      writeEachApplyInto(store);
+      const chat = AIChat.mount(chatIn(), store, (request) => {
+        requests.push(request);
+
+        return Promise.resolve(hotelProposal({ source: answers.shift() }));
+      });
+      typeInstruction('Rename the model to Hotel Group');
+
+      return { chat: chat, requests: requests };
+    }
+
+    async function sendAndClick(decision) {
+      sendButton().click();
+      await flush();
+      namedButton(decision).click();
+    }
+
+    function appliedSources() {
+      return applies.map((applied) => applied.source);
+    }
+
+    it('puts back the text that the source panel held before the Accept, through one ai:apply with the store', async () => {
+      const store = hotelStore();
+      const { chat } = chatAnswering(store, [HOTEL_GROUP_SOURCE]);
+      await sendAndClick('Accept');
+
+      chat.undo();
+
+      expect({ applies: applies, source: store.dom.sourceInput.value }).toEqual({
+        applies: [{ store: store, source: HOTEL_GROUP_SOURCE }, { store: store, source: HOTEL_SOURCE }],
+        source: HOTEL_SOURCE,
+      });
+    });
+
+    it('three Undo after three Accepts put back the texts from before the third, the second and the first Accept, and a fourth Undo emits nothing', async () => {
+      const store = hotelStore();
+      const { chat } = chatAnswering(store, [HOTEL_GROUP_SOURCE, HOTEL_GROUP_WITH_BILLING, HOTEL_GROUP_WITH_PAYMENTS]);
+      await sendAndClick('Accept');
+      await sendAndClick('Accept');
+      await sendAndClick('Accept');
+
+      chat.undo();
+      chat.undo();
+      chat.undo();
+      chat.undo();
+
+      expect(appliedSources()).toEqual([
+        HOTEL_GROUP_SOURCE, HOTEL_GROUP_WITH_BILLING, HOTEL_GROUP_WITH_PAYMENTS,
+        HOTEL_GROUP_WITH_BILLING, HOTEL_GROUP_SOURCE, HOTEL_SOURCE,
+      ]);
+    });
+
+    it('after a typed change Undo emits nothing, and when the source panel holds the text of the Accept again Undo puts back the text from before it', async () => {
+      const store = hotelStore();
+      const { chat } = chatAnswering(store, [HOTEL_GROUP_SOURCE]);
+      await sendAndClick('Accept');
+
+      writeSourcePanel(store, TYPED_SOURCE);
+      chat.undo();
+      const afterTyping = { applies: appliedSources(), source: store.dom.sourceInput.value };
+      writeSourcePanel(store, HOTEL_GROUP_SOURCE);
+      chat.undo();
+
+      expect({ afterTyping: afterTyping, applies: appliedSources() }).toEqual({
+        afterTyping: { applies: [HOTEL_GROUP_SOURCE], source: TYPED_SOURCE },
+        applies: [HOTEL_GROUP_SOURCE, HOTEL_SOURCE],
+      });
+    });
+
+    it.each([
+      ['an unapplied diagram edit', { unappliedDiagramEdit: true, conflict: false }],
+      ['a conflict', { unappliedDiagramEdit: false, conflict: true }],
+    ])('during %s Undo emits nothing, and when the diagram edit resolves with the text of the Accept in the source panel Undo puts back the text from before it', async (_, state) => {
+      const store = hotelStore();
+      const { chat } = chatAnswering(store, [HOTEL_GROUP_SOURCE]);
+      await sendAndClick('Accept');
+
+      showDiagramEdit(store, state);
+      chat.undo();
+      const during = appliedSources();
+      showDiagramEdit(store, { unappliedDiagramEdit: false, conflict: false });
+      chat.undo();
+
+      expect({ during: during, applies: appliedSources() }).toEqual({
+        during: [HOTEL_GROUP_SOURCE],
+        applies: [HOTEL_GROUP_SOURCE, HOTEL_SOURCE],
+      });
+    });
+
+    it('Undo can go back right after an Accept whose source writes its line breaks another way than the source panel holds them', async () => {
+      const store = hotelStore();
+      const carriageReturns = HOTEL_GROUP_SOURCE.replace(/\n/g, '\r\n');
+      const { chat } = chatAnswering(store, [carriageReturns]);
+      await sendAndClick('Accept');
+      const held = store.dom.sourceInput.value;
+
+      chat.undo();
+
+      expect({ held: held, applies: appliedSources() }).toEqual({ held: HOTEL_GROUP_SOURCE, applies: [carriageReturns, HOTEL_SOURCE] });
+    });
+
+    it('a Reject between two Accepts leaves both accepted proposals', async () => {
+      const store = hotelStore();
+      const { chat } = chatAnswering(store, [HOTEL_GROUP_SOURCE, HOTEL_GROUP_WITH_BILLING, HOTEL_GROUP_WITH_PAYMENTS]);
+      await sendAndClick('Accept');
+      await sendAndClick('Reject');
+      await sendAndClick('Accept');
+
+      chat.undo();
+      chat.undo();
+
+      expect(appliedSources()).toEqual([HOTEL_GROUP_SOURCE, HOTEL_GROUP_WITH_PAYMENTS, HOTEL_GROUP_SOURCE, HOTEL_SOURCE]);
+    });
+
+    it('an Accept after an Undo goes on top of the accepted proposals that remain, and the undone proposal does not come back', async () => {
+      const store = hotelStore();
+      const { chat } = chatAnswering(store, [HOTEL_GROUP_SOURCE, HOTEL_GROUP_WITH_BILLING, HOTEL_GROUP_WITH_PAYMENTS]);
+      await sendAndClick('Accept');
+      await sendAndClick('Accept');
+      chat.undo();
+      await sendAndClick('Accept');
+
+      chat.undo();
+      chat.undo();
+      chat.undo();
+
+      expect(appliedSources()).toEqual([
+        HOTEL_GROUP_SOURCE, HOTEL_GROUP_WITH_BILLING, HOTEL_GROUP_SOURCE,
+        HOTEL_GROUP_WITH_PAYMENTS, HOTEL_GROUP_SOURCE, HOTEL_SOURCE,
+      ]);
+    });
+
+    it('Undo sends no request, and emits only ai:apply, which the viewer answers with a write of the source panel', async () => {
+      const store = hotelStore();
+      const { chat, requests } = chatAnswering(store, [HOTEL_GROUP_SOURCE]);
+      await sendAndClick('Accept');
+      const emit = vi.spyOn(bus, 'emit');
+      let events;
+
+      try {
+        chat.undo();
+        await flush();
+        events = emit.mock.calls.map(([name]) => name);
+      } finally {
+        emit.mockRestore();
+      }
+
+      expect({ requests: requests.length, events: events }).toEqual({
+        requests: 1,
+        events: ['ai:apply', 'source:changed'],
+      });
+    });
+
+    it('an Undo while a call runs puts back the text, and the answer of the call then shows out of date', async () => {
+      const store = hotelStore();
+      const held = heldEdit();
+      let edit = recordingEdit(hotelProposal()).edit;
+      writeEachApplyInto(store);
+      const chat = AIChat.mount(chatIn(), store, (request) => edit(request));
+      typeInstruction('Rename the model to Hotel Group');
+      await sendAndClick('Accept');
+      edit = held.edit;
+      sendButton().click();
+      await flush();
+
+      chat.undo();
+      held.release(hotelProposal({ source: HOTEL_GROUP_WITH_BILLING }));
+      await flush();
+
+      expect({
+        source: store.dom.sourceInput.value,
+        outOfDate: shownText().some((line) => /out of date/i.test(line)),
+        accept: namedButton('Accept').disabled,
+      }).toEqual({ source: HOTEL_SOURCE, outOfDate: true, accept: true });
+    });
+  });
+
   describe('try again', () => {
     it('Try Again sends one request with the instruction of the proposal and the text that the source panel holds then', async () => {
       const recorded = recordingEdit(hotelProposal({ added: [UNKNOWN_EVENT] }));
@@ -1028,11 +1251,6 @@ describe('the chat of the AI panel', () => {
   });
 
   describe('a diagram edit that the source panel does not hold', () => {
-    function showDiagramEdit(store, state) {
-      Object.assign(store, state);
-      bus.emit('diagram-edit:changed', { store: store });
-    }
-
     function saysToResolveTheDiagramEdit() {
       return chatLines().some((line) => /resolve the diagram edit first/i.test(line));
     }
@@ -1149,24 +1367,6 @@ describe('the chat of the AI panel', () => {
   });
 
   describe('a proposal out of date', () => {
-    const TYPED_SOURCE = HOTEL_SOURCE + '\ncontext "Billing" {\n}\n';
-    function writeSourcePanel(store, text) {
-      store.dom.sourceInput.value = text;
-      bus.emit('source:changed', { store: store });
-    }
-
-    function openFile(store, file) {
-      writeSourcePanel(store, file.content);
-      store.currentFile = file;
-      bus.emit('model:updated', { store: store });
-    }
-
-    function saveAt(store, file) {
-      const previousFile = store.currentFile;
-      store.currentFile = file;
-      bus.emit('model:saved', { store: store, previousFile: previousFile });
-    }
-
     function shownState() {
       return {
         outOfDate: shownText().some((line) => /out of date/i.test(line)),

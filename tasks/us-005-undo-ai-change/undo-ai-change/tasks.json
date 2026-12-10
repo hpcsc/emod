@@ -1,11 +1,11 @@
 {
-  "story": "AI ▸ Undo AI Change puts back the text from before the last accepted AI change",
+  "story": "AI \u25b8 Undo AI Change puts back the text from before the last accepted AI change",
   "story_id": "desktop-ai-panel/US-005",
   "tasks_file": "tasks/us-005-undo-ai-change/undo-ai-change/tasks.md",
   "tasks": [
     {
       "n": 1,
-      "done": false,
+      "done": true,
       "title": "Go back one accepted proposal at a time with the undo of the chat",
       "language": "JavaScript",
       "testable": true,
@@ -54,7 +54,7 @@
     {
       "n": 3,
       "done": false,
-      "title": "Add AI ▸ Undo AI Change, off until `AIService.SetUndoAvailable` turns it on",
+      "title": "Add AI \u25b8 Undo AI Change, off until `AIService.SetUndoAvailable` turns it on",
       "language": "Go",
       "testable": true,
       "certainty": "high",
@@ -113,7 +113,7 @@
     {
       "n": 5,
       "done": false,
-      "title": "Go back one accepted proposal from AI ▸ Undo AI Change",
+      "title": "Go back one accepted proposal from AI \u25b8 Undo AI Change",
       "language": "JavaScript",
       "testable": true,
       "certainty": "high",
@@ -143,7 +143,7 @@
     {
       "n": 6,
       "done": false,
-      "title": "Describe AI ▸ Undo AI Change in the AI guide",
+      "title": "Describe AI \u25b8 Undo AI Change in the AI guide",
       "language": "Markdown",
       "testable": true,
       "certainty": "high",

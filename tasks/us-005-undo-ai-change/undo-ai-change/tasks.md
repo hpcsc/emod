@@ -159,23 +159,23 @@ accepted proposal. An Accept after an Undo goes on top of the accepted proposals
 call and emits no other event.
 
 **Acceptance Criteria:**
-- [ ] After an Accept, with a stand-in for the viewer that writes each `ai:apply` into the source panel,
+- [x] After an Accept, with a stand-in for the viewer that writes each `ai:apply` into the source panel,
   `undo` emits one `ai:apply` with the store and the text that the source panel held before the Accept, and
   the source panel then holds that text.
-- [ ] After three Accepts with no edit between them, three calls of `undo` emit the texts from before the
+- [x] After three Accepts with no edit between them, three calls of `undo` emit the texts from before the
   third, the second and the first Accept, in that order, and a fourth emits nothing.
-- [ ] After an Accept and a typed change of the source panel, `undo` emits nothing; when the source panel
+- [x] After an Accept and a typed change of the source panel, `undo` emits nothing; when the source panel
   holds the text that the Accept wrote again, `undo` puts back the text from before the Accept.
-- [ ] While `store.unappliedDiagramEdit` or `store.conflict` is set, `undo` emits nothing and the accepted
+- [x] While `store.unappliedDiagramEdit` or `store.conflict` is set, `undo` emits nothing and the accepted
   proposal stays; when the diagram edit resolves with the text of the Accept still in the source panel, `undo`
   puts back the text from before the Accept.
-- [ ] Undo is on right after an Accept also when the source of the proposal and the text that the source
+- [x] Undo is on right after an Accept also when the source of the proposal and the text that the source
   panel holds after the write differ in their line breaks.
-- [ ] A Reject between two Accepts leaves both accepted proposals. After an Undo and a new Accept, the next
+- [x] A Reject between two Accepts leaves both accepted proposals. After an Undo and a new Accept, the next
   `undo` puts back the text from before the new Accept, and the one after it the text from before the first
   Accept.
-- [ ] `undo` sends no request to the edit function, and emits no event other than `ai:apply`.
-- [ ] An `undo` while a call runs puts back the text, and the answer of the call then shows out of date.
+- [x] `undo` sends no request to the edit function, and emits no event other than `ai:apply`.
+- [x] An `undo` while a call runs puts back the text, and the answer of the call then shows out of date.
 
 **Affected Files/Modules:**
 - `internal/frontend/desktop/ai-chat.js` — the accepted proposals, and `undo` in the answer of `mount`

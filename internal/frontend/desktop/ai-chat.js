@@ -174,6 +174,7 @@ function mount(container, store, edit) {
   let latestCall = null;
   let shownAttempts = null;
   let shownProposal = null;
+  const acceptedProposals = [];
 
   instructionField.addEventListener('input', showWhichButtonsAreOn);
   instructionField.addEventListener('keydown', function(event) {
@@ -332,7 +333,23 @@ function mount(container, store, edit) {
       return;
     }
     removeProposal();
+    const sourceBefore = store.dom.sourceInput.value;
     bus.emit('ai:apply', { store: store, source: proposal.source });
+    acceptedProposals.push({ sourceBefore: sourceBefore, sourceAfter: store.dom.sourceInput.value });
+  }
+
+  function undo() {
+    if (!undoAvailable()) {
+      return;
+    }
+    const undone = acceptedProposals.pop();
+    bus.emit('ai:apply', { store: store, source: undone.sourceBefore });
+  }
+
+  function undoAvailable() {
+    const last = acceptedProposals[acceptedProposals.length - 1];
+
+    return last !== undefined && !diagramEditUnresolved() && store.dom.sourceInput.value === last.sourceAfter;
   }
 
   function sendAgain() {
@@ -368,7 +385,7 @@ function mount(container, store, edit) {
     }
   }
 
-  return { showAttempt: showAttempt };
+  return { showAttempt: showAttempt, undo: undo };
 }
 
 function attemptView(report) {
