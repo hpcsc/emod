@@ -1984,3 +1984,31 @@ in this repo; append only learnings that generalise beyond the task that surface
 - Observed: task 2 — us-002-stored-api-key
 - Learning: With EMOD_AI_KEY_STORE=file the key store never opens the OS credential store, so a message that advises the OS credential store sends the user to a place that emod then ignores, and the user gets the same refusal again. config.RequireAPIKey takes the KeyStore and asks KeyStore.places, which gives 'in the OS credential store or in <path>' or only 'in <path>'; the audit raised the fixed text as a medium runtime finding.
 - Apply when: writing an error or a hint about a missing, refused, saved or cleared API key in internal/llm/config, internal/desktop or internal/cli, such as the Save and Clear messages of the api-key-field deliverable
+
+## The run that lands second moves a parallel story's new steps into the private owner of a shared rule
+- Type: pattern
+- Recorded: 2026-12-10
+- Observed: task 4 — us-003-ai-panel
+- Learning: ai-panel moved the rule of AIService.Status into one private method so that the AI menu reads the same 'configured' as the page, while stored-api-key added a key store and a key-source step to Status in parallel. The rebase had to move those steps into the private owner (currentStatus) and add a menu test for each new refusal (EMOD_AI_KEY_STORE refused, a credentials file that does not parse); keeping the old owner would have shown Show AI Panel while Status answered an error.
+- Apply when: rebasing a deliverable onto another story that changed a service method whose rule this branch gives a second reader (a menu, a shell collaborator, a guard), or planning two parallel deliverables that both change internal/desktop/ai_service.go
+
+## A commit message on a run branch names other commits by subject, never by SHA
+- Type: convention
+- Recorded: 2026-12-10
+- Observed: us-003-ai-panel
+- Learning: clerk fixup replay answers a conflicted fold with target and conflicts_with as SHAs, and a run copied them into the message of the fix it kept as its own commit; the next replay and the land rebase rewrote every one of them, so the message named commits that no ref reaches. Name the commits by subject, and state the conflict as a fact.
+- Apply when: writing the message of an audit fix that clerk fixup could not fold, or any commit message on a branch that a later fold or the land rebase rewrites
+
+## Test the before-mount path of a frontend module with module-level state through vi.resetModules
+- Type: convention
+- Recorded: 2026-12-10
+- Observed: task 5 — us-003-ai-panel
+- Learning: ai-panel.js keeps its mounted panel in a module-level variable, and every earlier test in platform.desktop.test.js leaves one set, so the suite stayed green while an accepted Save threw on a page with no panel. A test that imports a new copy with vi.resetModules (stubs included) sees the null state; putting it in the existing test file keeps it foldable, where a new file is refused by clerk fixup as new work.
+- Apply when: adding a desktop or viewer module that keeps state at module level (a mounted panel, an open dialog), or writing a vitest leaf for what the module does before its mount or init
+
+## A probe module drives a CGO probe through custom events, so snapshots and native clicks happen in the page state they need
+- Type: pattern
+- Recorded: 2026-12-10
+- Observed: task 5 — us-003-ai-panel
+- Learning: In a temporary probe_darwin.go, an init goroutine waits one second and registers application.Get().Event.On('probe:snap'|'probe:menu'|'probe:click', ...), and probe.js calls Events.Emit('probe:menu', 'after-save') at the moment the page is in the state to check. The CGO side then runs InvokeSync to photograph the WKWebView, dump [NSApp mainMenu] with the hidden state of each item, or performActionForItemAtIndex on a native item, with no guessed sleeps between the two probes.
+- Apply when: checking in the built desktop app a flow that crosses the page and the native menu (an item that shows after a Save, a menu click that opens a panel), or timing a CGO probe against the state of the page
