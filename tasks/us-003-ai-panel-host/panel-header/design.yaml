@@ -1,0 +1,40 @@
+design: planned
+types:
+  - name: Config
+    package: internal/llm/config   # config.go
+    change: changed
+    does: holds the configuration that emod resolves from the flags, the environment, the config file and the defaults
+    owns:
+      - the notice of the tested tier is answered for a configuration outside the tested tier, and for no other
+      - the text of the notice has one copy, which emod ai prints and the header of the AI panel shows
+    methods: [Host, InTestedTier, TestedTierNotice]
+  - name: status
+    package: internal/desktop   # ai_service.go, the tagged answer of AIService.Status
+    change: changed
+    does: the answer of AIService.Status that the page decodes
+    owns:
+      - notice holds the notice of the tested tier for a configured provider outside the tested tier, and is empty otherwise
+    fields: [Configured, Provider, Model, Host, TestedTier, Notice, APIKeySources]
+functions:
+  - AIPanel.showStatus(status)   # internal/frontend/desktop/ai-panel.js, changed; the header shows the provider, the model and the host of the status, the notice when the status holds one, and the statement that the model source goes to the host
+  - AIPanel.settingsSaved(status)   # changed; the header and the statement show the status after an accepted Save, as showStatus does
+words:
+  - concept: the text that says that emod does not test its AI features on this provider
+    word: notice
+    not: [warning, disclaimer, caveat, banner]
+  - concept: whether emod tests its AI features on a provider
+    word: tested tier
+    not: [support level, supported, certified]
+  - concept: the top of the AI panel that names the provider, the model and the host
+    word: header
+    not: [title bar, banner, status line]
+  - concept: the host part of the endpoint, or the API of the provider when the endpoint is empty
+    word: host
+    not: [server, domain, address, destination]
+  - concept: the text of the open model, which a call of the panel sends
+    word: model source
+    not: [model text, file contents, document]
+  - concept: the life of the page from its load to its reload or its close
+    word: session
+    not: [run, visit, window]
+dependencies: []

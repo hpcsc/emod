@@ -1,0 +1,61 @@
+design: planned
+types:
+  - name: AIMenu
+    package: internal/desktop   # ai_service.go
+    change: new
+    does: shows or hides the items of the AI menu that need AI configured, which is each item but Settings…
+    owns:
+      - the shell supplies it, because a native menu needs a GUI framework and this package links none
+      - Show must not wait on the main thread, because a binding call of SaveSettings calls it
+    methods: [Show]
+  - name: AIService
+    package: internal/desktop   # ai_service.go
+    change: changed
+    does: 'answers the page of the desktop app about the AI configuration, with the {"error": "..."} envelope of ModelService'
+    owns:
+      - NewAIService shows the AI menu whether AI is configured before it returns, so a menu built before the app runs already hides its items
+      - AI is configured for the menu exactly when Status answers configured; a config file whose settings the configuration refuses is not configured
+      - each method that writes the AI configuration (SaveSettings, and any method that writes the settings or removes the API key) shows the AI menu again after an accepted write; a refused write does not show it
+      - a nil menu is shown nothing
+    fields: [getenv, connect, menu]
+    methods: [Settings, SaveSettings, Status, CheckSettings]
+  - name: aiMenu
+    package: cmd/emod-desktop   # ai_menu.go
+    change: new
+    does: holds the native items of the AI menu that need AI configured, as the shell built them
+    owns:
+      - before the app starts, a change applies to the items in place; after ApplicationStarted it goes to the main thread through application.InvokeAsync
+      - Settings… is not one of its items, so Settings… always shows
+    fields: [items, running]
+    methods: [Show, started]
+functions:
+  - desktop.NewAIService(getenv func(string) string, connect func(context.Context, config.Config) (llm.Model, error), menu AIMenu) *AIService   # changed: takes the AI menu; cmd/emod-desktop gives it the aiMenu
+  - applicationMenu(window, openRecent, showPanel *application.MenuItem) *application.Menu   # cmd/emod-desktop/main.go, changed; the AI menu holds Show AI Panel above Settings…, and Show AI Panel emits ai:panel-requested
+  - mountAiPanel(store)   # the platform contract in internal/frontend/static/platform.js; platform.browser.js does nothing, platform.desktop.js mounts AIPanel; viewer.js calls it one time at start
+  - AIPanel.mount()   # internal/frontend/desktop/ai-panel.js, the one exported object; adds the panel, closed, beside the diagram, with its own markup and style; one panel at most
+  - AIPanel.showStatus(status)   # the decoded answer of AIService.Status, at mount and at each Show AI Panel; the panel holds it; a status that says AI is not configured, or an error, closes the panel
+  - AIPanel.toggle()   # opens a closed panel when the status that the panel holds says AI is configured, and closes an open panel
+  - AIPanel.settingsSaved(status)   # the status after an accepted Save; as showStatus, and it opens the panel when the status that the panel held said AI is not configured and this one says it is configured
+words:
+  - concept: the column beside the diagram where AI shows what it says and does
+    word: AI panel
+    not: [sidebar, drawer, pane, dialog]   # dialog is the settings dialog
+  - concept: the native menu with the title AI
+    word: AI menu
+    not: [AI submenu, AI toolbar]
+  - concept: settings that resolve to a configuration, which AIService.Status answers as configured
+    word: configured
+    not: [enabled, active, set up, on]
+  - concept: the panel is on the screen
+    word: open
+    not: [shown, visible, expanded]   # show and hide are the words of a menu item
+  - concept: a menu item is on the menu
+    word: show
+    not: [enable, display]   # a hidden item is not a disabled item
+  - concept: the platform function that adds the panel to the page
+    word: mount
+    not: [install, attach, render, init]
+  - concept: the event of AI ▸ Show AI Panel
+    word: ai:panel-requested
+    not: [ai:panel-toggled, ai:toggle-panel]   # the name in the table of events of the design
+dependencies: []

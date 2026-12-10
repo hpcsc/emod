@@ -1,0 +1,121 @@
+{
+  "story": "The header of the AI panel names where the model source goes",
+  "story_id": "desktop-ai-panel/US-003",
+  "tasks_file": "tasks/us-003-ai-panel-host/panel-header/tasks.md",
+  "tasks": [
+    {
+      "n": 1,
+      "done": false,
+      "title": "Keep the notice of the tested tier beside the rule that decides the tier",
+      "language": "Go",
+      "testable": true,
+      "certainty": "high",
+      "blast_radius": "low",
+      "patterns_to_follow": [
+        "internal/llm/config/config.go:70-72",
+        "internal/llm/config/config_test.go:42-51",
+        "internal/cli/ai.go:21-22",
+        "internal/cli/ai.go:69-72",
+        "internal/cli/ai_test.go:345-360"
+      ],
+      "depends_on": [],
+      "affected_files": [
+        "internal/llm/config/config.go",
+        "internal/llm/config/config_test.go",
+        "internal/cli/ai.go"
+      ]
+    },
+    {
+      "n": 2,
+      "done": false,
+      "title": "Answer the notice of the tested tier through `AIService.Status`",
+      "language": "Go",
+      "testable": true,
+      "certainty": "high",
+      "blast_radius": "low",
+      "patterns_to_follow": [
+        "internal/desktop/ai_service.go:79-104",
+        "internal/desktop/ai_service_test.go:476-530"
+      ],
+      "depends_on": [1],
+      "affected_files": [
+        "internal/desktop/ai_service.go",
+        "internal/desktop/ai_service_test.go"
+      ]
+    },
+    {
+      "n": 3,
+      "done": false,
+      "title": "Name the provider, the model and the host in the header of the AI panel",
+      "language": "JavaScript",
+      "testable": true,
+      "certainty": "high",
+      "blast_radius": "high",
+      "patterns_to_follow": [
+        "internal/frontend/desktop/ai-settings.js:319-340",
+        "internal/frontend/tests/ai-settings.test.js:25-27",
+        "internal/frontend/tests/platform.desktop.test.js:1602-1650",
+        "tasks/learnings.md:1911-1916"
+      ],
+      "depends_on": [],
+      "affected_files": [
+        "internal/frontend/desktop/ai-panel.js",
+        "internal/frontend/tests/ai-panel.test.js",
+        "internal/frontend/tests/platform.desktop.test.js"
+      ]
+    },
+    {
+      "n": 4,
+      "done": false,
+      "title": "Show the notice of the tested tier in the header",
+      "language": "JavaScript",
+      "testable": true,
+      "certainty": "high",
+      "blast_radius": "low",
+      "patterns_to_follow": [
+        "task:3"
+      ],
+      "depends_on": [2, 3],
+      "affected_files": [
+        "internal/frontend/desktop/ai-panel.js",
+        "internal/frontend/tests/ai-panel.test.js"
+      ]
+    },
+    {
+      "n": 5,
+      "done": false,
+      "title": "State in the panel that the model source goes to the host in the header",
+      "language": "JavaScript",
+      "testable": true,
+      "certainty": "high",
+      "blast_radius": "high",
+      "patterns_to_follow": [
+        "task:3",
+        "internal/frontend/tests/platform.desktop.test.js:1557-1600"
+      ],
+      "depends_on": [3],
+      "affected_files": [
+        "internal/frontend/desktop/ai-panel.js",
+        "internal/frontend/tests/ai-panel.test.js",
+        "internal/frontend/tests/platform.desktop.test.js"
+      ]
+    },
+    {
+      "n": 6,
+      "done": false,
+      "title": "Describe the AI panel in the AI guide",
+      "language": "Markdown",
+      "testable": false,
+      "certainty": "high",
+      "blast_radius": "low",
+      "patterns_to_follow": [
+        "site/content/docs/ai.md:159-207"
+      ],
+      "depends_on": [5],
+      "affected_files": [
+        "site/content/docs/ai.md"
+      ]
+    }
+  ],
+  "design_file": "tasks/us-003-ai-panel-host/panel-header/design.yaml"
+}
