@@ -2145,3 +2145,24 @@ in this repo; append only learnings that generalise beyond the task that surface
 - Observed: task 6 — us-004-change-list
 - Learning: In the built app a probe finds the block by its class (event-block, command-block, shows-block; there is no evt class), dispatches contextmenu on it and clicks .ctx-menu-item[data-action=open-field-editor] to open the detail panel. For each element to check it calls scrollIntoView, then checks that the rect lies inside window.innerWidth and innerHeight and that document.elementFromPoint at its centre is the element, which settles 'on the screen' with no CGO snapshot.
 - Apply when: checking in the built desktop app a flow that needs a selected node, or closing a criterion that something shows on the screen in the open AI panel
+
+## renderPanelSource(text) puts the previous text back when the host refuses the parse and no diagram is on screen
+- Type: constraint
+- Recorded: 2026-12-10
+- Observed: task 1 — desktop-ai-panel/US-004 proposal-accept
+- Learning: A render that hands renderPanelSource a text restores the panel's previous text when the host rejects the parse and store.nodes is empty, so an AI Accept that rendered its source that way lost the accepted text, and the audit upheld it as a medium runtime defect. To render a text that arrives from outside the panel as Render does, write it into store.dom.sourceInput first and call renderPanelSource() with no text, as startRender in viewer.js does.
+- Apply when: adding an entry point in internal/frontend/static/viewer.js that puts a text into the source panel and renders it: an accepted AI change, a paste, an import, a template
+
+## A rule about the open file must say what a save does, because a save moves store.currentFile with no bus event of an open
+- Type: recurring-finding
+- Recorded: 2026-12-10
+- Observed: task 5 — desktop-ai-panel/US-004 proposal-accept
+- Learning: A first save of pasted source and a Save As replace store.currentFile with a new path, and model:updated fires for an open and for every redraw in place alike, so only model:saved { store, previousFile } tells a save from an open. The proposal-accept breakdown said a proposal goes out of date when another file opens, compared the path, and missed saves: the audit upheld a medium runtime defect where a Save As turned Accept off.
+- Apply when: decomposing or building a feature in internal/frontend that remembers the open file and compares it later (a proposal, a pending action, a cache keyed by file), or writing a criterion such as 'out of date when another file opens'
+
+## clerk land --integrate aborts on a rebase conflict, so the deliverable that lands second rebases onto main itself
+- Type: constraint
+- Recorded: 2026-12-10
+- Observed: desktop-ai-panel/US-004 proposal-accept
+- Learning: When a parallel deliverable that changed the same file lands first, clerk land --integrate stops on the conflict and leaves the branch as it was. The second run runs git rebase main, resolves each conflict inside the task commit whose change conflicts so that both deliverables' changes stay, runs task test and records a receipt, then follows clerk step: the audit acceptance and the match against the request are bound to the old code tree and need the run to record them again before clerk land succeeds.
+- Apply when: landing a deliverable of /deliver-story or /deliver-feature in trunk mode after a parallel deliverable that changed one of its files landed first, as change-list and proposal-accept both changed internal/frontend/desktop/ai-chat.js
