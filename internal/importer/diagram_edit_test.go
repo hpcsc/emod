@@ -1689,14 +1689,6 @@ context "Shop" {
 			require.Equal(t, replaced(t, source, "      flow = <<-FLOW\n        command -> event:    HoldRoom -> RoomHeld\n      FLOW\n\n", ""), result)
 		})
 
-		t.Run("an arrow drawn between a command and an event of another slice changes nothing", func(t *testing.T) {
-			result := applied(t, lendingModel, func(d *viewerDiagram) {
-				d.connect("RecallCopy", "CopyBorrowed", "flow")
-			})
-
-			require.Equal(t, lendingModel, result)
-		})
-
 		for _, removal := range []struct {
 			name, from, to, written, cleared string
 		}{
@@ -1867,14 +1859,26 @@ context "Lending" {
 			require.Equal(t, replaced(t, source, "BorrowCopy -> CopyBorrowed", "BorrowCopy -> CopyReserved"), result)
 		})
 
-		t.Run("moving the target end of a flow arrow onto an event of another slice removes its line and keeps the comment above the block", func(t *testing.T) {
+		t.Run("moving the target end of a flow arrow onto an event of another slice rewrites its line where it stands", func(t *testing.T) {
 			source := repointModel
 
 			result := applied(t, source, func(d *viewerDiagram) {
 				d.repoint("BorrowCopy", "CopyBorrowed", "BorrowCopy", "CopyReturned")
 			})
 
-			require.Equal(t, replaced(t, source, "      command -> event:    BorrowCopy -> CopyBorrowed\n", ""), result)
+			require.Equal(t, replaced(t, source, "BorrowCopy -> CopyBorrowed", "BorrowCopy -> CopyReturned"), result)
+		})
+
+		t.Run("drawing a flow arrow from a command onto an event of another slice adds a flow line to the slice of the command", func(t *testing.T) {
+			source := repointModel
+
+			result := applied(t, source, func(d *viewerDiagram) {
+				d.connect("BorrowCopy", "CopyShelved", "flow")
+			})
+
+			require.Equal(t, replaced(t, source,
+				"      command -> event:    BorrowCopy -> CopyLost\n",
+				"      command -> event:    BorrowCopy -> CopyLost\n      command -> event:    BorrowCopy -> CopyShelved\n"), result)
 		})
 
 		t.Run("moving the target end of the second flow arrow of a command rewrites its line where it stands", func(t *testing.T) {

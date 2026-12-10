@@ -1,6 +1,86 @@
 import { test, expect } from '@playwright/test';
 import { open, render, exportEmod, centreOf, SAMPLE } from './helpers.js';
 
+// RetryAttempt produces AttemptPlanned, which the slice next to it declares,
+// and MakeAttempt produces it three slices away, so the diagram draws the event
+// as a copy in Make Attempt. Canonical, like SAMPLE.
+const FLOWS_ACROSS_SLICES = `emod = 1
+
+model "Outreach" {
+}
+
+context "Outreach" {
+  aggregate "Outreach" {
+    slice "Plan Attempt" {
+      command "PlanAttempt" {
+        fields {
+          attempt = required(int)
+        }
+      }
+
+      event "AttemptPlanned" {
+        fields {
+          attempt = required(int)
+        }
+      }
+
+      flow = <<-FLOW
+        command -> event:    PlanAttempt -> AttemptPlanned
+      FLOW
+    }
+
+    slice "Retry Attempt" {
+      command "RetryAttempt" {
+        fields {
+          attempt = required(int)
+        }
+      }
+
+      flow = <<-FLOW
+        command -> event:    RetryAttempt -> AttemptPlanned
+      FLOW
+    }
+
+    slice "Choose Time" {
+      command "ChooseTime" {
+        fields {
+          attempt = required(int)
+        }
+      }
+
+      event "TimeChosen" {
+        fields {
+          attempt = required(int)
+        }
+      }
+
+      flow = <<-FLOW
+        command -> event:    ChooseTime -> TimeChosen
+      FLOW
+    }
+
+    slice "Make Attempt" {
+      command "MakeAttempt" {
+        fields {
+          attempt = required(int)
+        }
+      }
+
+      event "AttemptMade" {
+        fields {
+          attempt = required(int)
+        }
+      }
+
+      flow = <<-FLOW
+        command -> event:    MakeAttempt -> AttemptMade
+        command -> event:    MakeAttempt -> AttemptPlanned
+      FLOW
+    }
+  }
+}
+`;
+
 // These assert the full chain the viewer runs on export: on-screen edits land
 // in the store, the store is serialised to diagram JSON, the WASM importer
 // rebuilds an AST from it, and the Go formatter writes the text back out.
@@ -10,6 +90,14 @@ test.describe('export round trip', () => {
     await render(page, SAMPLE);
 
     expect(await exportEmod(page)).toBe(SAMPLE);
+  });
+
+  test('keeps each flow into an event of another slice, in the slice next to it and through a copy', async ({ page }) => {
+    await open(page);
+    await render(page, FLOWS_ACROSS_SLICES);
+    await expect(page.locator('.copy-block')).toHaveCount(1);
+
+    expect(await exportEmod(page)).toBe(FLOWS_ACROSS_SLICES);
   });
 
   test('names the download after the model', async ({ page }) => {

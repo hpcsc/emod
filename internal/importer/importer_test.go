@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
+	"slices"
 	"testing"
 
 	"github.com/hpcsc/emod/internal/ast"
@@ -1164,7 +1165,49 @@ context "Shop" {
 		})
 	})
 
+	t.Run("flows into an event of another slice", func(t *testing.T) {
+		t.Run("a save writes back each flow into an event of another slice, in the slice next to it and three slices away", func(t *testing.T) {
+			require.Contains(t, exportedDiagram(t, parseModel(t, flowsAcrossSlicesSource)), `"type":"event_copy"`,
+				"the diagram has to draw the far event as a copy, or the comparison below says nothing about a flow through a copy")
+
+			require.Equal(t, flowsAcrossSlicesSource, formatter.Format(importFrom(t, flowsAcrossSlicesSource)))
+		})
+
+		t.Run("a copy declares no event in the slice of the command", func(t *testing.T) {
+			makeAttempt := importFrom(t, flowsAcrossSlicesSource).Contexts[0].Aggregates[0].Slices[3]
+			require.Equal(t, "Make Attempt", makeAttempt.Name)
+
+			var declared []string
+			for _, e := range makeAttempt.Events {
+				declared = append(declared, e.Name)
+			}
+			require.Equal(t, []string{"AttemptMade"}, declared)
+		})
+	})
+
 	t.Run("edges", func(t *testing.T) {
+		t.Run("a flow edge into a copy of an event in the command's slice becomes a flow entry that names the copied event", func(t *testing.T) {
+			document := `{
+              "model_name": "M",
+              "nodes": [
+                {"id": "context-1", "type": "context", "label": "C", "parentId": null},
+                {"id": "slice-1", "type": "slice", "label": "Plan Attempt", "parentId": "context-1"},
+                {"id": "event-1", "type": "event", "label": "AttemptPlanned", "parentId": "slice-1"},
+                {"id": "slice-2", "type": "slice", "label": "Choose Time", "parentId": "context-1"},
+                {"id": "slice-3", "type": "slice", "label": "Make Attempt", "parentId": "context-1"},
+                {"id": "command-1", "type": "command", "label": "MakeAttempt", "parentId": "slice-3"},
+                {"id": "event_copy-1", "type": "event_copy", "label": "AttemptPlanned", "parentId": "slice-3", "copy_of": "event-1"}
+              ],
+              "edges": [{"source": "command-1", "target": "event_copy-1", "type": "flow"}]
+            }`
+
+			model := importDiagram(t, document)
+
+			require.Equal(t,
+				[]*ast.Flow{{CommandName: "MakeAttempt", EventName: "AttemptPlanned"}},
+				model.Contexts[0].Slices[2].Flows)
+		})
+
 		t.Run("a flow edge drawn in the viewer becomes a flow entry", func(t *testing.T) {
 			diagram := `{
               "model_name": "M",
@@ -1386,8 +1429,8 @@ context "Shop" {
 			require.Empty(t, model.Contexts[0].Slices[0].Flows)
 		})
 
-		t.Run("a flow edge crossing slice boundaries is ignored", func(t *testing.T) {
-			diagram := `{
+		t.Run("a flow edge into an event of another slice becomes a flow entry in the slice of the command", func(t *testing.T) {
+			document := `{
               "model_name": "M",
               "nodes": [
                 {"id": "context-1", "type": "context", "label": "C", "parentId": null},
@@ -1399,10 +1442,31 @@ context "Shop" {
               "edges": [{"source": "command-1", "target": "event-1", "type": "flow"}]
             }`
 
-			model := importDiagram(t, diagram)
+			model := importDiagram(t, document)
 
-			require.Empty(t, model.Contexts[0].Slices[0].Flows)
-			require.Empty(t, model.Contexts[0].Slices[1].Flows)
+			require.Equal(t, [][]*ast.Flow{{{CommandName: "DoThing", EventName: "ThingDone"}}, nil},
+				[][]*ast.Flow{model.Contexts[0].Slices[0].Flows, model.Contexts[0].Slices[1].Flows})
+		})
+
+		t.Run("a flow edge from a command to the event that a translation of another slice nests, with that command, adds no flow entry", func(t *testing.T) {
+			document := `{
+              "model_name": "M",
+              "nodes": [
+                {"id": "context-1", "type": "context", "label": "C", "parentId": null},
+                {"id": "slice-1", "type": "slice", "label": "Record Booking", "parentId": "context-1"},
+                {"id": "slice-2", "type": "slice", "label": "Import Booking", "parentId": "context-1"},
+                {"id": "command-1", "type": "command", "label": "ImportBooking", "parentId": "slice-1"},
+                {"id": "trans-1", "type": "translation", "label": "PartnerFeed", "parentId": "slice-2",
+                 "external_system": "Partner API", "command": "ImportBooking", "event": {"name": "BookingImported"}},
+                {"id": "event-1", "type": "event", "label": "BookingImported", "parentId": "slice-2"}
+              ],
+              "edges": [{"source": "command-1", "target": "event-1", "type": "flow"}]
+            }`
+
+			model := importDiagram(t, document)
+
+			require.Equal(t, [][]*ast.Flow{nil, nil},
+				[][]*ast.Flow{model.Contexts[0].Slices[0].Flows, model.Contexts[0].Slices[1].Flows})
 		})
 	})
 
@@ -1495,14 +1559,27 @@ func stripWhatDiagramJSONDrops(model *ast.Model) {
 }
 
 // stripWhatASaveStillLoses removes, beyond what a diagram document was designed
-// to leave behind, one thing a save drops that it was not: a flow naming an event
-// the slice does not itself declare, which no edge between two of that slice's
-// nodes stands for. That is a loss rather than a choice, so it stays out of
-// stripWhatDiagramJSONDrops — a model keeping its flows within one slice must
-// still round-trip every one of them.
+// to leave behind, one thing a save drops that it was not: a flow line that
+// states the command and the event of a translation. The diagram draws one
+// arrow for the two, and a save reads that arrow as the arrow of the
+// translation.
 func stripWhatASaveStillLoses(model *ast.Model) {
 	stripWhatDiagramJSONDrops(model)
-	forEachSlice(model, stripFlowsLeavingTheSlice)
+
+	type pair struct{ command, event string }
+	translated := make(map[pair]bool)
+	forEachSlice(model, func(s *ast.Slice) {
+		for _, tr := range s.Translations {
+			if tr.Event != nil {
+				translated[pair{tr.Command, tr.Event.Name}] = true
+			}
+		}
+	})
+	forEachSlice(model, func(s *ast.Slice) {
+		s.Flows = slices.DeleteFunc(s.Flows, func(f *ast.Flow) bool {
+			return translated[pair{f.CommandName, f.EventName}]
+		})
+	})
 }
 
 // requireSaveRewritesFile requires that a viewer save of the .emod file at path
@@ -1540,21 +1617,6 @@ func requireSaveKeepsAllButItsLosses(t *testing.T, fixture func(*testing.T) *ast
 	stripWhatASaveStillLoses(carried)
 
 	require.Equal(t, formatter.Format(carried), formatter.Format(importExported(t, fixture(t))))
-}
-
-func stripFlowsLeavingTheSlice(s *ast.Slice) {
-	declared := make(map[string]bool)
-	for _, e := range s.Events {
-		declared[e.Name] = true
-	}
-
-	var kept []*ast.Flow
-	for _, f := range s.Flows {
-		if declared[f.EventName] {
-			kept = append(kept, f)
-		}
-	}
-	s.Flows = kept
 }
 
 // forEachSlice visits both homes a slice has — nested in an aggregate and
@@ -1630,3 +1692,83 @@ func screenNames(model *ast.Model) []string {
 	}
 	return names
 }
+
+// flowsAcrossSlicesSource has a command whose flow produces an event in the
+// slice next to it, and a command whose flow produces the same event three
+// slices away, in the format emod fmt writes.
+const flowsAcrossSlicesSource = `emod = 1
+
+model "Outreach" {
+}
+
+context "Outreach" {
+  aggregate "Outreach" {
+    slice "Plan Attempt" {
+      command "PlanAttempt" {
+        fields {
+          attempt = required(int)
+        }
+      }
+
+      event "AttemptPlanned" {
+        fields {
+          attempt = required(int)
+        }
+      }
+
+      flow = <<-FLOW
+        command -> event:    PlanAttempt -> AttemptPlanned
+      FLOW
+    }
+
+    slice "Retry Attempt" {
+      command "RetryAttempt" {
+        fields {
+          attempt = required(int)
+        }
+      }
+
+      flow = <<-FLOW
+        command -> event:    RetryAttempt -> AttemptPlanned
+      FLOW
+    }
+
+    slice "Choose Time" {
+      command "ChooseTime" {
+        fields {
+          attempt = required(int)
+        }
+      }
+
+      event "TimeChosen" {
+        fields {
+          attempt = required(int)
+        }
+      }
+
+      flow = <<-FLOW
+        command -> event:    ChooseTime -> TimeChosen
+      FLOW
+    }
+
+    slice "Make Attempt" {
+      command "MakeAttempt" {
+        fields {
+          attempt = required(int)
+        }
+      }
+
+      event "AttemptMade" {
+        fields {
+          attempt = required(int)
+        }
+      }
+
+      flow = <<-FLOW
+        command -> event:    MakeAttempt -> AttemptMade
+        command -> event:    MakeAttempt -> AttemptPlanned
+      FLOW
+    }
+  }
+}
+`

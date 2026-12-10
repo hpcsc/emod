@@ -90,6 +90,13 @@ func (n *diagramNode) commandName() string {
 	return n.Label
 }
 
+func (n *diagramNode) eventName() string {
+	if n.Type != "event" && n.Type != "event_copy" {
+		return ""
+	}
+	return n.Label
+}
+
 // isCopy reports whether the node draws again an event, a view or a command
 // that another slice declares.
 func (n *diagramNode) isCopy() bool {
@@ -364,6 +371,7 @@ func (b *builder) buildSlice(n *diagramNode) *ast.Slice {
 	b.appendViews(slice, n.ID)
 	b.appendAutomations(slice, n.ID)
 	b.appendTranslations(slice, n.ID)
+	b.registerCopies(slice, n.ID)
 
 	b.register(n.ID, slice, slice)
 	return slice
@@ -434,6 +442,14 @@ func (b *builder) appendTranslations(slice *ast.Slice, sliceID string) {
 		trans := t.asTranslation()
 		slice.Translations = append(slice.Translations, trans)
 		b.register(t.ID, slice, trans)
+	}
+}
+
+func (b *builder) registerCopies(slice *ast.Slice, sliceID string) {
+	for _, n := range b.childrenOf[sliceID] {
+		if n.isCopy() {
+			b.register(n.ID, slice, nil)
+		}
 	}
 }
 
@@ -516,27 +532,29 @@ func readsDrawnFromView(recorded string, src *diagramNode) string {
 }
 
 func (b *builder) foldFlow(src, tgt *diagramNode) {
-	if src.Type != "command" || tgt.Type != "event" {
+	event := tgt.eventName()
+	if src.Type != "command" || event == "" {
 		return
 	}
 	slice, ok := b.sliceOf[src.ID]
-	if !ok || slice != b.sliceOf[tgt.ID] {
+	eventSlice, eventInSlice := b.sliceOf[tgt.ID]
+	if !ok || !eventInSlice {
 		return
 	}
 	// The exporter derives a command→event flow edge for every translation, but
 	// the translation block already expresses that pairing; re-emitting it as a
 	// flow entry would add a line the source never had.
-	for _, trans := range slice.Translations {
-		if trans.Command == src.Label && trans.Event != nil && trans.Event.Name == tgt.Label {
+	for _, trans := range eventSlice.Translations {
+		if trans.Command == src.Label && trans.Event != nil && trans.Event.Name == event {
 			return
 		}
 	}
 	for _, f := range slice.Flows {
-		if f.CommandName == src.Label && f.EventName == tgt.Label {
+		if f.CommandName == src.Label && f.EventName == event {
 			return
 		}
 	}
-	slice.Flows = append(slice.Flows, &ast.Flow{CommandName: src.Label, EventName: tgt.Label})
+	slice.Flows = append(slice.Flows, &ast.Flow{CommandName: src.Label, EventName: event})
 }
 
 func appendMissing(existing []string, value string) []string {
