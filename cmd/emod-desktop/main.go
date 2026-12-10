@@ -35,7 +35,7 @@ var frontend embed.FS
 // internal/desktop, which imports no GUI framework so that it stays testable,
 // and this package is in no test target at all. internal/desktop's event-name
 // guard pins each name against the frontend's subscription.
-func applicationMenu(window *application.WebviewWindow, openRecent *application.MenuItem) *application.Menu {
+func applicationMenu(window *application.WebviewWindow, openRecent *application.MenuItem, aiItems *application.Menu) *application.Menu {
 	menu := application.DefaultApplicationMenu()
 
 	open := application.NewMenuItem("Open…").
@@ -61,15 +61,12 @@ func applicationMenu(window *application.WebviewWindow, openRecent *application.
 	fileItems.AddSeparator()
 	menu.FindByLabel("File").GetSubmenu().Prepend(fileItems)
 
-	showPanel := application.NewMenuItem("Show AI Panel").
-		OnClick(func(*application.Context) {
-			window.EmitEvent("ai:panel-requested")
-		})
 	settings := application.NewMenuItem("Settings…").
 		OnClick(func(*application.Context) {
 			window.EmitEvent("ai:settings-requested")
 		})
-	ai := application.NewSubmenu("AI", application.NewMenuFromItems(showPanel, settings))
+	aiItems.Append(application.NewMenuFromItems(settings))
+	ai := application.NewSubmenu("AI", aiItems)
 	// Menu has no insert, so Window and Help move to the end, after AI.
 	windowMenu := menu.FindByRole(application.WindowMenu)
 	helpMenu := menu.FindByRole(application.HelpMenu)
@@ -164,8 +161,12 @@ func main() {
 	openRecent := newRecentMenu(window, func() error { return recent.Clear() })
 	recent = desktop.NewRecentFiles(recentFilesPath(), openRecent)
 	app.RegisterService(application.NewService(recent))
+
+	aiMenu := newAIMenu(window)
+
 	app.Event.OnApplicationEvent(events.Common.ApplicationStarted, func(*application.ApplicationEvent) {
 		openRecent.started()
+		aiMenu.started()
 	})
 
 	// The emitted event carries no path: it only tells a page that already exists
@@ -178,7 +179,7 @@ func main() {
 		window.EmitEvent("file:open-from-os-requested")
 	})
 
-	aiService := desktop.NewAIService(os.Getenv, provider.Connect)
+	aiService := desktop.NewAIService(os.Getenv, provider.Connect, aiMenu)
 	app.RegisterService(application.NewService(aiService))
 
 	openFileWatch := desktop.NewOpenFileWatch(&openFileEvents{window: window})
@@ -213,7 +214,7 @@ func main() {
 		window.EmitEvent("window:close-requested")
 	})
 
-	app.Menu.SetApplicationMenu(applicationMenu(window, application.NewSubmenu("Open Recent", openRecent.items)))
+	app.Menu.SetApplicationMenu(applicationMenu(window, application.NewSubmenu("Open Recent", openRecent.items), aiMenu.menu()))
 
 	if err := app.Run(); err != nil {
 		log.Fatal(err)

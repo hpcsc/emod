@@ -277,15 +277,15 @@ item in place, and after the app starts it gives the change to the main thread. 
 AI Panel before the service, and gives the `aiMenu` to `NewAIService`.
 
 **Acceptance Criteria:**
-- [ ] With no AI setting in the environment or the config file, a new service shows the menu that AI is
+- [x] With no AI setting in the environment or the config file, a new service shows the menu that AI is
   not configured.
-- [ ] With AI configured, a new service shows the menu that AI is configured.
-- [ ] A config file whose settings the configuration refuses shows the menu that AI is not configured.
-- [ ] An accepted save that configures AI shows the menu that AI is configured, from the same service.
-- [ ] A refused save does not show the menu.
-- [ ] A service with a nil menu answers `Settings`, `SaveSettings` and `Status` as before.
-- [ ] `task test:race` passes.
-- [ ] `task build:desktop` succeeds.
+- [x] With AI configured, a new service shows the menu that AI is configured.
+- [x] A config file whose settings the configuration refuses shows the menu that AI is not configured.
+- [x] An accepted save that configures AI shows the menu that AI is configured, from the same service.
+- [x] A refused save does not show the menu.
+- [x] A service with a nil menu answers `Settings`, `SaveSettings` and `Status` as before.
+- [x] `task test:race` passes.
+- [x] `task build:desktop` succeeds.
 
 **Affected Files/Modules:**
 - `internal/desktop/ai_service.go` — `AIMenu`; `NewAIService` takes it and shows it at construction and

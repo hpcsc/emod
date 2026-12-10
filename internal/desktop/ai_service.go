@@ -20,13 +20,24 @@ const (
 	shortestAPIKeyToHide = 8
 )
 
+// AIMenu is the AI menu that the shell supplies, because a native menu needs a
+// GUI framework and this package links none. NewAIService calls Show before the
+// app runs, and SaveSettings calls it from a binding call.
+type AIMenu interface {
+	Show(configured bool)
+}
+
 type AIService struct {
 	getenv  func(string) string
 	connect func(context.Context, config.Config) (llm.Model, error)
+	menu    AIMenu
 }
 
-func NewAIService(getenv func(string) string, connect func(context.Context, config.Config) (llm.Model, error)) *AIService {
-	return &AIService{
+// NewAIService shows the menu whether AI is configured before it returns, so a
+// menu built before the app runs already hides its items. A nil menu is shown
+// nothing.
+func NewAIService(getenv func(string) string, connect func(context.Context, config.Config) (llm.Model, error), menu AIMenu) *AIService {
+	s := &AIService{
 		getenv: getenv,
 		connect: func(ctx context.Context, cfg config.Config) (llm.Model, error) {
 			model, err := connect(ctx, cfg)
@@ -35,7 +46,11 @@ func NewAIService(getenv func(string) string, connect func(context.Context, conf
 			}
 			return apiKeyHidingModel{model: model, apiKey: apiKey(cfg.APIKey)}, nil
 		},
+		menu: menu,
 	}
+	s.showMenu()
+
+	return s
 }
 
 func (s *AIService) Settings() string {
@@ -76,42 +91,18 @@ func (s *AIService) SaveSettings(request string) string {
 	if err := config.WriteSettings(path, saved); err != nil {
 		return pipeline.ErrorJSON(err.Error())
 	}
+	s.showMenu()
 
 	return s.Settings()
 }
 
 func (s *AIService) Status() string {
-	read, err := s.readSettings()
+	answer, err := s.currentStatus()
 	if err != nil {
 		return pipeline.ErrorJSON(err.Error())
 	}
 
-	keys, err := s.keyStore()
-	if err != nil {
-		return pipeline.ErrorJSON(err.Error())
-	}
-	cfg, err := config.ResolveSettings(read, s.getenv, keys)
-	configured := !errors.Is(err, config.ErrNotConfigured)
-	if configured && err != nil {
-		return pipeline.ErrorJSON(err.Error())
-	}
-	sources, err := config.APIKeySources(s.getenv, keys, read.Endpoint.Value)
-	if err != nil {
-		return pipeline.ErrorJSON(err.Error())
-	}
-	if !configured {
-		b, _ := json.Marshal(status{APIKeySources: sources})
-		return string(b)
-	}
-
-	b, _ := json.Marshal(status{
-		Configured:    true,
-		Provider:      cfg.Provider,
-		Model:         cfg.Model,
-		Host:          cfg.Host(),
-		TestedTier:    cfg.InTestedTier(),
-		APIKeySources: sources,
-	})
+	b, _ := json.Marshal(answer)
 
 	return string(b)
 }
@@ -197,6 +188,47 @@ func (s *AIService) readSettings() (config.Settings, error) {
 	}
 
 	return config.ReadSettings(s.getenv, path)
+}
+
+func (s *AIService) currentStatus() (status, error) {
+	read, err := s.readSettings()
+	if err != nil {
+		return status{}, err
+	}
+
+	keys, err := s.keyStore()
+	if err != nil {
+		return status{}, err
+	}
+	cfg, err := config.ResolveSettings(read, s.getenv, keys)
+	configured := !errors.Is(err, config.ErrNotConfigured)
+	if configured && err != nil {
+		return status{}, err
+	}
+	sources, err := config.APIKeySources(s.getenv, keys, read.Endpoint.Value)
+	if err != nil {
+		return status{}, err
+	}
+	if !configured {
+		return status{APIKeySources: sources}, nil
+	}
+
+	return status{
+		Configured:    true,
+		Provider:      cfg.Provider,
+		Model:         cfg.Model,
+		Host:          cfg.Host(),
+		TestedTier:    cfg.InTestedTier(),
+		APIKeySources: sources,
+	}, nil
+}
+
+func (s *AIService) showMenu() {
+	if s.menu == nil {
+		return
+	}
+	answer, err := s.currentStatus()
+	s.menu.Show(err == nil && answer.Configured)
 }
 
 type apiKey string

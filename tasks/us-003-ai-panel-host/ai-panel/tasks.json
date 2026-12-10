@@ -81,7 +81,7 @@
     },
     {
       "n": 4,
-      "done": false,
+      "done": true,
       "title": "Show the AI menu items only while AI is configured",
       "language": "Go",
       "testable": true,
