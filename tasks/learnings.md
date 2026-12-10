@@ -754,10 +754,10 @@ in this repo; append only learnings that generalise beyond the task that surface
 
 ## Group a clerk fixup by what exists at the target commit, not by which file the fix is in
 - Type: convention
-- Observed: US-015 navigate and complete the new constructs in the editor
-- Learning: `clerk fixup` stages whole files and records a diff against the branch tip, and `--replay` applies that diff at the target commit — so a hunk whose surrounding lines were introduced by a *later* commit cannot apply, and the whole replay aborts. Two conflicts cost a rebuild each on one branch. The first was a test file carrying fixes for two tasks: a leaf added by task 8 was staged into task 7's fixup, and task 7's tree has no such leaf. The second was a new subtest anchored beside one a later task added. The rule is to group by the earliest commit at which every line the hunk touches already exists, which for a file several tasks edited means splitting the work into rounds — revert the later-owned hunks, fixup the early target, restore them, fixup the late one. Where a fix is genuinely new work rather than a correction, `clerk fixup` says so itself and refuses (`no commit in <range> touches <file>`), which is the cue to give it its own commit instead of forcing a fold.
-- Apply when: folding audit findings into the commits that introduced them, especially when one test file carries fixes belonging to more than one task
-
+- Recorded: 2026-12-10
+- Observed: us-002-stored-api-key
+- Learning: `clerk fixup` stages whole files and records a diff against the branch tip, and `--replay` applies that diff at the target commit — so a hunk whose surrounding lines were introduced by a *later* commit cannot apply, and the whole replay aborts. Two conflicts cost a rebuild each on one branch. The first was a test file carrying fixes for two tasks: a leaf added by task 8 was staged into task 7's fixup, and task 7's tree has no such leaf. The second was a new subtest anchored beside one a later task added. The rule is to group by the earliest commit at which every line the hunk touches already exists, which for a file several tasks edited means splitting the work into rounds — revert the later-owned hunks, fixup the early target, restore them, fixup the late one. Where a fix is genuinely new work rather than a correction, `clerk fixup` says so itself and refuses (`no commit in <range> touches <file>`), which is the cue to give it its own commit instead of forcing a fold. Folding the whole fix into the last task that touched the file is not a way out: in us-002-stored-api-key it put renames of task 1 and task 2 code under the subject of task 4, and run-verifier raised it. When the rounds are too many, rebuild on a detached HEAD instead: for each earlier task, `git read-tree -u --reset <task commit>`, apply that task's share of the fix, `git commit -C <task commit>`; then read-tree each later commit unchanged and commit it with -C; move the branch only when `git diff <old tip> HEAD` is empty, and build each commit.
+- Apply when: folding audit findings into the commits that introduced them, especially when one test file carries fixes belonging to more than one task, or a final-pass refactor runs through code that several tasks added to one file
 ## An empty line in a multi-line SVG label does not exist
 - Type: constraint
 - Observed: task 1 — US-016 render specs on diagrams
@@ -1963,3 +1963,24 @@ in this repo; append only learnings that generalise beyond the task that surface
 - Observed: task 3
 - Learning: The settings-save deliverable made an accepted Save close the dialog. Task 3 of settings-check asked that the dialog show the source of the API key after each save, which can only mean the next open: the dialog asks AIService.Status at each open, and the test opens it again after a save.
 - Apply when: decomposing a story that adds to the AI settings dialog, or writing a criterion about what the dialog shows after Save
+
+## go-keyring's MockInit replaces one package variable for the whole test binary
+- Type: constraint
+- Recorded: 2026-12-10
+- Observed: task 2,4 — us-002-stored-api-key
+- Learning: keyring.MockInit and keyring.MockInitWithError swap the provider of github.com/zalando/go-keyring for every test of the binary, and keyring.Set into the mock stays there after the leaf ends. internal/desktop calls MockInit once in TestMain (main_test.go), so a leaf that puts keys in the mock must reset it after itself, as the osCredentialStore helper of ai_service_test.go does with t.Cleanup(keyring.MockInit); a leaf of internal/llm/config calls MockInit first. A Go package has one TestMain, so a second one in internal/desktop does not build.
+- Apply when: writing a test that calls keyring.Set, keyring.MockInit or keyring.MockInitWithError, such as the Save and Clear leaves of the api-key-field deliverable, or adding a TestMain to internal/desktop
+
+## Each AIService method reads the home directory, so every internal/desktop leaf that calls one sets HOME
+- Type: constraint
+- Recorded: 2026-12-10
+- Observed: task 2 — us-002-stored-api-key
+- Learning: Status, SaveSettings and CheckSettings of desktop.AIService read ~/.config/emod/config and ~/.config/emod/credentials.json of the HOME of the process at each call. A leaf that does not call configFileInHome or t.Setenv("HOME", ...) reads the files of the developer, and its answer depends on them: the audit of us-002-stored-api-key found the two synctest deadline leaves of TestAIService/check without a HOME. Set HOME on the outer t, before synctest.Test.
+- Apply when: adding a leaf to internal/desktop/ai_service_test.go, especially one inside synctest.Test or one that only checks a deadline or a cancel
+
+## A message that tells the user where to put the API key names only the places that the key store of the call reads
+- Type: convention
+- Recorded: 2026-12-10
+- Observed: task 2 — us-002-stored-api-key
+- Learning: With EMOD_AI_KEY_STORE=file the key store never opens the OS credential store, so a message that advises the OS credential store sends the user to a place that emod then ignores, and the user gets the same refusal again. config.RequireAPIKey takes the KeyStore and asks KeyStore.places, which gives 'in the OS credential store or in <path>' or only 'in <path>'; the audit raised the fixed text as a medium runtime finding.
+- Apply when: writing an error or a hint about a missing, refused, saved or cleared API key in internal/llm/config, internal/desktop or internal/cli, such as the Save and Clear messages of the api-key-field deliverable
