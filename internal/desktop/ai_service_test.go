@@ -79,9 +79,10 @@ func (m *waitingMenu) Show(bool) {
 }
 
 type keySourceAnswer struct {
-	Source string `json:"source"`
-	Host   string `json:"host"`
-	Error  string `json:"error"`
+	Source   string `json:"source"`
+	Variable string `json:"variable"`
+	Host     string `json:"host"`
+	Error    string `json:"error"`
 }
 
 type statusAnswer struct {
@@ -1079,7 +1080,7 @@ func TestAIService(t *testing.T) {
 				{name: "no provider, which is the anthropic provider", env: map[string]string{}, values: map[string]string{}, answer: keySourceAnswer{Source: "the OS credential store", Host: "the Anthropic API"}},
 				{name: "an endpoint whose key the key store holds", env: map[string]string{}, values: map[string]string{"provider": "openai", "endpoint": "https://gateway.example.com/v1"}, answer: keySourceAnswer{Source: "the OS credential store", Host: "gateway.example.com"}},
 				{name: "an endpoint at another host, whose key no source gives", env: map[string]string{}, values: map[string]string{"provider": "openai", "endpoint": "http://localhost:11434/v1"}, answer: keySourceAnswer{Host: "localhost:11434"}},
-				{name: "a key that a variable gives", env: map[string]string{"OPENAI_API_KEY": "sk-openai-from-the-variable"}, values: map[string]string{"provider": "openai", "endpoint": "http://localhost:11434/v1"}, answer: keySourceAnswer{Source: "OPENAI_API_KEY", Host: "localhost:11434"}},
+				{name: "a key that a variable gives", env: map[string]string{"OPENAI_API_KEY": "sk-openai-from-the-variable"}, values: map[string]string{"provider": "openai", "endpoint": "http://localhost:11434/v1"}, answer: keySourceAnswer{Source: "OPENAI_API_KEY", Variable: "OPENAI_API_KEY", Host: "localhost:11434"}},
 				{name: "the provider and the endpoint that variables give, whatever the request holds", env: map[string]string{"EMOD_AI_PROVIDER": "openai", "EMOD_AI_ENDPOINT": "https://gateway.example.com/v1"}, values: map[string]string{"provider": "anthropic", "endpoint": "http://localhost:11434/v1"}, answer: keySourceAnswer{Source: "the OS credential store", Host: "gateway.example.com"}},
 			}
 
@@ -1233,7 +1234,7 @@ func TestAIService(t *testing.T) {
 
 			answer := keySourceAnswerOf(t, service.ClearAPIKey(requestOf(t, map[string]string{"provider": "anthropic"})))
 
-			require.Equal(t, keySourceAnswer{Source: "ANTHROPIC_API_KEY", Host: "the Anthropic API"}, answer)
+			require.Equal(t, keySourceAnswer{Source: "ANTHROPIC_API_KEY", Variable: "ANTHROPIC_API_KEY", Host: "the Anthropic API"}, answer)
 			require.Equal(t, map[string]string{"anthropic/api.anthropic.com": ""}, osKeysOf(t, "anthropic/api.anthropic.com"))
 		})
 

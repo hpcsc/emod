@@ -218,7 +218,7 @@ func (s *AIService) keySourceOf(settings config.Settings, keys config.KeyStore) 
 		return pipeline.ErrorJSON(err.Error())
 	}
 
-	b, _ := json.Marshal(keySource{Source: source, Host: host})
+	b, _ := json.Marshal(keySource{Source: source, Variable: config.APIKeyVariable(settings, s.getenv), Host: host})
 
 	return string(b)
 }
@@ -347,8 +347,9 @@ type check struct {
 }
 
 type keySource struct {
-	Source string `json:"source"`
-	Host   string `json:"host"`
+	Source   string `json:"source"`
+	Variable string `json:"variable"`
+	Host     string `json:"host"`
 }
 
 type fieldValue struct {

@@ -1582,8 +1582,8 @@ describe('the shell asking for the AI settings', () => {
       .querySelector('input');
   }
 
-  function statusAnswer(openaiSource) {
-    return { configured: true, provider: 'openai', model: 'llama3.1', host: 'the OpenAI API', tested_tier: false, api_key_sources: { anthropic: '', openai: openaiSource } };
+  function statusAnswer() {
+    return { configured: true, provider: 'openai', model: 'llama3.1', host: 'the OpenAI API', tested_tier: false, api_key_sources: { anthropic: '', openai: '' } };
   }
 
   function buttonNamed(name) {
@@ -1594,8 +1594,19 @@ describe('the shell asking for the AI settings', () => {
     return stub.calls.filter((call) => call[0] === binding).map((call) => JSON.parse(call[1]));
   }
 
+  function keySourceAnswer(source) {
+    return { source: source, variable: '', host: 'the OpenAI API' };
+  }
+
+  function keySourceText() {
+    return [...dialogs()[0].querySelectorAll('label')]
+      .find((label) => label.textContent.startsWith('API key'))
+      .textContent.replace('API key', '');
+  }
+
   beforeEach(() => {
-    stub.answers.Status = JSON.stringify(statusAnswer(''));
+    stub.answers.Status = JSON.stringify(statusAnswer());
+    stub.answers.APIKeySource = JSON.stringify(keySourceAnswer(''));
   });
 
   afterEach(() => {
@@ -1610,7 +1621,7 @@ describe('the shell asking for the AI settings', () => {
     stub.answers.Settings = JSON.stringify(settingsAnswer('qwen2.5'));
     await requestSettings();
 
-    expect(stub.calls.map((call) => call[0]).sort()).toEqual(['Settings', 'Settings', 'Status', 'Status']);
+    expect(stub.calls.map((call) => call[0]).filter((name) => name === 'Settings' || name === 'Status').sort()).toEqual(['Settings', 'Settings', 'Status', 'Status']);
     expect(dialogs()).toHaveLength(1);
     expect(modelField().value).toBe('qwen2.5');
   });
@@ -1634,22 +1645,45 @@ describe('the shell asking for the AI settings', () => {
   });
 
   describe('source of the API key', () => {
-    it('shows the source that the service answers at each open, also after a save', async () => {
+    it('asks the service for the source of the provider and the endpoint of the fields, and shows it at each open, also after a save', async () => {
       stub.answers.Settings = JSON.stringify(settingsAnswer('llama3.1'));
       stub.answers.SaveSettings = JSON.stringify(settingsAnswer('llama3.1'));
-      stub.answers.Status = JSON.stringify(statusAnswer('EMOD_AI_API_KEY'));
+      stub.answers.APIKeySource = JSON.stringify(keySourceAnswer('the OS credential store'));
       await requestSettings();
-      const beforeSave = dialogs()[0].textContent;
+      await flush();
+      const beforeSave = keySourceText();
 
       buttonNamed('Save').click();
       await flush();
-      stub.answers.Status = JSON.stringify(statusAnswer('OPENAI_API_KEY'));
+      stub.answers.APIKeySource = JSON.stringify(keySourceAnswer('/home/u/.config/emod/credentials.json'));
       await requestSettings();
+      await flush();
 
-      expect([beforeSave, dialogs()[0].textContent]).toEqual([
-        expect.stringContaining('from EMOD_AI_API_KEY'),
-        expect.stringContaining('from OPENAI_API_KEY'),
+      expect([beforeSave, keySourceText()]).toEqual(['from the OS credential store', 'from /home/u/.config/emod/credentials.json']);
+      expect(sentTo('APIKeySource')).toEqual([
+        { provider: { value: 'openai' }, endpoint: { value: '' } },
+        { provider: { value: 'openai' }, endpoint: { value: '' } },
       ]);
+    });
+
+    it('shows the error of an envelope that refuses the source in the place of the source', async () => {
+      stub.answers.Settings = JSON.stringify(settingsAnswer('llama3.1'));
+      stub.answers.APIKeySource = JSON.stringify({ error: 'credentials file /home/u/.config/emod/credentials.json could not be parsed' });
+
+      await requestSettings();
+      await flush();
+
+      expect(keySourceText()).toBe('credentials file /home/u/.config/emod/credentials.json could not be parsed');
+    });
+
+    it('shows the reason in the place of the source when the call to the source fails', async () => {
+      stub.answers.Settings = JSON.stringify(settingsAnswer('llama3.1'));
+      stub.answers.APIKeySource = new Error('the shell did not answer the source');
+
+      await requestSettings();
+      await flush();
+
+      expect(keySourceText()).toBe('the shell did not answer the source');
     });
 
     it('shows the message of a status that refuses the settings, with the fields', async () => {
@@ -1689,6 +1723,7 @@ describe('the shell asking for the AI settings', () => {
         model: { value: 'qwen2.5' },
         cheap_model: { value: '' },
         effort: { value: '' },
+        api_key: { value: '' },
       }]);
       expect(sentTo('SaveSettings')).toEqual([]);
       expect(dialogs()[0].textContent).toContain('Hello there, friend.');
@@ -1757,6 +1792,7 @@ describe('the shell asking for the AI settings', () => {
         model: { value: 'qwen2.5' },
         cheap_model: { value: '' },
         effort: { value: '' },
+        api_key: { value: '' },
       }]);
       expect(dialogs()).toHaveLength(0);
     });

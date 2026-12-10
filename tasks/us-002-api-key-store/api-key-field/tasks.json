@@ -71,7 +71,7 @@
     },
     {
       "n": 4,
-      "done": false,
+      "done": true,
       "title": "Give the settings dialog an API key field that follows the provider and the host of its fields",
       "language": "JavaScript",
       "testable": true,

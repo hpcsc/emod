@@ -53,21 +53,20 @@ const STYLE = `
   background: #f3f3f3;
   color: #555;
 }
-.ai-settings-variable {
+.ai-settings-variable,
+.ai-settings-key-source {
   grid-column: 2;
   margin-top: 3px;
   color: #666;
   font-size: 11px;
+  overflow-wrap: anywhere;
+}
+.ai-settings-key-source.failed {
+  color: #922b21;
 }
 .ai-settings-variable code,
-.ai-settings-api-key code {
+.ai-settings-key-source code {
   font-family: "SF Mono", "Fira Code", Menlo, Consolas, monospace;
-}
-.ai-settings-api-key {
-  display: grid;
-  grid-template-columns: 96px 1fr;
-  column-gap: 10px;
-  margin: 0 0 10px;
 }
 .ai-settings-error {
   margin: 0;
@@ -153,7 +152,7 @@ function addDialog(settings, status, service) {
     dialog.appendChild(element('p', { className: 'ai-settings-error', textContent: settings.error }));
   } else {
     controls = addFields(dialog, settings);
-    addAPIKeySource(dialog, status, settings, controls.provider);
+    addAPIKeySource(dialog, status, controls, service);
   }
 
   const actions = element('div', { className: 'ai-settings-actions' });
@@ -298,12 +297,16 @@ function addFields(dialog, settings) {
     return { field: field, row: added.row, control: added.control };
   });
 
+  const apiKey = apiKeyRow();
+  dialog.appendChild(apiKey.row);
+
   function showFieldsOfChosenProvider() {
     const chosen = chosenProvider(provider.control, settings);
     rows.forEach(function(entry) {
       entry.row.hidden = entry.field.providers.indexOf(chosen) === -1;
       showDefault(entry.control, settings[entry.field.key].defaults[chosen]);
     });
+    apiKey.row.hidden = PROVIDERS.indexOf(chosen) === -1;
   }
   provider.control.addEventListener('change', showFieldsOfChosenProvider);
   showFieldsOfChosenProvider();
@@ -312,31 +315,75 @@ function addFields(dialog, settings) {
   rows.forEach(function(entry) {
     controls[entry.field.key] = entry.control;
   });
+  controls.api_key = apiKey.control;
 
   return controls;
 }
 
-function addAPIKeySource(dialog, status, settings, providerControl) {
+function apiKeyRow() {
+  const label = element('label');
+  label.appendChild(element('span', { textContent: 'API key' }));
+  const fieldControl = element('input', {
+    type: 'password',
+    name: 'api_key',
+    value: '',
+    spellcheck: false,
+    autocomplete: 'off',
+  });
+  label.appendChild(fieldControl);
+
+  return { row: label, control: fieldControl };
+}
+
+function addAPIKeySource(dialog, status, controls, service) {
   if (status.error) {
     dialog.appendChild(element('p', { className: 'ai-settings-error', textContent: status.error }));
     return;
   }
 
-  const line = element('p', { className: 'ai-settings-api-key' });
-  line.appendChild(element('span', { textContent: 'API key' }));
-  const source = element('span');
-  line.appendChild(source);
-  dialog.appendChild(line);
+  const source = element('span', { className: 'ai-settings-key-source' });
+  controls.api_key.parentNode.appendChild(source);
 
-  function showSourceOfChosenProvider() {
-    const variable = status.api_key_sources[chosenProvider(providerControl, settings)];
-    source.textContent = variable ? 'from ' : 'No key is set in the environment';
-    if (variable) {
-      source.appendChild(element('code', { textContent: variable }));
+  let asked = 0;
+
+  function askSource() {
+    asked++;
+    const askedAt = asked;
+
+    return service.apiKeySource({
+      provider: { value: controls.provider.value },
+      endpoint: { value: controls.endpoint.value },
+    }).then(function(keySource) {
+      if (askedAt === asked) {
+        showKeySource(keySource);
+      }
+    }, function(err) {
+      if (askedAt === asked) {
+        source.className = 'ai-settings-key-source failed';
+        source.textContent = err.message || String(err);
+      }
+    });
+  }
+
+  function showKeySource(keySource) {
+    source.className = 'ai-settings-key-source';
+    controls.api_key.readOnly = Boolean(keySource.variable);
+    if (keySource.variable) {
+      controls.api_key.value = '';
+      source.textContent = 'from ';
+      source.appendChild(element('code', { textContent: keySource.variable }));
+    } else if (keySource.source) {
+      source.textContent = 'from ' + keySource.source;
+    } else if (keySource.host) {
+      source.textContent = 'Type the API key for ' + keySource.host + '.';
+    } else {
+      source.textContent = 'Type the API key.';
     }
   }
-  providerControl.addEventListener('change', showSourceOfChosenProvider);
-  showSourceOfChosenProvider();
+
+  controls.provider.addEventListener('change', askSource);
+  controls.endpoint.addEventListener('input', askSource);
+  askSource();
 }
 
 function chosenProvider(providerControl, settings) {

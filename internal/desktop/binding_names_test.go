@@ -206,14 +206,23 @@ func TestServiceWireKeys(t *testing.T) {
 			"ai-settings.js reads a field of a setting that ai_service.go does not write, or ignores one it writes")
 	})
 
-	t.Run("every field the settings dialog reads off the status is a key the service writes", func(t *testing.T) {
-		written := jsonKeysWrittenFor(t, "ai_service.go", "status")
-		read := fieldsReadBy(t, "../frontend/desktop/ai-settings.js", `\bstatus`)
+	t.Run("the settings dialog sends each field that the service reads off a request, and no other", func(t *testing.T) {
+		read := jsonKeysWrittenFor(t, "ai_service.go", "fieldValues")
+		sent := fieldsSentBy(t, "../frontend/desktop/ai-settings.js")
 
-		require.NotEmpty(t, written, "ai_service.go must tag the fields of the status it puts on the wire")
-		require.NotEmpty(t, read, "ai-settings.js must read the source of the API key off the status")
+		require.NotEmpty(t, read, "ai_service.go must tag the fields of a request it reads off the wire")
+		require.ElementsMatch(t, read, sent,
+			"ai-settings.js sends a field that ai_service.go does not read, or ai_service.go reads a field that the dialog does not send")
+	})
+
+	t.Run("every field the settings dialog reads off the source of the API key is a key the service writes", func(t *testing.T) {
+		written := jsonKeysWrittenFor(t, "ai_service.go", "keySource")
+		read := fieldsReadBy(t, "../frontend/desktop/ai-settings.js", `\bkeySource`)
+
+		require.NotEmpty(t, written, "ai_service.go must tag the fields of the source of the API key it puts on the wire")
+		require.NotEmpty(t, read, "ai-settings.js must read the source, the variable and the host off the source of the API key")
 		require.Subset(t, written, read,
-			"ai-settings.js reads a field of the status that ai_service.go does not write")
+			"ai-settings.js reads a field of the source of the API key that ai_service.go does not write")
 	})
 
 	t.Run("every field the AI panel reads off the status is a key the service writes", func(t *testing.T) {
@@ -256,6 +265,15 @@ func settingsReadBy(t *testing.T, path string) []string {
 	named := fieldsReadBy(t, path, `\bsettings`)
 
 	return uniqueMatchesIn(strings.Join(append(fieldTableKeys, named...), " "), regexp.MustCompile(`(\w+)`))
+}
+
+func fieldsSentBy(t *testing.T, path string) []string {
+	t.Helper()
+
+	fieldTableKeys := uniqueMatches(t, path, regexp.MustCompile(`\bkey: '(\w+)'`))
+	addedControls := uniqueMatches(t, path, regexp.MustCompile(`\bcontrols\.(\w+) =`))
+
+	return uniqueMatchesIn(strings.Join(append(fieldTableKeys, addedControls...), " "), regexp.MustCompile(`(\w+)`))
 }
 
 func settingFieldsReadBy(t *testing.T, path string) []string {

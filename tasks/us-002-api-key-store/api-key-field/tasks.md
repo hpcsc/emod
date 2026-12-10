@@ -279,22 +279,22 @@ the key of that host. `platform.desktop.js` gives the dialog `apiKeySource` besi
 `checkSettings`.
 
 **Acceptance Criteria:**
-- [ ] The field shows for each provider, is empty at each open, and is a password field with no spelling
+- [x] The field shows for each provider, is empty at each open, and is a password field with no spelling
   check and no autocomplete.
-- [ ] Save and Check send the typed key with the values of the other fields, and an empty field sends an
+- [x] Save and Check send the typed key with the values of the other fields, and an empty field sends an
   empty key.
-- [ ] A key that a variable gives makes the field read-only and names the variable, and its value is
+- [x] A key that a variable gives makes the field read-only and names the variable, and its value is
   empty.
-- [ ] At open, the dialog names the source that the service answers for the provider and the endpoint of
+- [x] At open, the dialog names the source that the service answers for the provider and the endpoint of
   the fields, the path of the credentials file too.
-- [ ] After a change of the endpoint to a host whose key no source gives, the dialog asks for the key of
+- [x] After a change of the endpoint to a host whose key no source gives, the dialog asks for the key of
   that host by its name; after a change of the provider, it names the source of that provider.
-- [ ] An answer for values that the fields no longer hold does not show over the answer for the newer
+- [x] An answer for values that the fields no longer hold does not show over the answer for the newer
   values.
-- [ ] A dialog whose source call fails shows the reason in the place of the source.
-- [ ] `TestBindingNames` passes with `APIKeySource`, and `TestServiceWireKeys` pairs the fields that the
+- [x] A dialog whose source call fails shows the reason in the place of the source.
+- [x] `TestBindingNames` passes with `APIKeySource`, and `TestServiceWireKeys` pairs the fields that the
   dialog reads off the answer of `APIKeySource` with the keys that the service writes.
-- [ ] The module still imports neither the Wails runtime nor the generated bindings.
+- [x] The module still imports neither the Wails runtime nor the generated bindings.
 
 **Affected Files/Modules:**
 - `internal/frontend/desktop/ai-settings.js` — the API key field and its source, in the place of the line

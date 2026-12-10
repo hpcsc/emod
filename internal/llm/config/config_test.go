@@ -1009,6 +1009,29 @@ func TestAPIKeySource(t *testing.T) {
 	})
 }
 
+func TestAPIKeyVariable(t *testing.T) {
+	t.Run("variable", func(t *testing.T) {
+		t.Run("answers the variable that gives the key of the provider of the settings, or none", func(t *testing.T) {
+			cases := []struct {
+				name     string
+				env      map[string]string
+				settings config.Settings
+				variable string
+			}{
+				{name: "EMOD_AI_API_KEY before the variable of the provider", env: map[string]string{"EMOD_AI_API_KEY": "emod-key", "OPENAI_API_KEY": "openai-key"}, settings: config.Settings{Provider: config.Setting{Value: "openai"}}, variable: "EMOD_AI_API_KEY"},
+				{name: "the variable of the anthropic provider by default", env: map[string]string{"ANTHROPIC_API_KEY": "anthropic-key", "OPENAI_API_KEY": "openai-key"}, settings: config.Settings{}, variable: "ANTHROPIC_API_KEY"},
+				{name: "no variable of the openai provider", env: map[string]string{"ANTHROPIC_API_KEY": "anthropic-key"}, settings: config.Settings{Provider: config.Setting{Value: "openai"}}},
+			}
+
+			for _, tc := range cases {
+				t.Run(tc.name, func(t *testing.T) {
+					require.Equal(t, tc.variable, config.APIKeyVariable(tc.settings, mapEnv(tc.env)))
+				})
+			}
+		})
+	})
+}
+
 func TestClearAPIKey(t *testing.T) {
 	t.Run("clear", func(t *testing.T) {
 		t.Run("removes the key of the provider and the host of the settings from both stores, and keeps the key of each other host and provider", func(t *testing.T) {

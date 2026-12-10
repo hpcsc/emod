@@ -272,6 +272,11 @@ func APIKeySource(settings Settings, getenv func(string) string, keys KeyStore) 
 	return source, Config{Provider: provider, Endpoint: endpoint}.Host(), nil
 }
 
+func APIKeyVariable(settings Settings, getenv func(string) string) string {
+	_, variable := apiKeyOf(settings.provider(), getenv)
+	return variable
+}
+
 func ClearAPIKey(settings Settings, keys KeyStore) error {
 	provider := settings.provider()
 	return keys.Clear(provider, keyStoreHost(provider, settings.Endpoint.Value))
