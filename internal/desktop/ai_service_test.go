@@ -17,6 +17,7 @@ import (
 	"github.com/hpcsc/emod/internal/llm"
 	"github.com/hpcsc/emod/internal/llm/config"
 	"github.com/stretchr/testify/require"
+	"github.com/zalando/go-keyring"
 )
 
 type settingAnswer struct {
@@ -129,7 +130,9 @@ func TestAIService(t *testing.T) {
 			})
 
 			require.Empty(t, answer.Error)
-			cfg, err := config.Resolve(config.Flags{}, getenv, path)
+			keys, err := config.NewKeyStore(getenv, filepath.Join(t.TempDir(), "credentials.json"))
+			require.NoError(t, err)
+			cfg, err := config.Resolve(config.Flags{}, getenv, path, keys)
 			require.NoError(t, err)
 			require.Equal(t, config.Config{
 				Provider:     "openai",
@@ -269,6 +272,17 @@ func TestAIService(t *testing.T) {
 
 				require.Contains(t, answer.Error, "home directory")
 			})
+
+			t.Run("refuses a value of EMOD_AI_KEY_STORE other than file, and the file keeps its bytes", func(t *testing.T) {
+				original := "EMOD_AI_PROVIDER=anthropic\n"
+				path := configFileInHome(t, original)
+				service := serviceWithNoModel(t, environment(map[string]string{"EMOD_AI_KEY_STORE": "keychain"}))
+
+				answer := saveOf(t, service, map[string]string{"provider": "openai", "model": "gpt-test"})
+
+				require.Equal(t, settingsAnswer{Error: `EMOD_AI_KEY_STORE has an invalid value "keychain": the accepted value is file`}, answer)
+				require.Equal(t, original, contentOf(t, path))
+			})
 		})
 	})
 
@@ -363,6 +377,84 @@ func TestAIService(t *testing.T) {
 			}
 		})
 
+		t.Run("key store", func(t *testing.T) {
+			t.Run("answers the error envelope for a value of EMOD_AI_KEY_STORE other than file, and connects to no model", func(t *testing.T) {
+				configFileInHome(t, "")
+				connection := &connection{model: llm.NewFake(llm.Response{Text: "Hello."})}
+				service := desktop.NewAIService(environment(map[string]string{"EMOD_AI_KEY_STORE": "keychain", "OPENAI_API_KEY": "openai-key"}), connection.connect)
+
+				answer := checkOf(t, service, map[string]string{"provider": "openai", "model": "llama3.1"})
+
+				require.Equal(t, checkAnswer{Error: `EMOD_AI_KEY_STORE has an invalid value "keychain": the accepted value is file`}, answer)
+				require.Empty(t, connection.configs)
+			})
+
+			t.Run("connects with no key for an endpoint with no host, also when the key store holds a key under the name of the provider with no host", func(t *testing.T) {
+				configFileInHome(t, "")
+				require.NoError(t, keyring.Set("emod", "openai/", "sk-openai-no-host"))
+				t.Cleanup(func() { keyring.Delete("emod", "openai/") })
+				connection := &connection{model: llm.NewFake(llm.Response{Text: "Hello."})}
+				service := desktop.NewAIService(environment(map[string]string{}), connection.connect)
+
+				answer := checkOf(t, service, map[string]string{"provider": "openai", "model": "llama3.1", "endpoint": "localhost:11434/v1"})
+
+				require.Empty(t, answer.Error)
+				require.Equal(t, []config.Config{{Provider: "openai", Model: "llama3.1", CheapModel: "llama3.1", Effort: llm.EffortMedium, Endpoint: "localhost:11434/v1"}}, connection.configs)
+			})
+
+			t.Run("refuses anthropic settings with no key, and names only the places of the key store that it reads", func(t *testing.T) {
+				cases := []struct {
+					name    string
+					env     map[string]string
+					values  map[string]string
+					refusal func(home string) string
+				}{
+					{
+						name:   "EMOD_AI_KEY_STORE=file",
+						env:    map[string]string{"EMOD_AI_KEY_STORE": "file"},
+						values: map[string]string{"provider": "anthropic"},
+						refusal: func(home string) string {
+							return "an API key is required: set EMOD_AI_API_KEY or ANTHROPIC_API_KEY in the environment, or keep the key under the name anthropic/api.anthropic.com in " + filepath.Join(home, ".config", "emod", "credentials.json")
+						},
+					},
+					{
+						name:   "an endpoint with no host",
+						env:    map[string]string{},
+						values: map[string]string{"provider": "anthropic", "endpoint": "localhost:4000"},
+						refusal: func(string) string {
+							return "an API key is required: set EMOD_AI_API_KEY or ANTHROPIC_API_KEY in the environment"
+						},
+					},
+				}
+
+				for _, tc := range cases {
+					t.Run(tc.name, func(t *testing.T) {
+						path := configFileInHome(t, "")
+						home := filepath.Dir(filepath.Dir(filepath.Dir(path)))
+						connection := &connection{model: llm.NewFake(llm.Response{Text: "Hello."})}
+						service := desktop.NewAIService(environment(tc.env), connection.connect)
+
+						answer := checkOf(t, service, tc.values)
+
+						require.Equal(t, checkAnswer{Error: tc.refusal(home)}, answer)
+						require.Empty(t, connection.configs)
+					})
+				}
+			})
+
+			t.Run("answers the error envelope without a home directory, and connects to no model", func(t *testing.T) {
+				t.Setenv("HOME", "")
+				connection := &connection{model: llm.NewFake(llm.Response{Text: "Hello."})}
+				service := desktop.NewAIService(environment(map[string]string{"OPENAI_API_KEY": "openai-key"}), connection.connect)
+
+				answer := checkOf(t, service, map[string]string{"provider": "openai", "model": "llama3.1"})
+
+				require.Contains(t, answer.Error, "home directory")
+				require.Equal(t, checkAnswer{Error: answer.Error}, answer)
+				require.Empty(t, connection.configs)
+			})
+		})
+
 		t.Run("errors", func(t *testing.T) {
 			t.Run("answers the error of a connection that fails", func(t *testing.T) {
 				configFileInHome(t, "")
@@ -401,6 +493,7 @@ func TestAIService(t *testing.T) {
 
 		t.Run("deadline", func(t *testing.T) {
 			t.Run("answers that the provider did not answer when the model does not answer in two minutes", func(t *testing.T) {
+				configFileInHome(t, "")
 				synctest.Test(t, func(t *testing.T) {
 					service := desktop.NewAIService(environment(map[string]string{}), (&connection{model: llm.NewUnresponsive()}).connect)
 					start := time.Now()
@@ -413,6 +506,7 @@ func TestAIService(t *testing.T) {
 			})
 
 			t.Run("stops the request when the call is cancelled before the deadline", func(t *testing.T) {
+				configFileInHome(t, "")
 				synctest.Test(t, func(t *testing.T) {
 					service := desktop.NewAIService(environment(map[string]string{}), (&connection{model: llm.NewUnresponsive()}).connect)
 					request := requestOf(t, map[string]string{"provider": "openai", "model": "llama3.1"})
@@ -589,6 +683,13 @@ func TestAIService(t *testing.T) {
 
 				require.Contains(t, answer.Error, "home directory")
 				require.Equal(t, statusAnswer{Error: answer.Error}, answer)
+			})
+
+			t.Run("answers the error envelope for a value of EMOD_AI_KEY_STORE other than file", func(t *testing.T) {
+				configFileInHome(t, "EMOD_AI_PROVIDER=anthropic\n")
+				service := serviceWithNoModel(t, environment(map[string]string{"EMOD_AI_KEY_STORE": "keychain", "ANTHROPIC_API_KEY": "anthropic-api-key"}))
+
+				require.Equal(t, statusAnswer{Error: `EMOD_AI_KEY_STORE has an invalid value "keychain": the accepted value is file`}, statusOf(t, service))
 			})
 		})
 	})

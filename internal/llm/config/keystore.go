@@ -31,6 +31,10 @@ func NewKeyStore(getenv func(string) string, path string) (KeyStore, error) {
 }
 
 func (s KeyStore) Key(provider, host string) (key, source string, err error) {
+	if host == "" {
+		return "", "", nil
+	}
+
 	name := s.name(provider, host)
 	if !s.fileOnly {
 		if key, err := keyring.Get(keyStoreService, name); err == nil && key != "" {
@@ -50,6 +54,13 @@ func (s KeyStore) Key(provider, host string) (key, source string, err error) {
 
 func (s KeyStore) name(provider, host string) string {
 	return provider + "/" + host
+}
+
+func (s KeyStore) places() string {
+	if s.fileOnly {
+		return "in " + s.path
+	}
+	return "in the OS credential store or in " + s.path
 }
 
 func (s KeyStore) readFile() (map[string]string, error) {

@@ -33,6 +33,7 @@ func withoutAISettings(t *testing.T) string {
 	for _, key := range []string{"EMOD_AI_PROVIDER", "EMOD_AI_API_KEY", "EMOD_AI_MODEL", "EMOD_AI_MODEL_CHEAP", "EMOD_AI_EFFORT", "EMOD_AI_ENDPOINT", "ANTHROPIC_API_KEY", "OPENAI_API_KEY"} {
 		t.Setenv(key, "")
 	}
+	t.Setenv("EMOD_AI_KEY_STORE", "file")
 
 	return home
 }

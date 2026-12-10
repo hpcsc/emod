@@ -38,6 +38,11 @@ var providerAPIs = map[string]string{
 	ProviderOpenAI:    "the OpenAI API",
 }
 
+var providerHosts = map[string]string{
+	ProviderAnthropic: "api.anthropic.com",
+	ProviderOpenAI:    "api.openai.com",
+}
+
 var ErrNotConfigured = errors.New("AI is not configured")
 
 type Config struct {
@@ -118,9 +123,8 @@ type Flags struct {
 }
 
 // Resolve merges sources in order default -> file -> env -> flags so the net
-// precedence is flags > env > file > built-in default. The API key comes only
-// from the environment.
-func Resolve(flags Flags, getenv func(string) string, filePath string) (Config, error) {
+// precedence is flags > env > file > built-in default.
+func Resolve(flags Flags, getenv func(string) string, filePath string, keys KeyStore) (Config, error) {
 	fileValues, err := readFile(filePath)
 	if err != nil {
 		return Config{}, err
@@ -139,27 +143,24 @@ func Resolve(flags Flags, getenv func(string) string, filePath string) (Config, 
 		Model:      pick(flags.Model, keyModel),
 		CheapModel: pick(flags.CheapModel, keyCheapModel),
 		Effort:     pick(flags.Effort, keyEffort),
-	}, getenv)
+	}, getenv, keys)
 	if err != nil {
 		return Config{}, err
 	}
-	if err := RequireAPIKey(cfg); err != nil {
+	if err := RequireAPIKey(cfg, keys); err != nil {
 		return Config{}, err
 	}
 	return cfg, nil
 }
 
-func ResolveSettings(settings Settings, getenv func(string) string) (Config, error) {
+func ResolveSettings(settings Settings, getenv func(string) string, keys KeyStore) (Config, error) {
 	provider := settings.Provider.Value
 	model := settings.Model.Value
 	cheapModel := settings.CheapModel.Value
 	effortLevel := settings.Effort.Value
 	endpoint := settings.Endpoint.Value
 	emodAPIKey := getenv(keyAPIKey)
-
-	if provider+model+cheapModel+effortLevel+endpoint+emodAPIKey == "" {
-		return Config{}, ErrNotConfigured
-	}
+	settingSet := provider+model+cheapModel+effortLevel+endpoint+emodAPIKey != ""
 
 	if provider == "" {
 		provider = defaultProvider
@@ -169,6 +170,18 @@ func ResolveSettings(settings Settings, getenv func(string) string) (Config, err
 	}
 
 	apiKey, apiKeySource := apiKeyOf(provider, getenv)
+	if apiKey == "" || !settingSet {
+		storedKey, storedSource, err := keys.Key(provider, keyStoreHost(provider, endpoint))
+		if err != nil {
+			return Config{}, err
+		}
+		if storedKey == "" && !settingSet {
+			return Config{}, ErrNotConfigured
+		}
+		if apiKey == "" {
+			apiKey, apiKeySource = storedKey, storedSource
+		}
+	}
 
 	effort, err := parseEffort(effortLevel)
 	if err != nil {
@@ -196,11 +209,17 @@ func ResolveSettings(settings Settings, getenv func(string) string) (Config, err
 	}, nil
 }
 
-func RequireAPIKey(cfg Config) error {
-	if cfg.APIKey == "" && cfg.Provider == ProviderAnthropic {
-		return fmt.Errorf("an API key is required: set %s or %s in the environment", keyAPIKey, apiKeyVariables[cfg.Provider])
+func RequireAPIKey(cfg Config, keys KeyStore) error {
+	if cfg.APIKey != "" || cfg.Provider != ProviderAnthropic {
+		return nil
 	}
-	return nil
+
+	required := fmt.Sprintf("an API key is required: set %s or %s in the environment", keyAPIKey, apiKeyVariables[cfg.Provider])
+	host := keyStoreHost(cfg.Provider, cfg.Endpoint)
+	if host == "" {
+		return errors.New(required)
+	}
+	return fmt.Errorf("%s, or keep the key under the name %s %s", required, keys.name(cfg.Provider, host), keys.places())
 }
 
 func APIKeySources(getenv func(string) string) map[string]string {
@@ -271,7 +290,15 @@ func Load(flags Flags) (Config, error) {
 	if err != nil {
 		return Config{}, err
 	}
-	return Resolve(flags, os.Getenv, path)
+	credentialsPath, err := CredentialsPath()
+	if err != nil {
+		return Config{}, err
+	}
+	keys, err := NewKeyStore(os.Getenv, credentialsPath)
+	if err != nil {
+		return Config{}, err
+	}
+	return Resolve(flags, os.Getenv, path, keys)
 }
 
 func readSetting(getenv func(string) string, fileValues map[string]string, key string) Setting {
@@ -291,6 +318,19 @@ func apiKeyOf(provider string, getenv func(string) string) (apiKey, source strin
 	}
 
 	return "", ""
+}
+
+func keyStoreHost(provider, endpoint string) string {
+	if endpoint == "" {
+		return providerHosts[provider]
+	}
+
+	parsed, err := url.Parse(endpoint)
+	if err != nil {
+		return ""
+	}
+
+	return strings.ToLower(parsed.Host)
 }
 
 func defaultModel(provider string) string {

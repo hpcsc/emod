@@ -66,7 +66,11 @@ func (s *AIService) SaveSettings(request string) string {
 		return pipeline.ErrorJSON(err.Error())
 	}
 
-	if _, err := config.ResolveSettings(saved, s.getenv); err != nil {
+	keys, err := s.keyStore()
+	if err != nil {
+		return pipeline.ErrorJSON(err.Error())
+	}
+	if _, err := config.ResolveSettings(saved, s.getenv, keys); err != nil {
 		return pipeline.ErrorJSON(err.Error())
 	}
 	if err := config.WriteSettings(path, saved); err != nil {
@@ -82,7 +86,11 @@ func (s *AIService) Status() string {
 		return pipeline.ErrorJSON(err.Error())
 	}
 
-	cfg, err := config.ResolveSettings(read, s.getenv)
+	keys, err := s.keyStore()
+	if err != nil {
+		return pipeline.ErrorJSON(err.Error())
+	}
+	cfg, err := config.ResolveSettings(read, s.getenv, keys)
 	if errors.Is(err, config.ErrNotConfigured) {
 		b, _ := json.Marshal(status{APIKeySources: config.APIKeySources(s.getenv)})
 		return string(b)
@@ -109,11 +117,15 @@ func (s *AIService) CheckSettings(ctx context.Context, request string) string {
 		return pipeline.ErrorJSON("reading the settings to check: " + err.Error())
 	}
 
-	cfg, err := config.ResolveSettings(requested, s.getenv)
+	keys, err := s.keyStore()
 	if err != nil {
 		return pipeline.ErrorJSON(err.Error())
 	}
-	if err := config.RequireAPIKey(cfg); err != nil {
+	cfg, err := config.ResolveSettings(requested, s.getenv, keys)
+	if err != nil {
+		return pipeline.ErrorJSON(err.Error())
+	}
+	if err := config.RequireAPIKey(cfg, keys); err != nil {
 		return pipeline.ErrorJSON(err.Error())
 	}
 
@@ -162,6 +174,15 @@ func (s *AIService) settingsIn(request string) (config.Settings, error) {
 		CheapModel: config.Setting{Value: values.CheapModel.Value},
 		Effort:     config.Setting{Value: values.Effort.Value},
 	}.WithVariables(s.getenv), nil
+}
+
+func (s *AIService) keyStore() (config.KeyStore, error) {
+	path, err := config.CredentialsPath()
+	if err != nil {
+		return config.KeyStore{}, err
+	}
+
+	return config.NewKeyStore(s.getenv, path)
 }
 
 func (s *AIService) readSettings() (config.Settings, error) {

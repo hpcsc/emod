@@ -194,26 +194,26 @@ beside the two variables. `AIService` opens the key store of the home directory 
 it on. No test opens the OS credential store of the developer.
 
 **Acceptance Criteria:**
-- [ ] With no variable that gives a key, the configuration takes the key of the key store for its provider
+- [x] With no variable that gives a key, the configuration takes the key of the key store for its provider
   and its host, with the source of the key store; `EMOD_AI_API_KEY` and the key variable of the provider
   each win over it.
-- [ ] A key that the key store holds for one host is not taken for an endpoint at another host, or for
+- [x] A key that the key store holds for one host is not taken for an endpoint at another host, or for
   another provider at the same host.
-- [ ] An empty endpoint takes the key under `api.anthropic.com` for `anthropic` and under `api.openai.com`
+- [x] An empty endpoint takes the key under `api.anthropic.com` for `anthropic` and under `api.openai.com`
   for `openai`; an endpoint of `https://API.anthropic.com/v1` takes the key under `api.anthropic.com`; an
   endpoint with a port takes the key under the host and the port; an endpoint that is not a URL takes no
   key of the key store.
-- [ ] With no setting and no variable, a key in the key store under `anthropic/api.anthropic.com` turns
+- [x] With no setting and no variable, a key in the key store under `anthropic/api.anthropic.com` turns
   AI on with the defaults of `anthropic`; with no such key, the configuration still answers
   `ErrNotConfigured`.
-- [ ] An `anthropic` configuration with no key from any source is refused, and the message keeps its first
+- [x] An `anthropic` configuration with no key from any source is refused, and the message keeps its first
   words and names the key store.
-- [ ] A key store that cannot be read, or a refused `EMOD_AI_KEY_STORE`, is answered as the error of the
+- [x] A key store that cannot be read, or a refused `EMOD_AI_KEY_STORE`, is answered as the error of the
   configuration.
-- [ ] `withoutAISettings` of `internal/cli/ai_test.go` sets `EMOD_AI_KEY_STORE=file` in its temporary
+- [x] `withoutAISettings` of `internal/cli/ai_test.go` sets `EMOD_AI_KEY_STORE=file` in its temporary
   home, and a `TestMain` of `internal/desktop` replaces the OS credential store with `keyring.MockInit`, so
   no test of either package opens the OS credential store.
-- [ ] `TestResolve`, `TestResolveSettings`, `TestAI` and `TestAIService` pass with their expected values
+- [x] `TestResolve`, `TestResolveSettings`, `TestAI` and `TestAIService` pass with their expected values
   as they are.
 
 **Affected Files/Modules:**

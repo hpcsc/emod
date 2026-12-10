@@ -26,7 +26,7 @@
     },
     {
       "n": 2,
-      "done": false,
+      "done": true,
       "title": "Take the API key from the key store after the environment in the configuration",
       "language": "Go",
       "testable": true,

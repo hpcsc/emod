@@ -10,6 +10,7 @@ import (
 	"github.com/hpcsc/emod/internal/llm"
 	"github.com/hpcsc/emod/internal/llm/config"
 	"github.com/stretchr/testify/require"
+	"github.com/zalando/go-keyring"
 )
 
 func TestConfig(t *testing.T) {
@@ -57,7 +58,7 @@ func TestResolve(t *testing.T) {
 			path := writeFile(t, "EMOD_AI_MODEL=from-file\n")
 			getenv := mapEnv(map[string]string{"EMOD_AI_MODEL": "from-env", "EMOD_AI_API_KEY": "test-key"})
 
-			cfg, err := config.Resolve(config.Flags{Model: "from-flag"}, getenv, path)
+			cfg, err := config.Resolve(config.Flags{Model: "from-flag"}, getenv, path, noKeys(t))
 
 			require.NoError(t, err)
 			require.Equal(t, "from-flag", cfg.Model)
@@ -67,7 +68,7 @@ func TestResolve(t *testing.T) {
 			path := writeFile(t, "EMOD_AI_MODEL=from-file\n")
 			getenv := mapEnv(map[string]string{"EMOD_AI_MODEL": "from-env", "EMOD_AI_API_KEY": "test-key"})
 
-			cfg, err := config.Resolve(config.Flags{}, getenv, path)
+			cfg, err := config.Resolve(config.Flags{}, getenv, path, noKeys(t))
 
 			require.NoError(t, err)
 			require.Equal(t, "from-env", cfg.Model)
@@ -77,7 +78,7 @@ func TestResolve(t *testing.T) {
 			path := writeFile(t, "EMOD_AI_MODEL=file-opus\nEMOD_AI_MODEL_CHEAP=file-haiku\nEMOD_AI_EFFORT=high\n")
 			getenv := mapEnv(map[string]string{"EMOD_AI_API_KEY": "test-key"})
 
-			cfg, err := config.Resolve(config.Flags{}, getenv, path)
+			cfg, err := config.Resolve(config.Flags{}, getenv, path, noKeys(t))
 
 			require.NoError(t, err)
 			require.Equal(t, config.Config{
@@ -103,7 +104,7 @@ func TestResolve(t *testing.T) {
 				"EMOD_AI_ENDPOINT":    "https://env.example",
 			})
 
-			cfg, err := config.Resolve(config.Flags{}, getenv, missingFile(t))
+			cfg, err := config.Resolve(config.Flags{}, getenv, missingFile(t), noKeys(t))
 
 			require.NoError(t, err)
 			require.Equal(t, config.Config{
@@ -121,7 +122,7 @@ func TestResolve(t *testing.T) {
 			path := writeFile(t, "EMOD_AI_PROVIDER=anthropic\nEMOD_AI_MODEL=file-opus\nEMOD_AI_MODEL_CHEAP=file-haiku\nEMOD_AI_EFFORT=low\nEMOD_AI_ENDPOINT=https://file.example\n")
 			getenv := mapEnv(map[string]string{"EMOD_AI_API_KEY": "env-key"})
 
-			cfg, err := config.Resolve(config.Flags{}, getenv, path)
+			cfg, err := config.Resolve(config.Flags{}, getenv, path, noKeys(t))
 
 			require.NoError(t, err)
 			require.Equal(t, config.Config{
@@ -138,7 +139,7 @@ func TestResolve(t *testing.T) {
 
 	t.Run("opt-in", func(t *testing.T) {
 		t.Run("reports that AI is not configured when no source sets any AI setting", func(t *testing.T) {
-			cfg, err := config.Resolve(config.Flags{}, mapEnv(map[string]string{}), missingFile(t))
+			cfg, err := config.Resolve(config.Flags{}, mapEnv(map[string]string{}), missingFile(t), noKeys(t))
 
 			require.ErrorIs(t, err, config.ErrNotConfigured)
 			require.Equal(t, config.Config{}, cfg)
@@ -147,7 +148,7 @@ func TestResolve(t *testing.T) {
 		t.Run("reports that AI is not configured when the file sets nothing", func(t *testing.T) {
 			path := writeFile(t, "# AI settings\n\n")
 
-			_, err := config.Resolve(config.Flags{}, mapEnv(map[string]string{}), path)
+			_, err := config.Resolve(config.Flags{}, mapEnv(map[string]string{}), path, noKeys(t))
 
 			require.ErrorIs(t, err, config.ErrNotConfigured)
 		})
@@ -155,7 +156,7 @@ func TestResolve(t *testing.T) {
 		t.Run("ANTHROPIC_API_KEY alone does not turn AI on", func(t *testing.T) {
 			getenv := mapEnv(map[string]string{"ANTHROPIC_API_KEY": "key-for-another-tool"})
 
-			_, err := config.Resolve(config.Flags{}, getenv, missingFile(t))
+			_, err := config.Resolve(config.Flags{}, getenv, missingFile(t), noKeys(t))
 
 			require.ErrorIs(t, err, config.ErrNotConfigured)
 		})
@@ -187,7 +188,7 @@ func TestResolve(t *testing.T) {
 						path = writeFile(t, tc.file)
 					}
 
-					_, err := config.Resolve(tc.flags, mapEnv(tc.env), path)
+					_, err := config.Resolve(tc.flags, mapEnv(tc.env), path, noKeys(t))
 
 					require.Error(t, err)
 					require.NotErrorIs(t, err, config.ErrNotConfigured)
@@ -195,13 +196,24 @@ func TestResolve(t *testing.T) {
 				})
 			}
 		})
+
+		t.Run("refuses an anthropic configuration that no source gives a key, and names the key store", func(t *testing.T) {
+			keyring.MockInit()
+			require.NoError(t, keyring.Set("emod", "anthropic/gateway.example.com", "sk-ant-for-another-host"))
+			getenv := mapEnv(map[string]string{"EMOD_AI_PROVIDER": "anthropic", "OPENAI_API_KEY": "openai-key"})
+			path := missingFile(t)
+
+			_, err := config.Resolve(config.Flags{}, getenv, missingFile(t), keyStore(t, map[string]string{}, path))
+
+			require.ErrorContains(t, err, "an API key is required: set EMOD_AI_API_KEY or ANTHROPIC_API_KEY in the environment, or keep the key under the name anthropic/api.anthropic.com in the OS credential store or in "+path)
+		})
 	})
 
 	t.Run("API key", func(t *testing.T) {
 		t.Run("takes the key from EMOD_AI_API_KEY before ANTHROPIC_API_KEY", func(t *testing.T) {
 			getenv := mapEnv(map[string]string{"EMOD_AI_API_KEY": "emod-key", "ANTHROPIC_API_KEY": "anthropic-key"})
 
-			cfg, err := config.Resolve(config.Flags{}, getenv, missingFile(t))
+			cfg, err := config.Resolve(config.Flags{}, getenv, missingFile(t), noKeys(t))
 
 			require.NoError(t, err)
 			require.Equal(t, "emod-key", cfg.APIKey)
@@ -211,7 +223,7 @@ func TestResolve(t *testing.T) {
 		t.Run("takes the key from ANTHROPIC_API_KEY when another setting turns AI on", func(t *testing.T) {
 			getenv := mapEnv(map[string]string{"EMOD_AI_PROVIDER": "anthropic", "ANTHROPIC_API_KEY": "anthropic-key"})
 
-			cfg, err := config.Resolve(config.Flags{}, getenv, missingFile(t))
+			cfg, err := config.Resolve(config.Flags{}, getenv, missingFile(t), noKeys(t))
 
 			require.NoError(t, err)
 			require.Equal(t, "anthropic-key", cfg.APIKey)
@@ -221,7 +233,7 @@ func TestResolve(t *testing.T) {
 		t.Run("refuses a config file that holds the key, and does not repeat the key", func(t *testing.T) {
 			path := writeFile(t, "EMOD_AI_API_KEY=secret-in-the-file\n")
 
-			_, err := config.Resolve(config.Flags{}, mapEnv(map[string]string{}), path)
+			_, err := config.Resolve(config.Flags{}, mapEnv(map[string]string{}), path, noKeys(t))
 
 			require.ErrorContains(t, err, "config file "+path+" holds EMOD_AI_API_KEY")
 			require.NotContains(t, err.Error(), "secret-in-the-file")
@@ -232,7 +244,7 @@ func TestResolve(t *testing.T) {
 		t.Run("rejects a provider that is not anthropic or openai and names the accepted providers", func(t *testing.T) {
 			getenv := mapEnv(map[string]string{"EMOD_AI_PROVIDER": "bedrock", "EMOD_AI_API_KEY": "test-key"})
 
-			_, err := config.Resolve(config.Flags{}, getenv, missingFile(t))
+			_, err := config.Resolve(config.Flags{}, getenv, missingFile(t), noKeys(t))
 
 			require.ErrorContains(t, err, `EMOD_AI_PROVIDER has an invalid value "bedrock": accepted providers are anthropic and openai`)
 		})
@@ -242,7 +254,7 @@ func TestResolve(t *testing.T) {
 		t.Run("takes the key from OPENAI_API_KEY when EMOD_AI_API_KEY is not set", func(t *testing.T) {
 			getenv := mapEnv(map[string]string{"EMOD_AI_PROVIDER": "openai", "EMOD_AI_MODEL": "gpt-test", "OPENAI_API_KEY": "openai-key"})
 
-			cfg, err := config.Resolve(config.Flags{}, getenv, missingFile(t))
+			cfg, err := config.Resolve(config.Flags{}, getenv, missingFile(t), noKeys(t))
 
 			require.NoError(t, err)
 			require.Equal(t, "openai-key", cfg.APIKey)
@@ -252,7 +264,7 @@ func TestResolve(t *testing.T) {
 		t.Run("needs no API key, because a local server needs none", func(t *testing.T) {
 			getenv := mapEnv(map[string]string{"EMOD_AI_PROVIDER": "openai", "EMOD_AI_MODEL": "llama3.1", "EMOD_AI_ENDPOINT": "http://localhost:11434/v1"})
 
-			cfg, err := config.Resolve(config.Flags{}, getenv, missingFile(t))
+			cfg, err := config.Resolve(config.Flags{}, getenv, missingFile(t), noKeys(t))
 
 			require.NoError(t, err)
 			require.Equal(t, config.Config{
@@ -269,7 +281,7 @@ func TestResolve(t *testing.T) {
 		t.Run("does not send ANTHROPIC_API_KEY to an OpenAI-compatible server", func(t *testing.T) {
 			getenv := mapEnv(map[string]string{"EMOD_AI_PROVIDER": "openai", "EMOD_AI_MODEL": "gpt-test", "ANTHROPIC_API_KEY": "anthropic-key"})
 
-			cfg, err := config.Resolve(config.Flags{}, getenv, missingFile(t))
+			cfg, err := config.Resolve(config.Flags{}, getenv, missingFile(t), noKeys(t))
 
 			require.NoError(t, err)
 			require.Empty(t, cfg.APIKey)
@@ -278,7 +290,7 @@ func TestResolve(t *testing.T) {
 		t.Run("requires a model and names EMOD_AI_MODEL", func(t *testing.T) {
 			getenv := mapEnv(map[string]string{"EMOD_AI_PROVIDER": "openai"})
 
-			_, err := config.Resolve(config.Flags{}, getenv, missingFile(t))
+			_, err := config.Resolve(config.Flags{}, getenv, missingFile(t), noKeys(t))
 
 			require.ErrorContains(t, err, "EMOD_AI_MODEL is required for the openai provider")
 		})
@@ -286,7 +298,7 @@ func TestResolve(t *testing.T) {
 		t.Run("OPENAI_API_KEY alone does not turn AI on", func(t *testing.T) {
 			getenv := mapEnv(map[string]string{"OPENAI_API_KEY": "key-for-another-tool"})
 
-			_, err := config.Resolve(config.Flags{}, getenv, missingFile(t))
+			_, err := config.Resolve(config.Flags{}, getenv, missingFile(t), noKeys(t))
 
 			require.ErrorIs(t, err, config.ErrNotConfigured)
 		})
@@ -299,7 +311,7 @@ func TestResolve(t *testing.T) {
 				"EMOD_AI_EFFORT":  "ultra",
 			})
 
-			_, err := config.Resolve(config.Flags{}, getenv, missingFile(t))
+			_, err := config.Resolve(config.Flags{}, getenv, missingFile(t), noKeys(t))
 
 			require.Error(t, err)
 			msg := err.Error()
@@ -313,7 +325,7 @@ func TestResolve(t *testing.T) {
 		t.Run("reports an unaccepted effort before a missing API key, because the settings are checked before the key", func(t *testing.T) {
 			getenv := mapEnv(map[string]string{"EMOD_AI_PROVIDER": "anthropic", "EMOD_AI_EFFORT": "ultra"})
 
-			_, err := config.Resolve(config.Flags{}, getenv, missingFile(t))
+			_, err := config.Resolve(config.Flags{}, getenv, missingFile(t), noKeys(t))
 
 			require.ErrorContains(t, err, `EMOD_AI_EFFORT has an invalid value "ultra"`)
 		})
@@ -323,7 +335,7 @@ func TestResolve(t *testing.T) {
 		t.Run("applies the provider, the default models and medium effort when only the API key is supplied", func(t *testing.T) {
 			getenv := mapEnv(map[string]string{"EMOD_AI_API_KEY": "test-key"})
 
-			cfg, err := config.Resolve(config.Flags{}, getenv, missingFile(t))
+			cfg, err := config.Resolve(config.Flags{}, getenv, missingFile(t), noKeys(t))
 
 			require.NoError(t, err)
 			require.Equal(t, config.Config{
@@ -345,7 +357,7 @@ func TestResolve(t *testing.T) {
 				"EMOD_AI_ENDPOINT": "https://gateway.internal",
 			})
 
-			cfg, err := config.Resolve(config.Flags{}, getenv, missingFile(t))
+			cfg, err := config.Resolve(config.Flags{}, getenv, missingFile(t), noKeys(t))
 
 			require.NoError(t, err)
 			require.Equal(t, "https://gateway.internal", cfg.Endpoint)
@@ -354,7 +366,7 @@ func TestResolve(t *testing.T) {
 		t.Run("leaves the endpoint empty when no source provides it", func(t *testing.T) {
 			getenv := mapEnv(map[string]string{"EMOD_AI_API_KEY": "test-key"})
 
-			cfg, err := config.Resolve(config.Flags{}, getenv, missingFile(t))
+			cfg, err := config.Resolve(config.Flags{}, getenv, missingFile(t), noKeys(t))
 
 			require.NoError(t, err)
 			require.Equal(t, "", cfg.Endpoint)
@@ -365,7 +377,7 @@ func TestResolve(t *testing.T) {
 		t.Run("treats a missing file as no file values", func(t *testing.T) {
 			getenv := mapEnv(map[string]string{"EMOD_AI_API_KEY": "test-key"})
 
-			cfg, err := config.Resolve(config.Flags{}, getenv, missingFile(t))
+			cfg, err := config.Resolve(config.Flags{}, getenv, missingFile(t), noKeys(t))
 
 			require.NoError(t, err)
 			require.Equal(t, "claude-opus-4-8", cfg.Model)
@@ -391,7 +403,7 @@ func TestResolve(t *testing.T) {
 					path := writeFile(t, tc.line+"\n")
 					getenv := mapEnv(map[string]string{"EMOD_AI_API_KEY": "test-key"})
 
-					cfg, err := config.Resolve(config.Flags{}, getenv, path)
+					cfg, err := config.Resolve(config.Flags{}, getenv, path, noKeys(t))
 
 					require.NoError(t, err)
 					require.Equal(t, tc.model, cfg.Model)
@@ -402,7 +414,7 @@ func TestResolve(t *testing.T) {
 		t.Run("refuses an API key in the file also with spaces and quotes", func(t *testing.T) {
 			path := writeFile(t, ` EMOD_AI_API_KEY = "secret-in-the-file"`+"\n")
 
-			_, err := config.Resolve(config.Flags{}, mapEnv(map[string]string{}), path)
+			_, err := config.Resolve(config.Flags{}, mapEnv(map[string]string{}), path, noKeys(t))
 
 			require.ErrorContains(t, err, "holds EMOD_AI_API_KEY")
 			require.NotContains(t, err.Error(), "secret-in-the-file")
@@ -411,7 +423,7 @@ func TestResolve(t *testing.T) {
 		t.Run("names a line it cannot parse by its number and not by its text", func(t *testing.T) {
 			path := writeFile(t, "EMOD_AI_MODEL=file-opus\nEMOD_AI_API_KEY sk-ant-api03-4417\n")
 
-			_, err := config.Resolve(config.Flags{}, mapEnv(map[string]string{}), path)
+			_, err := config.Resolve(config.Flags{}, mapEnv(map[string]string{}), path, noKeys(t))
 
 			require.ErrorContains(t, err, "line 2")
 			require.NotContains(t, err.Error(), "4417")
@@ -421,7 +433,7 @@ func TestResolve(t *testing.T) {
 			path := writeFile(t, "EMOD_AI_MODEL=file-opus\nthis line has no equals sign\n")
 			getenv := mapEnv(map[string]string{})
 
-			_, err := config.Resolve(config.Flags{}, getenv, path)
+			_, err := config.Resolve(config.Flags{}, getenv, path, noKeys(t))
 
 			require.Error(t, err)
 			require.Contains(t, err.Error(), path)
@@ -455,7 +467,7 @@ func TestResolveSettings(t *testing.T) {
 
 		for _, tc := range cases {
 			t.Run("refuses "+tc.name+" with the message of Resolve, also with no API key", func(t *testing.T) {
-				cfg, err := config.ResolveSettings(tc.settings, mapEnv(map[string]string{}))
+				cfg, err := config.ResolveSettings(tc.settings, mapEnv(map[string]string{}), noKeys(t))
 
 				require.EqualError(t, err, tc.refusal)
 				require.Equal(t, config.Config{}, cfg)
@@ -467,7 +479,7 @@ func TestResolveSettings(t *testing.T) {
 		t.Run("resolves anthropic settings with no API key in the environment, with no key and no source of a key", func(t *testing.T) {
 			settings := config.Settings{Provider: config.Setting{Value: "anthropic"}, Model: config.Setting{Value: "claude-model"}}
 
-			cfg, err := config.ResolveSettings(settings, mapEnv(map[string]string{"OPENAI_API_KEY": "openai-key"}))
+			cfg, err := config.ResolveSettings(settings, mapEnv(map[string]string{"OPENAI_API_KEY": "openai-key"}), noKeys(t))
 
 			require.NoError(t, err)
 			require.Equal(t, config.Config{
@@ -493,7 +505,7 @@ func TestResolveSettings(t *testing.T) {
 				t.Run(tc.name, func(t *testing.T) {
 					settings := config.Settings{Provider: config.Setting{Value: "anthropic"}}
 
-					cfg, err := config.ResolveSettings(settings, mapEnv(tc.env))
+					cfg, err := config.ResolveSettings(settings, mapEnv(tc.env), noKeys(t))
 
 					require.NoError(t, err)
 					require.Equal(t, tc.key, cfg.APIKey)
@@ -517,11 +529,123 @@ func TestResolveSettings(t *testing.T) {
 				t.Run(tc.name, func(t *testing.T) {
 					settings := config.Settings{Provider: config.Setting{Value: "openai"}, Model: config.Setting{Value: "gpt-test"}}
 
-					cfg, err := config.ResolveSettings(settings, mapEnv(tc.env))
+					cfg, err := config.ResolveSettings(settings, mapEnv(tc.env), noKeys(t))
 
 					require.NoError(t, err)
 					require.Equal(t, tc.key, cfg.APIKey)
 					require.Equal(t, tc.source, cfg.APIKeySource)
+				})
+			}
+		})
+
+		t.Run("takes the key of the key store for the provider and the host when no variable gives a key", func(t *testing.T) {
+			keyring.MockInit()
+			require.NoError(t, keyring.Set("emod", "anthropic/api.anthropic.com", "sk-ant-stored"))
+			settings := config.Settings{Provider: config.Setting{Value: "anthropic"}}
+
+			cfg, err := config.ResolveSettings(settings, mapEnv(map[string]string{"OPENAI_API_KEY": "openai-key"}), keyStore(t, map[string]string{}, missingFile(t)))
+
+			require.NoError(t, err)
+			require.Equal(t, []string{"sk-ant-stored", "the OS credential store"}, []string{cfg.APIKey, cfg.APIKeySource})
+		})
+
+		t.Run("takes the key of a variable before the key of the key store", func(t *testing.T) {
+			cases := []struct {
+				name   string
+				env    map[string]string
+				key    string
+				source string
+			}{
+				{name: "EMOD_AI_API_KEY", env: map[string]string{"EMOD_AI_API_KEY": "emod-key"}, key: "emod-key", source: "EMOD_AI_API_KEY"},
+				{name: "ANTHROPIC_API_KEY", env: map[string]string{"ANTHROPIC_API_KEY": "anthropic-key"}, key: "anthropic-key", source: "ANTHROPIC_API_KEY"},
+			}
+
+			for _, tc := range cases {
+				t.Run(tc.name, func(t *testing.T) {
+					keyring.MockInit()
+					require.NoError(t, keyring.Set("emod", "anthropic/api.anthropic.com", "sk-ant-stored"))
+					settings := config.Settings{Provider: config.Setting{Value: "anthropic"}}
+
+					cfg, err := config.ResolveSettings(settings, mapEnv(tc.env), keyStore(t, map[string]string{}, missingFile(t)))
+
+					require.NoError(t, err)
+					require.Equal(t, []string{tc.key, tc.source}, []string{cfg.APIKey, cfg.APIKeySource})
+				})
+			}
+		})
+
+		t.Run("takes the key that the key store keeps for the provider and the host of the endpoint, and no other", func(t *testing.T) {
+			path := credentialsFile(t, `{
+				"anthropic/api.anthropic.com": "sk-ant-default",
+				"openai/api.openai.com": "sk-openai-default",
+				"anthropic/gateway.example.com": "sk-ant-gateway",
+				"anthropic/gateway.example.com:8443": "sk-ant-gateway-8443",
+				"openai/gateway.example.com": "sk-openai-gateway",
+				"anthropic/": "sk-ant-no-host"
+			}`)
+			keys := keyStore(t, map[string]string{"EMOD_AI_KEY_STORE": "file"}, path)
+			cases := map[string]config.Settings{
+				"anthropic with no endpoint":                   {Provider: config.Setting{Value: "anthropic"}},
+				"openai with no endpoint":                      {Provider: config.Setting{Value: "openai"}, Model: config.Setting{Value: "gpt-test"}},
+				"anthropic at https://API.anthropic.com/v1":    {Provider: config.Setting{Value: "anthropic"}, Endpoint: config.Setting{Value: "https://API.anthropic.com/v1"}},
+				"anthropic at a gateway":                       {Provider: config.Setting{Value: "anthropic"}, Endpoint: config.Setting{Value: "https://Gateway.Example.com/anthropic"}},
+				"anthropic at a port of the gateway":           {Provider: config.Setting{Value: "anthropic"}, Endpoint: config.Setting{Value: "https://gateway.example.com:8443/v1"}},
+				"openai at the gateway":                        {Provider: config.Setting{Value: "openai"}, Model: config.Setting{Value: "gpt-test"}, Endpoint: config.Setting{Value: "https://gateway.example.com/v1"}},
+				"anthropic at another host":                    {Provider: config.Setting{Value: "anthropic"}, Endpoint: config.Setting{Value: "https://other.example.com/v1"}},
+				"openai at the host of the Anthropic API":      {Provider: config.Setting{Value: "openai"}, Model: config.Setting{Value: "gpt-test"}, Endpoint: config.Setting{Value: "https://api.anthropic.com/v1"}},
+				"anthropic at an endpoint that is not a URL":   {Provider: config.Setting{Value: "anthropic"}, Endpoint: config.Setting{Value: "gateway.example.com/v1"}},
+				"anthropic at an endpoint that does not parse": {Provider: config.Setting{Value: "anthropic"}, Endpoint: config.Setting{Value: "http://[::1"}},
+			}
+
+			taken := map[string]string{}
+			for name, settings := range cases {
+				cfg, err := config.ResolveSettings(settings, mapEnv(map[string]string{}), keys)
+				require.NoError(t, err)
+				taken[name] = cfg.APIKey
+			}
+
+			require.Equal(t, map[string]string{
+				"anthropic with no endpoint":                   "sk-ant-default",
+				"openai with no endpoint":                      "sk-openai-default",
+				"anthropic at https://API.anthropic.com/v1":    "sk-ant-default",
+				"anthropic at a gateway":                       "sk-ant-gateway",
+				"anthropic at a port of the gateway":           "sk-ant-gateway-8443",
+				"openai at the gateway":                        "sk-openai-gateway",
+				"anthropic at another host":                    "",
+				"openai at the host of the Anthropic API":      "",
+				"anthropic at an endpoint that is not a URL":   "",
+				"anthropic at an endpoint that does not parse": "",
+			}, taken)
+		})
+
+		t.Run("takes the key of a variable also when the credentials file does not parse", func(t *testing.T) {
+			keys := keyStore(t, map[string]string{"EMOD_AI_KEY_STORE": "file"}, credentialsFile(t, "not JSON"))
+			settings := config.Settings{Provider: config.Setting{Value: "anthropic"}}
+
+			cfg, err := config.ResolveSettings(settings, mapEnv(map[string]string{"ANTHROPIC_API_KEY": "anthropic-key"}), keys)
+
+			require.NoError(t, err)
+			require.Equal(t, "anthropic-key", cfg.APIKey)
+		})
+
+		t.Run("answers the error of a key store that cannot be read", func(t *testing.T) {
+			cases := []struct {
+				name     string
+				settings config.Settings
+			}{
+				{name: "with a setting", settings: config.Settings{Provider: config.Setting{Value: "anthropic"}}},
+				{name: "with no setting", settings: config.Settings{}},
+			}
+
+			for _, tc := range cases {
+				t.Run(tc.name, func(t *testing.T) {
+					path := credentialsFile(t, "not JSON")
+					keys := keyStore(t, map[string]string{"EMOD_AI_KEY_STORE": "file"}, path)
+
+					cfg, err := config.ResolveSettings(tc.settings, mapEnv(map[string]string{}), keys)
+
+					require.ErrorContains(t, err, "credentials file "+path+" could not be parsed")
+					require.Equal(t, config.Config{}, cfg)
 				})
 			}
 		})
@@ -531,14 +655,53 @@ func TestResolveSettings(t *testing.T) {
 		t.Run("answers ErrNotConfigured for no setting and no EMOD_AI_API_KEY", func(t *testing.T) {
 			getenv := mapEnv(map[string]string{"ANTHROPIC_API_KEY": "key-for-another-tool", "OPENAI_API_KEY": "key-for-another-tool"})
 
-			cfg, err := config.ResolveSettings(config.Settings{}, getenv)
+			cfg, err := config.ResolveSettings(config.Settings{}, getenv, noKeys(t))
+
+			require.ErrorIs(t, err, config.ErrNotConfigured)
+			require.Equal(t, config.Config{}, cfg)
+		})
+
+		t.Run("resolves a key in the key store under anthropic/api.anthropic.com alone to the defaults of the anthropic provider", func(t *testing.T) {
+			keyring.MockInit()
+			require.NoError(t, keyring.Set("emod", "anthropic/api.anthropic.com", "sk-ant-stored"))
+
+			cfg, err := config.ResolveSettings(config.Settings{}, mapEnv(map[string]string{}), keyStore(t, map[string]string{}, missingFile(t)))
+
+			require.NoError(t, err)
+			require.Equal(t, config.Config{
+				Provider:     "anthropic",
+				Model:        "claude-opus-4-8",
+				CheapModel:   "claude-haiku-4-5",
+				Effort:       llm.EffortMedium,
+				APIKey:       "sk-ant-stored",
+				APIKeySource: "the OS credential store",
+			}, cfg)
+		})
+
+		t.Run("turns AI on with ANTHROPIC_API_KEY when the key store also holds a key under anthropic/api.anthropic.com", func(t *testing.T) {
+			keyring.MockInit()
+			require.NoError(t, keyring.Set("emod", "anthropic/api.anthropic.com", "sk-ant-stored"))
+
+			cfg, err := config.ResolveSettings(config.Settings{}, mapEnv(map[string]string{"ANTHROPIC_API_KEY": "anthropic-key"}), keyStore(t, map[string]string{}, missingFile(t)))
+
+			require.NoError(t, err)
+			require.Equal(t, []string{"anthropic", "anthropic-key", "ANTHROPIC_API_KEY"}, []string{cfg.Provider, cfg.APIKey, cfg.APIKeySource})
+		})
+
+		t.Run("answers ErrNotConfigured when the key store holds keys only for another provider or another host", func(t *testing.T) {
+			keyring.MockInit()
+			require.NoError(t, keyring.Set("emod", "openai/api.openai.com", "sk-openai-stored"))
+			require.NoError(t, keyring.Set("emod", "anthropic/gateway.example.com", "sk-ant-gateway"))
+			getenv := mapEnv(map[string]string{"ANTHROPIC_API_KEY": "key-for-another-tool"})
+
+			cfg, err := config.ResolveSettings(config.Settings{}, getenv, keyStore(t, map[string]string{}, missingFile(t)))
 
 			require.ErrorIs(t, err, config.ErrNotConfigured)
 			require.Equal(t, config.Config{}, cfg)
 		})
 
 		t.Run("resolves EMOD_AI_API_KEY alone to the defaults of the anthropic provider", func(t *testing.T) {
-			cfg, err := config.ResolveSettings(config.Settings{}, mapEnv(map[string]string{"EMOD_AI_API_KEY": "emod-key"}))
+			cfg, err := config.ResolveSettings(config.Settings{}, mapEnv(map[string]string{"EMOD_AI_API_KEY": "emod-key"}), noKeys(t))
 
 			require.NoError(t, err)
 			require.Equal(t, config.Config{
@@ -562,7 +725,7 @@ func TestResolveSettings(t *testing.T) {
 				Effort:     config.Setting{Value: "xhigh"},
 			}
 
-			cfg, err := config.ResolveSettings(settings, mapEnv(map[string]string{}))
+			cfg, err := config.ResolveSettings(settings, mapEnv(map[string]string{}), noKeys(t))
 
 			require.NoError(t, err)
 			require.Equal(t, config.Config{
@@ -594,7 +757,7 @@ func TestResolveSettings(t *testing.T) {
 
 			for _, tc := range cases {
 				t.Run(tc.name, func(t *testing.T) {
-					cfg, err := config.ResolveSettings(tc.settings, mapEnv(map[string]string{}))
+					cfg, err := config.ResolveSettings(tc.settings, mapEnv(map[string]string{}), noKeys(t))
 
 					require.NoError(t, err)
 					require.Equal(t, tc.want, cfg)
@@ -606,14 +769,46 @@ func TestResolveSettings(t *testing.T) {
 
 func TestRequireAPIKey(t *testing.T) {
 	t.Run("anthropic", func(t *testing.T) {
-		t.Run("refuses a configuration with no key with the message of Resolve", func(t *testing.T) {
-			err := config.RequireAPIKey(config.Config{Provider: "anthropic", Model: "claude-opus-4-8"})
+		t.Run("refuses a configuration with no key, and names the variables and the name of the key in each place that the key store reads", func(t *testing.T) {
+			path := missingFile(t)
+			cases := []struct {
+				name     string
+				endpoint string
+				env      map[string]string
+				refusal  string
+			}{
+				{
+					name:    "no endpoint",
+					refusal: "an API key is required: set EMOD_AI_API_KEY or ANTHROPIC_API_KEY in the environment, or keep the key under the name anthropic/api.anthropic.com in the OS credential store or in " + path,
+				},
+				{
+					name:     "an endpoint with a port",
+					endpoint: "https://Gateway.example.com:8443/v1",
+					refusal:  "an API key is required: set EMOD_AI_API_KEY or ANTHROPIC_API_KEY in the environment, or keep the key under the name anthropic/gateway.example.com:8443 in the OS credential store or in " + path,
+				},
+				{
+					name:    "EMOD_AI_KEY_STORE=file, which keeps the key store to the credentials file",
+					env:     map[string]string{"EMOD_AI_KEY_STORE": "file"},
+					refusal: "an API key is required: set EMOD_AI_API_KEY or ANTHROPIC_API_KEY in the environment, or keep the key under the name anthropic/api.anthropic.com in " + path,
+				},
+				{
+					name:     "an endpoint with no host, which has no key in the key store",
+					endpoint: "gateway.example.com/v1",
+					refusal:  "an API key is required: set EMOD_AI_API_KEY or ANTHROPIC_API_KEY in the environment",
+				},
+			}
 
-			require.EqualError(t, err, "an API key is required: set EMOD_AI_API_KEY or ANTHROPIC_API_KEY in the environment")
+			for _, tc := range cases {
+				t.Run(tc.name, func(t *testing.T) {
+					err := config.RequireAPIKey(config.Config{Provider: "anthropic", Model: "claude-opus-4-8", Endpoint: tc.endpoint}, keyStore(t, tc.env, path))
+
+					require.EqualError(t, err, tc.refusal)
+				})
+			}
 		})
 
 		t.Run("accepts a configuration with a key", func(t *testing.T) {
-			err := config.RequireAPIKey(config.Config{Provider: "anthropic", APIKey: "anthropic-key", APIKeySource: "ANTHROPIC_API_KEY"})
+			err := config.RequireAPIKey(config.Config{Provider: "anthropic", APIKey: "anthropic-key", APIKeySource: "ANTHROPIC_API_KEY"}, noKeys(t))
 
 			require.NoError(t, err)
 		})
@@ -621,7 +816,7 @@ func TestRequireAPIKey(t *testing.T) {
 
 	t.Run("openai", func(t *testing.T) {
 		t.Run("accepts a configuration with no key, because a local server needs none", func(t *testing.T) {
-			err := config.RequireAPIKey(config.Config{Provider: "openai", Model: "llama3.1"})
+			err := config.RequireAPIKey(config.Config{Provider: "openai", Model: "llama3.1"}, noKeys(t))
 
 			require.NoError(t, err)
 		})
@@ -827,7 +1022,7 @@ func TestReadSettings(t *testing.T) {
 
 		for _, tc := range cases {
 			t.Run(tc.name, func(t *testing.T) {
-				_, refused := config.Resolve(config.Flags{}, mapEnv(tc.env), writeFile(t, tc.file))
+				_, refused := config.Resolve(config.Flags{}, mapEnv(tc.env), writeFile(t, tc.file), noKeys(t))
 				require.ErrorContains(t, refused, tc.refusal)
 
 				settings, err := config.ReadSettings(mapEnv(tc.env), writeFile(t, tc.file))
@@ -845,7 +1040,7 @@ func TestReadSettings(t *testing.T) {
 
 			_, err := config.ReadSettings(getenv, path)
 
-			_, resolveErr := config.Resolve(config.Flags{}, getenv, path)
+			_, resolveErr := config.Resolve(config.Flags{}, getenv, path, noKeys(t))
 			require.ErrorContains(t, err, "config file "+path+" holds EMOD_AI_API_KEY")
 			require.EqualError(t, err, resolveErr.Error())
 			require.NotContains(t, err.Error(), "secret-in-the-file")
@@ -876,6 +1071,32 @@ func TestLoad(t *testing.T) {
 		})
 	})
 
+	t.Run("key store", func(t *testing.T) {
+		t.Run("takes the key of the credentials file in the home directory, with EMOD_AI_KEY_STORE from the environment", func(t *testing.T) {
+			keyring.MockInit()
+			require.NoError(t, keyring.Set("emod", "anthropic/api.anthropic.com", "sk-ant-from-the-os"))
+			home := withoutAIVariables(t)
+			t.Setenv("EMOD_AI_KEY_STORE", "file")
+			path := filepath.Join(home, ".config", "emod", "credentials.json")
+			require.NoError(t, os.MkdirAll(filepath.Dir(path), 0o700))
+			require.NoError(t, os.WriteFile(path, []byte(`{"anthropic/api.anthropic.com": "sk-ant-from-the-file"}`), 0o600))
+
+			cfg, err := config.Load(config.Flags{})
+
+			require.NoError(t, err)
+			require.Equal(t, []string{"sk-ant-from-the-file", path}, []string{cfg.APIKey, cfg.APIKeySource})
+		})
+
+		t.Run("refuses a value of EMOD_AI_KEY_STORE other than file", func(t *testing.T) {
+			withoutAIVariables(t)
+			t.Setenv("EMOD_AI_KEY_STORE", "keychain")
+
+			_, err := config.Load(config.Flags{})
+
+			require.ErrorContains(t, err, `EMOD_AI_KEY_STORE has an invalid value "keychain"`)
+		})
+	})
+
 	t.Run("home", func(t *testing.T) {
 		t.Run("reports that the config file cannot be found without a home directory", func(t *testing.T) {
 			t.Setenv("HOME", "")
@@ -889,6 +1110,21 @@ func TestLoad(t *testing.T) {
 
 func mapEnv(m map[string]string) func(string) string {
 	return func(k string) string { return m[k] }
+}
+
+func noKeys(t *testing.T) config.KeyStore {
+	t.Helper()
+	return keyStore(t, map[string]string{"EMOD_AI_KEY_STORE": "file"}, missingFile(t))
+}
+
+func withoutAIVariables(t *testing.T) string {
+	t.Helper()
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	for _, key := range []string{"EMOD_AI_PROVIDER", "EMOD_AI_API_KEY", "EMOD_AI_MODEL", "EMOD_AI_MODEL_CHEAP", "EMOD_AI_EFFORT", "EMOD_AI_ENDPOINT", "ANTHROPIC_API_KEY", "OPENAI_API_KEY"} {
+		t.Setenv(key, "")
+	}
+	return home
 }
 
 func writeFile(t *testing.T, contents string) string {
