@@ -148,14 +148,14 @@ is a context, that is the context itself; for a screen, only that screen is in f
 focus that `before` does not declare, every change is in focus.
 
 **Acceptance Criteria:**
-- [ ] With the event `RoomHeld` as the focus, a new invariant and a new slice of the context `Reservations`
+- [x] With the event `RoomHeld` as the focus, a new invariant and a new slice of the context `Reservations`
   are in focus.
-- [ ] A change in another context is outside the focus.
-- [ ] With the context `Reservations` as the focus, its elements are in focus, and the elements of another
+- [x] A change in another context is outside the focus.
+- [x] With the context `Reservations` as the focus, its elements are in focus, and the elements of another
   context are not.
-- [ ] With the screen `ReservationForm` as the focus, a change of that screen is in focus, and a change of a
+- [x] With the screen `ReservationForm` as the focus, a change of that screen is in focus, and a change of a
   slice is not.
-- [ ] With no focus, and with a focus that names no element of `before`, every change is in focus.
+- [x] With no focus, and with a focus that names no element of `before`, every change is in focus.
 
 **Affected Files/Modules:**
 - `internal/ai/edit/changes.go` — the focus of each change

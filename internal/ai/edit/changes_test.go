@@ -267,6 +267,25 @@ func inFocus(action, kind, name string) edit.Change {
 	return edit.Change{Action: action, Kind: kind, Name: name, InFocus: true}
 }
 
+func outside(action, kind, name string) edit.Change {
+	return edit.Change{Action: action, Kind: kind, Name: name, InFocus: false}
+}
+
+const holdExtendedOnce = "      HoldExtendedOnce          = \"A hold is extended at most once\"\n"
+
+func withHoldExtension(t *testing.T, source string) string {
+	t.Helper()
+	extended := replaced(t, source, "      HoldReleasedOnce          = \"A hold is released exactly once\"\n",
+		"      HoldReleasedOnce          = \"A hold is released exactly once\"\n"+holdExtendedOnce)
+	return replaced(t, extended, `    slice "Release Hold" {`, extendHoldSlice+`    slice "Release Hold" {`)
+}
+
+func withVoidInvoiceChanged(t *testing.T, source string) string {
+	t.Helper()
+	return replaced(t, source, "    command \"VoidInvoice\" {\n      fields {\n        invoiceId = required(string)\n",
+		"    command \"VoidInvoice\" {\n      fields {\n        invoiceId = required(string)\n        reason    = required(string)\n")
+}
+
 func TestChanges(t *testing.T) {
 	t.Run("list", func(t *testing.T) {
 		t.Run("a new slice with a command and an event lists the slice, the command and the event as added, and no other element", func(t *testing.T) {
@@ -481,5 +500,157 @@ func TestChanges(t *testing.T) {
 				inFocus("removed", "command", "ExtendHold"),
 			}, changes)
 		})
+	})
+
+	t.Run("focus", func(t *testing.T) {
+		t.Run("with the event RoomHeld as the focus, a new invariant and a new slice of its context are in focus", func(t *testing.T) {
+			before := hotel(t)
+			after := withHoldExtension(t, before)
+
+			changes := edit.Changes(parsed(t, before), parsed(t, after), &edit.Focus{Kind: "event", Name: "RoomHeld"})
+
+			require.Equal(t, []edit.Change{
+				inFocus("added", "invariant", "HoldExtendedOnce"),
+				inFocus("added", "slice", "Extend a Hold"),
+				inFocus("added", "command", "ExtendHold"),
+				inFocus("added", "event", "HoldExtended"),
+			}, changes)
+		})
+
+		t.Run("with the event RoomHeld as the focus, a change in another context is outside the focus", func(t *testing.T) {
+			before := hotel(t) + billingContext
+			after := withVoidInvoiceChanged(t, withHoldExtension(t, before))
+
+			changes := edit.Changes(parsed(t, before), parsed(t, after), &edit.Focus{Kind: "event", Name: "RoomHeld"})
+
+			require.Equal(t, []edit.Change{
+				inFocus("added", "invariant", "HoldExtendedOnce"),
+				inFocus("added", "slice", "Extend a Hold"),
+				inFocus("added", "command", "ExtendHold"),
+				inFocus("added", "event", "HoldExtended"),
+				outside("changed", "command", "VoidInvoice"),
+			}, changes)
+		})
+
+		t.Run("with the context Reservations as the focus, its elements are in focus and the elements of another context are not", func(t *testing.T) {
+			before := hotel(t) + billingContext
+			after := withVoidInvoiceChanged(t, replaced(t, before, `event "HoldReleased" {`, `event "HoldFreed" {`))
+			after = replaced(t, after, `context "Billing" {`, "context \"Billing\" {\n  description = \"Bills the guests\"\n")
+
+			changes := edit.Changes(parsed(t, before), parsed(t, after), &edit.Focus{Kind: "context", Name: "Reservations"})
+
+			require.Equal(t, []edit.Change{
+				inFocus("added", "event", "HoldFreed"),
+				outside("changed", "context", "Billing"),
+				outside("changed", "command", "VoidInvoice"),
+				inFocus("removed", "event", "HoldReleased"),
+			}, changes)
+		})
+
+		t.Run("with the screen ReservationForm as the focus, a change of that screen is in focus, and a change of another screen, of a slice or of an event of the same name is not", func(t *testing.T) {
+			before := replaced(t, hotel(t), "screen \"ReservationForm\" {\n}\n", "screen \"ReservationForm\" {\n}\n\nscreen \"HoldList\" {\n}\n")
+			after := replaced(t, before, "screen \"ReservationForm\" {\n}\n", "screen \"ReservationForm\" {\n  description = \"Books a room\"\n}\n")
+			after = replaced(t, after, "screen \"HoldList\" {\n}\n", "screen \"HoldList\" {\n  description = \"Lists the holds\"\n}\n")
+			after = replaced(t, after, `event "HoldReleased" {`, `event "ReservationForm" {`)
+			after = replaced(t, after, "    slice \"Release Hold\" {\n", "    slice \"Release Hold\" {\n      description = \"Frees a held room\"\n\n")
+
+			changes := edit.Changes(parsed(t, before), parsed(t, after), &edit.Focus{Kind: "screen", Name: "ReservationForm"})
+
+			require.Equal(t, []edit.Change{
+				inFocus("changed", "screen", "ReservationForm"),
+				outside("changed", "screen", "HoldList"),
+				outside("changed", "slice", "Release Hold"),
+				outside("added", "event", "ReservationForm"),
+				outside("removed", "event", "HoldReleased"),
+			}, changes)
+		})
+
+		t.Run("with a shows block of the screen ReservationForm as the focus, the changes of the contexts of the slices that show it and of that screen are in focus", func(t *testing.T) {
+			before := replaced(t, hotel(t), "screen \"ReservationForm\" {\n}\n", "screen \"ReservationForm\" {\n}\n\nscreen \"HoldList\" {\n}\n") + billingContext
+			after := withVoidInvoiceChanged(t, withHoldExtension(t, before))
+			after = replaced(t, after, "screen \"ReservationForm\" {\n}\n", "screen \"ReservationForm\" {\n  description = \"Books a room\"\n}\n")
+			after = replaced(t, after, "screen \"HoldList\" {\n}\n", "screen \"HoldList\" {\n  description = \"Lists the holds\"\n}\n")
+			after = replaced(t, after, `view "OverdueInvoicesView" {`, `view "ReservationForm" {`)
+
+			changes := edit.Changes(parsed(t, before), parsed(t, after), &edit.Focus{Kind: "shows", Name: "ReservationForm"})
+
+			require.Equal(t, []edit.Change{
+				inFocus("changed", "screen", "ReservationForm"),
+				outside("changed", "screen", "HoldList"),
+				inFocus("added", "invariant", "HoldExtendedOnce"),
+				inFocus("added", "slice", "Extend a Hold"),
+				inFocus("added", "command", "ExtendHold"),
+				inFocus("added", "event", "HoldExtended"),
+				outside("changed", "command", "VoidInvoice"),
+				outside("added", "view", "ReservationForm"),
+				outside("removed", "view", "OverdueInvoicesView"),
+			}, changes)
+		})
+
+		t.Run("with a shows block of the screen ReservationForm as the focus, a slice that shows the screen in its second shows block puts its context in focus", func(t *testing.T) {
+			before := hotel(t) + replaced(t, billingContext, "  slice \"Issue Invoice\" {\n",
+				"  slice \"Issue Invoice\" {\n    shows {\n      screen = InvoiceList\n    }\n\n    shows {\n      screen = ReservationForm\n    }\n\n")
+			after := withVoidInvoiceChanged(t, before)
+
+			changes := edit.Changes(parsed(t, before), parsed(t, after), &edit.Focus{Kind: "shows", Name: "ReservationForm"})
+
+			require.Equal(t, []edit.Change{inFocus("changed", "command", "VoidInvoice")}, changes)
+		})
+
+		t.Run("with the event RoomHeld as the focus, a change of a screen is outside the focus", func(t *testing.T) {
+			before := hotel(t)
+			after := replaced(t, before, "screen \"ReservationForm\" {\n}\n", "screen \"ReservationForm\" {\n  description = \"Books a room\"\n}\n")
+			after = replaced(t, after, `event "HoldReleased" {`, `event "HoldFreed" {`)
+
+			changes := edit.Changes(parsed(t, before), parsed(t, after), &edit.Focus{Kind: "event", Name: "RoomHeld"})
+
+			require.Equal(t, []edit.Change{
+				outside("changed", "screen", "ReservationForm"),
+				inFocus("added", "event", "HoldFreed"),
+				inFocus("removed", "event", "HoldReleased"),
+			}, changes)
+		})
+
+		t.Run("with a focus that two contexts declare, the changes of both contexts are in focus", func(t *testing.T) {
+			before := namesakes + "\ncontext \"Shipping\" {\n  invariants {\n    ShippedOnce = \"An order ships once\"\n  }\n}\n"
+			after := replaced(t, before, "      description = \"Archives a returned order\"\n", "      description = \"Archives an order that came back\"\n")
+			after = replaced(t, after, "          placedBy = required(string)\n", "          placedBy = optional(string)\n")
+			after = replaced(t, after, `"An order ships once"`, `"An order ships at most once"`)
+
+			changes := edit.Changes(parsed(t, before), parsed(t, after), &edit.Focus{Kind: "invariant", Name: "OneOpen"})
+
+			require.Equal(t, []edit.Change{
+				inFocus("changed", "event", "OrderNoted"),
+				inFocus("changed", "slice", "Archive"),
+				outside("changed", "invariant", "ShippedOnce"),
+			}, changes)
+		})
+
+		for _, unknown := range []struct {
+			scenario string
+			focus    *edit.Focus
+		}{
+			{scenario: "with no focus, every change is in focus", focus: nil},
+			{scenario: "with a focus that names no element of the text before the change, every change is in focus", focus: &edit.Focus{Kind: "event", Name: "RoomBooked"}},
+			{scenario: "with a focus whose name the text before the change declares for another kind, every change is in focus", focus: &edit.Focus{Kind: "command", Name: "RoomHeld"}},
+			{scenario: "with a focus that only the proposed text declares, every change is in focus", focus: &edit.Focus{Kind: "event", Name: "HoldExtended"}},
+			{scenario: "with a focus of another kind that is named as a screen that a slice shows, every change is in focus", focus: &edit.Focus{Kind: "event", Name: "ReservationForm"}},
+			{scenario: "with a shows block of a screen that no slice of the text before the change shows as the focus, every change is in focus", focus: &edit.Focus{Kind: "shows", Name: "InvoiceList"}},
+		} {
+			t.Run(unknown.scenario, func(t *testing.T) {
+				before := hotel(t) + billingContext
+				after := withVoidInvoiceChanged(t, withHoldExtension(t, before))
+
+				changes := edit.Changes(parsed(t, before), parsed(t, after), unknown.focus)
+
+				require.Equal(t, []edit.Change{
+					inFocus("added", "invariant", "HoldExtendedOnce"),
+					inFocus("added", "slice", "Extend a Hold"),
+					inFocus("added", "command", "ExtendHold"),
+					inFocus("added", "event", "HoldExtended"),
+					inFocus("changed", "command", "VoidInvoice"),
+				}, changes)
+			})
+		}
 	})
 }

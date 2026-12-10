@@ -27,7 +27,7 @@
     },
     {
       "n": 2,
-      "done": false,
+      "done": true,
       "title": "Mark each change inside or outside a focus",
       "language": "Go",
       "testable": true,

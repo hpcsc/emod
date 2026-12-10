@@ -9,10 +9,17 @@ import (
 )
 
 const (
-	added   = "added"
-	removed = "removed"
-	changed = "changed"
+	actionAdded   = "added"
+	actionRemoved = "removed"
+	actionChanged = "changed"
 )
+
+const (
+	screen = "screen"
+	shows  = "shows"
+)
+
+var withoutPositions = cmpopts.IgnoreTypes(ast.Position{}, []ast.Position{})
 
 type Change struct {
 	Action  string
@@ -26,7 +33,29 @@ type Focus struct {
 	Name string
 }
 
-var withoutPositions = cmpopts.IgnoreTypes(ast.Position{}, []ast.Position{})
+func (f *Focus) scope(declared []element) func(element) bool {
+	everything := func(element) bool { return true }
+	if f == nil {
+		return everything
+	}
+
+	contexts := map[string]bool{}
+	for _, e := range declared {
+		if e.kind == f.Kind && e.name == f.Name || f.Kind == shows && e.showsScreen(f.Name) {
+			contexts[e.context] = true
+		}
+	}
+	switch {
+	case len(contexts) == 0:
+		return everything
+	case f.Kind == screen:
+		return func(e element) bool { return e.kind == screen && e.name == f.Name }
+	case f.Kind == shows:
+		return func(e element) bool { return contexts[e.context] || e.kind == screen && e.name == f.Name }
+	default:
+		return func(e element) bool { return contexts[e.context] }
+	}
+}
 
 type identity struct {
 	kind       string
@@ -37,10 +66,26 @@ type identity struct {
 	occurrence int
 }
 
+func (id identity) named(kind, name string) identity {
+	id.kind = kind
+	id.name = name
+	return id
+}
+
 type element struct {
 	identity
 	pos     ast.Position
 	content any
+}
+
+func (e element) showsScreen(name string) bool {
+	slice, _ := e.content.(ast.Slice)
+	for _, appearance := range slice.Appearances {
+		if appearance.Screen == name {
+			return true
+		}
+	}
+	return false
 }
 
 func Changes(before, after *ast.Model, focus *Focus) []Change {
@@ -49,6 +94,7 @@ func Changes(before, after *ast.Model, focus *Focus) []Change {
 	for _, e := range old {
 		unmatched[e.identity] = e
 	}
+	inFocus := focus.scope(old)
 
 	var changes []Change
 	for _, e := range elements(after) {
@@ -56,14 +102,14 @@ func Changes(before, after *ast.Model, focus *Focus) []Change {
 		delete(unmatched, e.identity)
 		switch {
 		case !ok:
-			changes = append(changes, Change{Action: added, Kind: e.kind, Name: e.name, InFocus: true})
+			changes = append(changes, Change{Action: actionAdded, Kind: e.kind, Name: e.name, InFocus: inFocus(e)})
 		case !cmp.Equal(match.content, e.content, withoutPositions):
-			changes = append(changes, Change{Action: changed, Kind: e.kind, Name: e.name, InFocus: true})
+			changes = append(changes, Change{Action: actionChanged, Kind: e.kind, Name: e.name, InFocus: inFocus(e)})
 		}
 	}
 	for _, e := range old {
 		if _, ok := unmatched[e.identity]; ok {
-			changes = append(changes, Change{Action: removed, Kind: e.kind, Name: e.name, InFocus: true})
+			changes = append(changes, Change{Action: actionRemoved, Kind: e.kind, Name: e.name, InFocus: inFocus(e)})
 		}
 	}
 	return changes
@@ -75,8 +121,8 @@ func elements(model *ast.Model) []element {
 		list = append(list, element{identity: id, pos: pos, content: content})
 	}
 
-	for _, screen := range model.Screens {
-		add(identity{}.named("screen", screen.Name), screen.NamePos, screen)
+	for _, declared := range model.Screens {
+		add(identity{}.named(screen, declared.Name), declared.NamePos, declared)
 	}
 	for _, ctx := range model.Contexts {
 		in := identity{context: ctx.Name}
@@ -143,10 +189,4 @@ func elements(model *ast.Model) []element {
 		seen[id]++
 	}
 	return list
-}
-
-func (id identity) named(kind, name string) identity {
-	id.kind = kind
-	id.name = name
-	return id
 }
