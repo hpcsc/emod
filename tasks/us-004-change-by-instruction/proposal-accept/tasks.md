@@ -118,15 +118,15 @@ disk asks which version to keep. The apply writes no file. An event with the sto
 nothing.
 
 **Acceptance Criteria:**
-- [ ] After `ai:apply` with the hotel model plus one slice, on an opened file, the source panel holds the
+- [x] After `ai:apply` with the hotel model plus one slice, on an opened file, the source panel holds the
   new text, the diagram holds the new slice, and the last report of unsaved work is true.
-- [ ] A save after it writes the new text to the path of the open file.
-- [ ] A request to close after it asks about unsaved edits, and a change on disk after it asks which version
+- [x] A save after it writes the new text to the path of the open file.
+- [x] A request to close after it asks about unsaved edits, and a change on disk after it asks which version
   to keep.
-- [ ] The apply itself calls no save and writes no file.
-- [ ] An `ai:apply` whose source does not parse keeps the diagram on screen marked out of date, as a Render
+- [x] The apply itself calls no save and writes no file.
+- [x] An `ai:apply` whose source does not parse keeps the diagram on screen marked out of date, as a Render
   of that text does.
-- [ ] An `ai:apply` with the store of another page changes nothing.
+- [x] An `ai:apply` with the store of another page changes nothing.
 
 **Affected Files/Modules:**
 - `internal/frontend/static/viewer.js` — the listener of `ai:apply`
@@ -158,9 +158,13 @@ only copy of unsaved work until a save.
 **Behavior:** The panel shows the check result of a shown proposal from the diagnostics that it adds. With
 none, it shows "Passes the check" and Accept. With warnings or info findings and no error, it shows each new
 finding with its line and its rule, and Accept labelled "Accept with N new findings". With an error, it shows
-each new error, and Try Again, and no Accept. Accept emits `ai:apply` on the bus with the store and the
-source of the proposal, and the proposal leaves the panel. Try Again sends the instruction of the proposal
-again, with the text of the source panel at that time.
+each new error, and Try Again, and no Accept. A proposal with an empty source is one with a new error:
+`AIService.Edit` answers it when the last answer of the model holds no source, with the error "the answer
+holds no emod source" in `added` and a diff that removes every line, so the panel shows no diff for it.
+Accept goes beside Reject, in the row with the class `ai-chat-actions`. Accept emits `ai:apply` on the bus
+with the store and the source of the proposal, and the proposal leaves the panel. Try Again sends the
+instruction of the proposal again, with the text of the source panel at that time. A throw while the panel
+shows an answer shows as the error of the call, as a failed call does.
 
 **Acceptance Criteria:**
 - [ ] A proposal with no added diagnostic shows "Passes the check" and Accept.
@@ -168,7 +172,11 @@ again, with the text of the source panel at that time.
   warning and an info finding shows "Accept with 2 new findings".
 - [ ] A proposal with an added error and an added warning shows the error and Try Again, and no Accept.
 - [ ] A diagnostic in `removed` counts as no new finding.
+- [ ] A proposal with the source "" and the added error "the answer holds no emod source" shows that error
+  and Try Again, with no Accept and no diff.
 - [ ] Accept emits one `ai:apply` with the store and the source of the proposal, and the proposal leaves.
+- [ ] An answer that the panel cannot show, such as one with no notes, shows an error in the panel and leaves
+  no unhandled rejection.
 - [ ] Try Again sends one request with the instruction of the proposal and the text of the source panel at
   that time.
 - [ ] In the built app with a stand-in OpenAI chat server on port 11434, Accept of a proposal that adds a

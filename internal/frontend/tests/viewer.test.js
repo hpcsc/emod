@@ -251,6 +251,8 @@ afterEach(() => {
 
 const { sourceToSave } = await import('../static/viewer.js');
 const platform = await import('../static/platform.js');
+const { bus } = await import('../static/bus.js');
+const { createStore } = await import('../static/store.js');
 const { DRAG_THRESHOLD, REVALIDATE_PAUSE_MS } = await import('../static/config.js');
 
 const billingSource = 'emod = 1\n\nmodel "Billing" {\n}\n';
@@ -4521,6 +4523,133 @@ describe('the AI panel', () => {
 
     expect({ calls: platform.mountAIPanel.mock.calls.length, svg: svgAtMount })
       .toEqual({ calls: 1, svg: document.getElementById('diagram-canvas') });
+  });
+});
+
+describe('an AI proposal the user accepted', () => {
+  const accepted = billingSource + '\ncontext "Refunds" {\n  slice "Refund Payment" {\n  }\n}\n';
+
+  function billingWithRefundSlice() {
+    const diagram = billingDiagram();
+    diagram.nodes.push({ id: 'context-2', type: 'context', label: 'Refunds', parentId: null });
+    diagram.nodes.push({ id: 'slice-2', type: 'slice', label: 'Refund Payment', parentId: 'context-2' });
+    return diagram;
+  }
+
+  async function openBillingForThePanel() {
+    let pageStore = null;
+    platform.mountAIPanel.mockImplementationOnce((s) => { pageStore = s; });
+    await openBilling();
+    return pageStore;
+  }
+
+  async function accept(store, source) {
+    parseResult = { diagnostics: [], diagram: billingWithRefundSlice() };
+    bus.emit('ai:apply', { store, source });
+    await flush();
+  }
+
+  it('puts the source in the panel, draws its slice and marks the window as unsaved', async () => {
+    const store = await openBillingForThePanel();
+    expect(canvasMarkup()).not.toContain('Refund Payment');
+
+    await accept(store, accepted);
+
+    expect(document.getElementById('source-input').value).toBe(accepted);
+    expect(lastParse()[0]).toBe(accepted);
+    expect(canvasMarkup()).toContain('Refund Payment');
+    expect(marked()).toBe(true);
+  });
+
+  it('writes the accepted source to the open file on the next save', async () => {
+    const store = await openBillingForThePanel();
+    await accept(store, accepted);
+    saveAnswer = { name: 'billing.emod', path: '/models/billing.emod' };
+
+    await save();
+
+    expect(savedFile).toEqual({ name: 'billing.emod', content: accepted, path: '/models/billing.emod' });
+    expect(marked()).toBe(false);
+  });
+
+  it('asks about the unsaved edits before the window closes', async () => {
+    const store = await openBillingForThePanel();
+    await accept(store, accepted);
+    unsavedEditsAnswer = 'cancel';
+
+    await expect(requestLeave()).resolves.toBe(false);
+    expect(unsavedEditsAsked).toBe(1);
+  });
+
+  it('asks which version to keep when the file changes on disk', async () => {
+    const store = await openBillingForThePanel();
+    await accept(store, accepted);
+
+    await changeOnDisk('/models/billing.emod', changedBilling(billingOnDisk));
+
+    expect(externalChangeAsked).toEqual(['billing.emod']);
+    expect(document.getElementById('source-input').value).toBe(accepted);
+  });
+
+  it('writes no file by itself', async () => {
+    const store = await openBillingForThePanel();
+
+    await accept(store, accepted);
+
+    expect(savedFile).toBeNull();
+    expect(savedContents).toEqual([]);
+    expect(document.getElementById('source-input').value).toBe(accepted);
+  });
+
+  it('keeps the accepted source in the panel when the host refuses its parse and no diagram is on screen, as Render does', async () => {
+    let store = null;
+    platform.mountAIPanel.mockImplementationOnce((s) => { store = s; });
+    globalThis.INITIAL_DATA = null;
+    parseResult = { diagnostics: [], diagram: { model_name: 'Billing', nodes: [], edges: [] } };
+    await startViewer();
+    deliverFile({ name: 'billing.emod', path: '/models/billing.emod', content: billingSource });
+    await flush();
+    parseQueue = [Promise.reject(new Error('pipeline panic: index out of range'))];
+
+    bus.emit('ai:apply', { store, source: accepted });
+    await flush();
+
+    expect({
+      panel: document.getElementById('source-input').value,
+      status: document.getElementById('render-status').textContent,
+      marked: marked(),
+    }).toEqual({ panel: accepted, status: '✗ pipeline panic: index out of range', marked: true });
+  });
+
+  it('keeps the diagram on screen marked out of date when the source does not parse', async () => {
+    const store = await openBillingForThePanel();
+    const broken = billingSource + '\ncontext "Refunds" {\n';
+    parseQueue = [Promise.resolve({
+      parsed: false,
+      diagnostics: [{ line: 6, message: 'unclosed block', severity: 'error' }],
+      diagram: { nodes: [], edges: [] },
+    })];
+
+    bus.emit('ai:apply', { store, source: broken });
+    await flush();
+
+    expect(document.getElementById('source-input').value).toBe(broken);
+    expect(markedStale()).toBe(true);
+    expect(canvasMarkup()).toContain('TakePayment');
+    expect(marked()).toBe(true);
+  });
+
+  it('changes nothing when the proposal names the store of another page', async () => {
+    await openBillingForThePanel();
+    const parsesBefore = parses();
+    modifiedReports.length = 0;
+
+    await accept(createStore(), accepted);
+
+    expect(document.getElementById('source-input').value).toBe(billingSource);
+    expect(parses()).toBe(parsesBefore);
+    expect(canvasMarkup()).not.toContain('Refund Payment');
+    expect(modifiedReports).toEqual([]);
   });
 });
 

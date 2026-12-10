@@ -706,21 +706,34 @@ function init() {
   // not hold. An edit being applied with no conflict is on its way into the
   // panel, so Render waits for it: drawing the panel first would take the edit
   // off the canvas, and the next canvas edit would be sent without it.
-  function renderClicked() {
+  function startRender(text) {
     clearTimeout(pendingRevalidation);
     if (applyingDiagramEdit && !store.conflict) {
       appliesSettled().then(function() {
-        if (!store.conflict) renderClicked();
+        if (!store.conflict) startRender(text);
       });
       return;
     }
     if (store.conflict || diagramHasUnappliedEdit()) {
       restoreDrawnDiagram();
     }
+    if (text !== undefined) {
+      store.dom.sourceInput.value = text;
+    }
     renderPanelSource();
   }
 
-  store.dom.renderBtn.addEventListener("click", renderClicked);
+  store.dom.renderBtn.addEventListener("click", function() {
+    startRender();
+  });
+
+  // ─── An accepted AI proposal ──────────────────────────────────────
+  function renderAcceptedProposal({ store: s, source }) {
+    if (s !== store) return;
+    startRender(source);
+  }
+
+  bus.on('ai:apply', renderAcceptedProposal);
 
   // ─── Source colours ───────────────────────────────────────────────
   // One request is open at a time. A tokenize can take as long as the gap

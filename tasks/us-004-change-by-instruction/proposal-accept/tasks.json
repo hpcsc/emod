@@ -5,7 +5,7 @@
   "tasks": [
     {
       "n": 1,
-      "done": false,
+      "done": true,
       "title": "Apply the source of `ai:apply` in the viewer as a Render applies the source panel",
       "language": "JavaScript",
       "testable": true,
@@ -41,7 +41,9 @@
         "tasks/learnings.md:1911-1916",
         "tasks/learnings.md:1953-1958"
       ],
-      "depends_on": [1],
+      "depends_on": [
+        1
+      ],
       "affected_files": [
         "internal/frontend/desktop/ai-chat.js",
         "internal/frontend/tests/ai-chat.test.js"
@@ -85,7 +87,10 @@
         "task:3",
         "internal/frontend/desktop/ai-settings.js:224-240"
       ],
-      "depends_on": [2, 3],
+      "depends_on": [
+        2,
+        3
+      ],
       "affected_files": [
         "internal/frontend/desktop/ai-chat.js",
         "internal/frontend/tests/ai-chat.test.js"
@@ -104,7 +109,9 @@
         "internal/frontend/static/source-panel.js:17-45",
         "task:2"
       ],
-      "depends_on": [2],
+      "depends_on": [
+        2
+      ],
       "affected_files": [
         "internal/frontend/desktop/ai-chat.js",
         "internal/frontend/tests/ai-chat.test.js"
