@@ -8,6 +8,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/hpcsc/emod/internal/ai/edit"
+	"github.com/hpcsc/emod/internal/diagnostic"
 	"github.com/hpcsc/emod/internal/llm"
 	"github.com/hpcsc/emod/internal/llm/config"
 	"github.com/hpcsc/emod/internal/pipeline"
@@ -16,6 +18,7 @@ import (
 const (
 	checkPrompt  = "Say hello in five words or fewer."
 	checkTimeout = 2 * time.Minute
+	editTimeout  = 10 * time.Minute
 
 	shortestAPIKeyToHide = 8
 )
@@ -167,6 +170,66 @@ func (s *AIService) CheckSettings(ctx context.Context, request string) string {
 	return string(b)
 }
 
+func (s *AIService) Edit(ctx context.Context, request string) string {
+	sent, err := s.editRequestIn(request)
+	if err != nil {
+		return pipeline.ErrorJSON(err.Error())
+	}
+
+	read, err := s.readSettings()
+	if err != nil {
+		return pipeline.ErrorJSON(err.Error())
+	}
+	keys, err := s.keyStore()
+	if err != nil {
+		return pipeline.ErrorJSON(err.Error())
+	}
+	cfg, err := config.ResolveSettings(read, s.getenv, keys)
+	if err != nil {
+		return pipeline.ErrorJSON(err.Error())
+	}
+	if err := config.RequireAPIKey(cfg, keys); err != nil {
+		return pipeline.ErrorJSON(err.Error())
+	}
+
+	ctx, cancel := context.WithTimeout(ctx, editTimeout)
+	defer cancel()
+
+	model, err := s.connect(ctx, cfg)
+	if err != nil {
+		return pipeline.ErrorJSON(err.Error())
+	}
+
+	proposed, err := edit.Propose(ctx, model, cfg.Effort, edit.Request{
+		Instruction: sent.Instruction,
+		Source:      sent.Source,
+		Filename:    sent.Filename,
+	})
+	spent := usage{InputTokens: proposed.Usage.InputTokens, OutputTokens: proposed.Usage.OutputTokens}
+	if err != nil {
+		message := err.Error()
+		if errors.Is(ctx.Err(), context.DeadlineExceeded) {
+			message = fmt.Sprintf("the provider did not answer in %s", editTimeout)
+		}
+		b, _ := json.Marshal(failedEdit{Error: message, Usage: spent})
+
+		return string(b)
+	}
+
+	b, _ := json.Marshal(proposal{
+		Source:    proposed.Source,
+		Diff:      proposed.Diff,
+		Added:     diagnostic.Records(proposed.Added),
+		Removed:   diagnostic.Records(proposed.Removed),
+		Converged: proposed.Converged,
+		Attempts:  proposed.Attempts,
+		Notes:     proposed.Notes,
+		Usage:     spent,
+	})
+
+	return string(b)
+}
+
 func (s *AIService) APIKeySource(request string) string {
 	values, err := s.fieldValuesIn(request)
 	if err != nil {
@@ -210,6 +273,23 @@ func (s *AIService) fieldValuesIn(request string) (fieldValues, error) {
 	err := decoder.Decode(&values)
 
 	return values, err
+}
+
+func (s *AIService) editRequestIn(request string) (editRequest, error) {
+	var sent editRequest
+	decoder := json.NewDecoder(strings.NewReader(request))
+	decoder.DisallowUnknownFields()
+	if err := decoder.Decode(&sent); err != nil {
+		return editRequest{}, fmt.Errorf("reading the edit request: %w", err)
+	}
+	if strings.TrimSpace(sent.Instruction) == "" {
+		return editRequest{}, errors.New("the instruction is empty: write what to change in the model")
+	}
+	if strings.TrimSpace(sent.Source) == "" {
+		return editRequest{}, errors.New("the model source is empty: there is no model to change")
+	}
+
+	return sent, nil
 }
 
 func (s *AIService) keySourceOf(settings config.Settings, keys config.KeyStore) string {
@@ -344,6 +424,33 @@ type check struct {
 	Text         string `json:"text"`
 	InputTokens  int    `json:"input_tokens"`
 	OutputTokens int    `json:"output_tokens"`
+}
+
+type editRequest struct {
+	Instruction string `json:"instruction"`
+	Source      string `json:"source"`
+	Filename    string `json:"filename"`
+}
+
+type usage struct {
+	InputTokens  int `json:"input_tokens"`
+	OutputTokens int `json:"output_tokens"`
+}
+
+type proposal struct {
+	Source    string              `json:"source"`
+	Diff      string              `json:"diff"`
+	Added     []diagnostic.Record `json:"added"`
+	Removed   []diagnostic.Record `json:"removed"`
+	Converged bool                `json:"converged"`
+	Attempts  int                 `json:"attempts"`
+	Notes     string              `json:"notes"`
+	Usage     usage               `json:"usage"`
+}
+
+type failedEdit struct {
+	Error string `json:"error"`
+	Usage usage  `json:"usage"`
 }
 
 type keySource struct {

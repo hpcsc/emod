@@ -343,18 +343,18 @@ not ended after 10 minutes stops and answers that the provider did not answer in
 the API key.
 
 **Acceptance Criteria:**
-- [ ] With a config file of the `openai` provider and a fake model that answers a source that passes the
+- [x] With a config file of the `openai` provider and a fake model that answers a source that passes the
   check, the answer is the whole proposal of that source, with its tokens.
-- [ ] With no AI configured, the answer is the error envelope, and the service connects to no model.
-- [ ] A request with an unknown key, an empty instruction or an empty source answers the error envelope,
+- [x] With no AI configured, the answer is the error envelope, and the service connects to no model.
+- [x] A request with an unknown key, an empty instruction or an empty source answers the error envelope,
   and the service connects to no model.
-- [ ] A model that does not answer stops the call at 10 minutes, and the answer says that the provider did
+- [x] A model that does not answer stops the call at 10 minutes, and the answer says that the provider did
   not answer in 10m0s; inside `testing/synctest`, the time of the call is exactly 10 minutes.
-- [ ] A cancelled context stops the call, and the answer is the error envelope.
-- [ ] An API key that the model writes into its answer, and one in the error of a failed call, reach the
+- [x] A cancelled context stops the call, and the answer is the error envelope.
+- [x] An API key that the model writes into its answer, and one in the error of a failed call, reach the
   answer as `[API key]`.
-- [ ] A model call that fails after the first attempt answers the error and the tokens of both calls.
-- [ ] `TestBindingNames` passes.
+- [x] A model call that fails after the first attempt answers the error and the tokens of both calls.
+- [x] `TestBindingNames` passes.
 
 **Affected Files/Modules:**
 - `internal/desktop/ai_service.go` — the method `Edit` of `AIService`, and its wire types `editRequest`,

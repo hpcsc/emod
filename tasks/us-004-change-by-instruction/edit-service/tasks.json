@@ -114,7 +114,7 @@
     },
     {
       "n": 6,
-      "done": false,
+      "done": true,
       "title": "Answer a proposal through `AIService.Edit`",
       "language": "Go",
       "testable": true,
