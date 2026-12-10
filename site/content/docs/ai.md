@@ -268,9 +268,9 @@ your shell profile does not reach the app. Save the key in the dialog instead. A
 In the desktop app, **AI ▸ Show AI Panel** opens the AI panel beside the diagram. The same item closes it
 again.
 
-With no AI configured, the app hides the panel and each item of the AI menu except **AI ▸ Settings…**.
-The Save in the settings dialog that configures AI opens the panel and shows the menu items, with no
-restart.
+With no AI configured, the app hides the panel, **AI ▸ Show AI Panel** and **AI ▸ Undo AI Change**. Only
+**AI ▸ Settings…** stays in the AI menu. The Save in the settings dialog that configures AI opens the panel
+and shows the menu items, with no restart.
 
 The header of the panel names the provider, the model and the host of the endpoint, for example
 `openai · llama3.1 · localhost:11434`. With no endpoint, the host is the API of the provider, for example
@@ -335,6 +335,27 @@ and the panel tells you to resolve the diagram edit first.
 The header counts the tokens of the session, for example
 `This session: 14210 input tokens, 5120 output tokens`. The statement below the header, about the host
 that gets the model source, shows until the first call.
+
+### Undo an accepted change
+
+**AI ▸ Undo AI Change** puts back the text that the source panel held before the last accepted change. The
+text is an unsaved edit, and the diagram shows it, as after **Accept**. Each Undo goes back one accepted
+change, so a series of Undo goes back through the accepted changes of the session in reverse order. The
+item works also while the AI panel is closed.
+
+Undo AI Change is on only while the source panel holds the text that the last accepted change wrote. These
+events turn it off:
+
+- A typed edit, an applied diagram edit, or a reload of the file from disk. Undo AI Change is on again
+  when the source panel holds the text of the last accepted change again.
+- A diagram edit that the source panel does not hold. Undo AI Change is on again when you resolve the
+  diagram edit.
+- An open of another file. The open ends every accepted change, so Undo AI Change stays off, also when the
+  first file opens again.
+
+A Save, the first save of pasted source and a Save As keep Undo AI Change on. A change that you undo does
+not come back: Undo AI Change has no redo, and the next Accept goes on top of the accepted changes that
+remain. Undo never writes the file: **File ▸ Save** writes it.
 
 ## Data that leaves your machine
 

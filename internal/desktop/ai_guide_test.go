@@ -47,6 +47,16 @@ func TestAIGuide(t *testing.T) {
 		require.True(t, strings.Contains(leaves, "change by instruction](#change-the-model-with-an-instruction) sends the model source, its JSON export"),
 			"the section on the data that leaves your machine must say what a change by instruction sends")
 	})
+
+	t.Run("names AI ▸ Undo AI Change as the AI menu writes it, and says that Undo never writes the file", func(t *testing.T) {
+		guide := wordsOf(t, "../../site/content/docs/ai.md")
+		menu := wordsOf(t, "../../cmd/emod-desktop/ai_menu.go")
+
+		require.True(t, strings.Contains(menu, `NewMenuItem("Undo AI Change")`), "the AI menu no longer has the item Undo AI Change, which the AI guide names")
+		require.True(t, strings.Contains(guide, "**AI ▸ Undo AI Change**"), "the AI guide does not name AI ▸ Undo AI Change, an item of the AI menu")
+		require.True(t, strings.Contains(guide, "Undo never writes the file: **File ▸ Save** writes it"),
+			"the AI guide must say that File ▸ Save writes the file and Undo never does")
+	})
 }
 
 func wordsOf(t *testing.T, path string) string {

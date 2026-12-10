@@ -142,7 +142,7 @@
     },
     {
       "n": 6,
-      "done": false,
+      "done": true,
       "title": "Describe AI \u25b8 Undo AI Change in the AI guide",
       "language": "Markdown",
       "testable": true,

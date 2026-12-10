@@ -427,8 +427,8 @@ the file, which File ▸ Save writes. The section "The AI panel" names the item 
 AI is not configured.
 
 **Acceptance Criteria:**
-- [ ] `TestAIGuide` fails when the guide or `cmd/emod-desktop/ai_menu.go` stops naming `Undo AI Change`.
-- [ ] `TestAIGuide` fails when the guide stops saying that Undo never writes the file and that **File ▸
+- [x] `TestAIGuide` fails when the guide or `cmd/emod-desktop/ai_menu.go` stops naming `Undo AI Change`.
+- [x] `TestAIGuide` fails when the guide stops saying that Undo never writes the file and that **File ▸
   Save** writes it.
 
 **Affected Files/Modules:**
