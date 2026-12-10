@@ -136,19 +136,19 @@ With `EMOD_AI_KEY_STORE=file`, both change only the credentials file. The creden
 `0600` after each write.
 
 **Acceptance Criteria:**
-- [ ] Save puts the key in the OS credential store, answers `the OS credential store`, and `Key` then
+- [x] Save puts the key in the OS credential store, answers `the OS credential store`, and `Key` then
   answers it; the credentials file holds no copy of that name.
-- [ ] With the OS credential store failing, Save writes the key to the credentials file, answers the path
+- [x] With the OS credential store failing, Save writes the key to the credentials file, answers the path
   of the file, keeps each other name of the file, and the file has mode `0600`.
-- [ ] A Save while the OS credential store works removes the copy of the same name from the credentials
+- [x] A Save while the OS credential store works removes the copy of the same name from the credentials
   file, and keeps each other name.
-- [ ] Clear removes the key of the name from the OS credential store and from the credentials file, keeps
+- [x] Clear removes the key of the name from the OS credential store and from the credentials file, keeps
   each other name and each key of another host or provider, and a name that neither holds is no error.
-- [ ] With `EMOD_AI_KEY_STORE=file`, Save and Clear change only the credentials file: a key in the OS
+- [x] With `EMOD_AI_KEY_STORE=file`, Save and Clear change only the credentials file: a key in the OS
   credential store under the same name stays, and Save puts nothing there.
-- [ ] A Save or a Clear on a credentials file that does not parse is refused, and the file keeps its
+- [x] A Save or a Clear on a credentials file that does not parse is refused, and the file keeps its
   bytes.
-- [ ] No error of Save or Clear holds the key.
+- [x] No error of Save or Clear holds the key.
 
 **Affected Files/Modules:**
 - `internal/llm/config/keystore.go` — `KeyStore.Save` and `KeyStore.Clear`

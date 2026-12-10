@@ -52,6 +52,49 @@ func (s KeyStore) Key(provider, host string) (key, source string, err error) {
 	return "", "", nil
 }
 
+func (s KeyStore) Save(provider, host, key string) (source string, err error) {
+	if host == "" {
+		return "", errors.New("an API key cannot be saved for an endpoint with no host: the key store keeps each key under the name <provider>/<host>")
+	}
+	if key == "" {
+		return "", errors.New("an empty API key cannot be saved")
+	}
+	fileKeys, err := s.readFile()
+	if err != nil {
+		return "", err
+	}
+
+	name := s.name(provider, host)
+	if !s.fileOnly && keyring.Set(keyStoreService, name, key) == nil {
+		if err := s.removeFromFile(fileKeys, name); err != nil {
+			return "", err
+		}
+		return osCredentialStore, nil
+	}
+
+	if fileKeys == nil {
+		fileKeys = map[string]string{}
+	}
+	fileKeys[name] = key
+	if err := s.writeFile(fileKeys); err != nil {
+		return "", err
+	}
+	return s.path, nil
+}
+
+func (s KeyStore) Clear(provider, host string) error {
+	fileKeys, err := s.readFile()
+	if err != nil {
+		return err
+	}
+
+	name := s.name(provider, host)
+	if !s.fileOnly {
+		_ = keyring.Delete(keyStoreService, name)
+	}
+	return s.removeFromFile(fileKeys, name)
+}
+
 func (s KeyStore) name(provider, host string) string {
 	return provider + "/" + host
 }
@@ -77,4 +120,24 @@ func (s KeyStore) readFile() (map[string]string, error) {
 		return nil, fmt.Errorf("credentials file %s could not be parsed: it must be a JSON object from each <provider>/<host> name to its API key", s.path)
 	}
 	return fileKeys, nil
+}
+
+func (s KeyStore) removeFromFile(fileKeys map[string]string, name string) error {
+	if _, held := fileKeys[name]; !held {
+		return nil
+	}
+	delete(fileKeys, name)
+	return s.writeFile(fileKeys)
+}
+
+func (s KeyStore) writeFile(fileKeys map[string]string) error {
+	content, _ := json.MarshalIndent(fileKeys, "", "  ")
+	target, err := resolveLinks(s.path)
+	if err == nil {
+		err = replaceFile(target, string(content)+"\n")
+	}
+	if err != nil {
+		return fmt.Errorf("writing credentials file %s: %w", s.path, err)
+	}
+	return nil
 }

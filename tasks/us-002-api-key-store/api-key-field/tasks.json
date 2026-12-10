@@ -5,7 +5,7 @@
   "tasks": [
     {
       "n": 1,
-      "done": false,
+      "done": true,
       "title": "Save and clear the API key of a provider and a host in the key store",
       "language": "Go",
       "testable": true,
@@ -37,7 +37,9 @@
         "internal/desktop/ai_service_test.go:432-470",
         "task:1"
       ],
-      "depends_on": [1],
+      "depends_on": [
+        1
+      ],
       "affected_files": [
         "internal/desktop/ai_service.go",
         "internal/desktop/ai_service_test.go"
@@ -58,7 +60,10 @@
         "task:1",
         "task:2"
       ],
-      "depends_on": [1, 2],
+      "depends_on": [
+        1,
+        2
+      ],
       "affected_files": [
         "internal/desktop/ai_service.go",
         "internal/desktop/ai_service_test.go"
@@ -82,7 +87,10 @@
         "internal/frontend/tests/ai-settings.test.js:292-340",
         "internal/frontend/tests/platform.desktop.test.js:1439-1650"
       ],
-      "depends_on": [2, 3],
+      "depends_on": [
+        2,
+        3
+      ],
       "affected_files": [
         "internal/frontend/desktop/ai-settings.js",
         "internal/frontend/desktop/platform.desktop.js",
@@ -105,7 +113,10 @@
         "internal/frontend/tests/ai-settings.test.js:446-540",
         "task:4"
       ],
-      "depends_on": [3, 4],
+      "depends_on": [
+        3,
+        4
+      ],
       "affected_files": [
         "internal/frontend/desktop/ai-settings.js",
         "internal/frontend/desktop/platform.desktop.js",
@@ -125,7 +136,10 @@
       "patterns_to_follow": [
         "site/content/docs/ai.md:156-186"
       ],
-      "depends_on": [4, 5],
+      "depends_on": [
+        4,
+        5
+      ],
       "affected_files": [
         "site/content/docs/ai.md"
       ]

@@ -11,7 +11,7 @@ import (
 func WriteSettings(path string, settings Settings) error {
 	target, err := resolveLinks(path)
 	if err != nil {
-		return err
+		return fmt.Errorf("config file %s: %w", path, err)
 	}
 	content, err := os.ReadFile(target)
 	if err != nil && !errors.Is(err, os.ErrNotExist) {
@@ -65,7 +65,7 @@ func resolveLinks(path string) (string, error) {
 		}
 		target = link
 	}
-	return "", fmt.Errorf("config file %s: too many levels of symbolic links", path)
+	return "", errors.New("too many levels of symbolic links")
 }
 
 func replaceFile(target, content string) error {
