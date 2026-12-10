@@ -258,6 +258,14 @@ func Path() (string, error) {
 	return filepath.Join(home, ".config", "emod", "config"), nil
 }
 
+func CredentialsPath() (string, error) {
+	home, err := os.UserHomeDir()
+	if err != nil {
+		return "", fmt.Errorf("determining home directory for ~/.config/emod/credentials.json: %w", err)
+	}
+	return filepath.Join(home, ".config", "emod", "credentials.json"), nil
+}
+
 func Load(flags Flags) (Config, error) {
 	path, err := Path()
 	if err != nil {

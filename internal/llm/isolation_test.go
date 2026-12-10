@@ -14,6 +14,7 @@ import (
 const (
 	module      = "github.com/hpcsc/emod"
 	providerSDK = "github.com/anthropics/anthropic-sdk-go"
+	keyring     = "github.com/zalando/go-keyring"
 )
 
 func TestIsolation(t *testing.T) {
@@ -30,6 +31,10 @@ func TestIsolation(t *testing.T) {
 
 			require.True(t, reached[module+"/internal/oracle"], "the walk must reach the packages the repair loop uses")
 			test.RequireNoneWithPrefix(t, reached, module+"/internal/llm/anthropic", module+"/internal/llm/openai", providerSDK)
+		})
+
+		t.Run("no package but the configuration imports the library of the OS credential store", func(t *testing.T) {
+			require.Equal(t, []string{module + "/internal/llm/config"}, test.PackagesImporting(t, keyring))
 		})
 	})
 }

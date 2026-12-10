@@ -5,7 +5,7 @@
   "tasks": [
     {
       "n": 1,
-      "done": false,
+      "done": true,
       "title": "Read the API key of a provider and a host from the key store",
       "language": "Go",
       "testable": true,
@@ -38,7 +38,9 @@
         "internal/llm/config/config_test.go:466-553",
         "task:1"
       ],
-      "depends_on": [1],
+      "depends_on": [
+        1
+      ],
       "affected_files": [
         "internal/llm/config/config.go",
         "internal/llm/config/config_test.go",
@@ -62,7 +64,9 @@
         "internal/cli/ai_test.go:316-340",
         "internal/cli/ai.go:13-19"
       ],
-      "depends_on": [2],
+      "depends_on": [
+        2
+      ],
       "affected_files": [
         "internal/cli/ai.go",
         "internal/cli/ai_test.go"
@@ -82,7 +86,9 @@
         "internal/desktop/ai_service_test.go:291-317",
         "internal/desktop/ai_service_test.go:432-470"
       ],
-      "depends_on": [2],
+      "depends_on": [
+        2
+      ],
       "affected_files": [
         "internal/desktop/ai_service.go",
         "internal/llm/config/config.go",
@@ -102,7 +108,10 @@
         "site/content/docs/ai.md:113-141",
         "site/content/docs/ai.md:188-198"
       ],
-      "depends_on": [3, 4],
+      "depends_on": [
+        3,
+        4
+      ],
       "affected_files": [
         "site/content/docs/ai.md"
       ]

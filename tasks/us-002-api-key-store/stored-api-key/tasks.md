@@ -140,23 +140,23 @@ the credentials file. `config.NewKeyStore` makes the store of a credentials file
 store.
 
 **Acceptance Criteria:**
-- [ ] A key in the OS credential store under the name of the provider and the host is answered with the
+- [x] A key in the OS credential store under the name of the provider and the host is answered with the
   source `the OS credential store`, also when the credentials file holds another key under the same name.
-- [ ] A key that only the credentials file holds is answered with the path of the file as its source,
+- [x] A key that only the credentials file holds is answered with the path of the file as its source,
   also when the OS credential store fails.
-- [ ] A name that neither holds answers no key and no error, also with no credentials file. A key under
+- [x] A name that neither holds answers no key and no error, also with no credentials file. A key under
   the name of another host or another provider is not answered.
-- [ ] With `EMOD_AI_KEY_STORE=file`, a key in the OS credential store under the same name is not
+- [x] With `EMOD_AI_KEY_STORE=file`, a key in the OS credential store under the same name is not
   answered, and a key in the credentials file is; the test shows that the store reads nothing from the OS
   credential store.
-- [ ] A value of `EMOD_AI_KEY_STORE` other than `file` is refused, and the message names `file`.
-- [ ] A credentials file that does not parse is refused with its path, and the message holds no text of
+- [x] A value of `EMOD_AI_KEY_STORE` other than `file` is refused, and the message names `file`.
+- [x] A credentials file that does not parse is refused with its path, and the message holds no text of
   the file.
-- [ ] No package but `internal/llm/config` imports `github.com/zalando/go-keyring`, in a guard of
+- [x] No package but `internal/llm/config` imports `github.com/zalando/go-keyring`, in a guard of
   `internal/llm/isolation_test.go`.
-- [ ] `go.mod` lists `github.com/zalando/go-keyring` as a direct requirement, and `go mod tidy` changes
+- [x] `go.mod` lists `github.com/zalando/go-keyring` as a direct requirement, and `go mod tidy` changes
   neither `go.mod` nor `go.sum`.
-- [ ] `internal/llm/config` builds with cgo off for linux, darwin and windows.
+- [x] `internal/llm/config` builds with cgo off for linux, darwin and windows.
 
 **Affected Files/Modules:**
 - `internal/llm/config/keystore.go` — new: `KeyStore`, `NewKeyStore`, `CredentialsPath`, `KeyStore.Key`
