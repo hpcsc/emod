@@ -5,7 +5,7 @@
   "tasks": [
     {
       "n": 1,
-      "done": false,
+      "done": true,
       "title": "Send a typed instruction from the AI panel to `AIService.Edit`",
       "language": "JavaScript",
       "testable": true,
@@ -48,7 +48,9 @@
         "internal/frontend/tests/ai-panel.test.js:300-345",
         "tasks/learnings.md:2016-2021"
       ],
-      "depends_on": [1],
+      "depends_on": [
+        1
+      ],
       "affected_files": [
         "internal/frontend/desktop/ai-panel.js",
         "internal/frontend/tests/ai-panel.test.js",
@@ -71,7 +73,9 @@
         "tasks/learnings.md:1953-1958",
         "tasks/learnings.md:1862-1867"
       ],
-      "depends_on": [1],
+      "depends_on": [
+        1
+      ],
       "affected_files": [
         "internal/frontend/desktop/ai-chat.js",
         "internal/frontend/tests/ai-chat.test.js",
@@ -92,7 +96,9 @@
         "internal/frontend/tests/ai-panel.test.js:226-265",
         "tasks/learnings.md:1429-1434"
       ],
-      "depends_on": [1],
+      "depends_on": [
+        1
+      ],
       "affected_files": [
         "internal/frontend/desktop/ai-panel.js",
         "internal/frontend/tests/ai-panel.test.js"
@@ -110,7 +116,9 @@
         "task:3",
         "internal/frontend/desktop/ai-settings.js:189-200"
       ],
-      "depends_on": [3],
+      "depends_on": [
+        3
+      ],
       "affected_files": [
         "internal/frontend/desktop/ai-chat.js",
         "internal/frontend/tests/ai-chat.test.js"

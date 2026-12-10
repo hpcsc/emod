@@ -9,7 +9,7 @@ export const calls = [];
 export const answers = {
   ParseEmod: '{}', ExportJSON: '{}', ExportEmod: '{}', ApplyDiagram: '{}', TokenizeEmod: '{}', Read: '{}', Write: '{}',
   SetModified: undefined, Record: undefined, Open: '{}', Take: '', Watch: undefined, Stop: undefined, Settings: '{}', SaveSettings: '{}', Status: '{}', CheckSettings: '{}',
-  APIKeySource: '{}', ClearAPIKey: '{}',
+  APIKeySource: '{}', ClearAPIKey: '{}', Edit: '{}',
 };
 
 export const ModelService = {
@@ -123,5 +123,9 @@ export const AIService = {
   ClearAPIKey: (arg) => {
     calls.push(['ClearAPIKey', arg]);
     return answers.ClearAPIKey instanceof Error ? Promise.reject(answers.ClearAPIKey) : Promise.resolve(answers.ClearAPIKey);
+  },
+  Edit: (arg) => {
+    calls.push(['Edit', arg]);
+    return answers.Edit instanceof Error ? Promise.reject(answers.Edit) : Promise.resolve(answers.Edit);
   },
 };

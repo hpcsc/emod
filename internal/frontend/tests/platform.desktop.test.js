@@ -85,10 +85,26 @@ function notConfiguredStatus() {
   return { configured: false, provider: '', model: '', host: '', tested_tier: false, api_key_sources: { anthropic: '', openai: '' } };
 }
 
-async function mountWithStatus(status) {
+const HOTEL_SOURCE = 'emod = 1\n\nmodel "Hotel" {\n}\n';
+
+function hotelStore() {
+  const sourceInput = document.createElement('textarea');
+  sourceInput.value = HOTEL_SOURCE;
+
+  return { dom: { sourceInput: sourceInput }, currentFile: { name: 'hotel.emod', path: '/models/hotel.emod', content: HOTEL_SOURCE } };
+}
+
+async function mountWithStatus(status, store) {
   aiPanelPage();
   stub.answers.Status = JSON.stringify(status);
-  await desktop.mountAIPanel({ dom: {} });
+  await desktop.mountAIPanel(store || hotelStore());
+}
+
+function sendInstruction(text) {
+  const field = document.querySelector('aside textarea');
+  field.value = text;
+  field.dispatchEvent(new Event('input', { bubbles: true }));
+  [...document.querySelectorAll('aside button')].find((button) => button.textContent === 'Send').click();
 }
 
 function requestPanel() {
@@ -1478,11 +1494,11 @@ describe('mounting the AI panel', () => {
   it('adds the AI panel beside the diagram, closed', () => {
     aiPanelPage();
 
-    desktop.mountAIPanel({ dom: {} });
+    desktop.mountAIPanel(hotelStore());
 
     const panels = [...document.querySelectorAll('aside')];
     expect(panels.map((panel) => ({
-      title: panel.textContent,
+      title: panel.querySelector('h2').textContent,
       open: getComputedStyle(panel).display !== 'none',
       besideDiagram: panel.parentElement === document.getElementById('canvas-container').parentElement,
     }))).toEqual([{ title: 'AI', open: false, besideDiagram: true }]);
@@ -1552,6 +1568,67 @@ describe('the shell asking for the AI panel', () => {
     await requestPanel();
 
     expect({ afterFirst: afterFirst, afterSecond: isPanelOpen() }).toEqual({ afterFirst: false, afterSecond: true });
+  });
+});
+
+describe('a Send in the AI panel', () => {
+  function sentToEdit() {
+    return stub.calls.filter((call) => call[0] === 'Edit').map((call) => JSON.parse(call[1]));
+  }
+
+  function chatLines() {
+    return [...document.querySelectorAll('aside .ai-chat p')].map((line) => line.textContent);
+  }
+
+  beforeEach(async () => {
+    stub.answers.Edit = JSON.stringify({ source: HOTEL_SOURCE, diff: '', added: [], removed: [], converged: true, attempts: 1, notes: '', usage: { input_tokens: 14210, output_tokens: 5120 } });
+    await mountWithStatus(configuredStatus());
+    await requestPanel();
+  });
+
+  afterEach(() => {
+    document.body.innerHTML = '';
+  });
+
+  it('sends the instruction, the text of the source panel and the name of the open file to AIService.Edit', async () => {
+    sendInstruction('A guest can extend a hold once, by one more day');
+    await flush();
+
+    expect(sentToEdit()).toEqual([
+      { instruction: 'A guest can extend a hold once, by one more day', source: HOTEL_SOURCE, filename: 'hotel.emod' },
+    ]);
+  });
+
+  it('sends no file name for a model with no open file', async () => {
+    const store = hotelStore();
+    store.currentFile = null;
+    await mountWithStatus(configuredStatus(), store);
+    await requestPanel();
+
+    sendInstruction('Add a context for billing');
+    await flush();
+
+    expect(sentToEdit().map((request) => ({ instruction: request.instruction, source: request.source, namesAFile: Boolean(request.filename) }))).toEqual([
+      { instruction: 'Add a context for billing', source: HOTEL_SOURCE, namesAFile: false },
+    ]);
+  });
+
+  it('shows the error of an envelope that refuses the edit', async () => {
+    stub.answers.Edit = JSON.stringify({ error: 'an API key is required: set EMOD_AI_API_KEY or ANTHROPIC_API_KEY in the environment', usage: { input_tokens: 0, output_tokens: 0 } });
+
+    sendInstruction('Add a context for billing');
+    await flush();
+
+    expect(chatLines()).toEqual(['an API key is required: set EMOD_AI_API_KEY or ANTHROPIC_API_KEY in the environment']);
+  });
+
+  it('shows the reason when the call to Edit fails', async () => {
+    stub.answers.Edit = new Error('the shell did not answer the edit');
+
+    sendInstruction('Add a context for billing');
+    await flush();
+
+    expect(chatLines()).toEqual(['the shell did not answer the edit']);
   });
 });
 

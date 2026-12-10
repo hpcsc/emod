@@ -1,3 +1,5 @@
+import { AIChat } from './ai-chat.js';
+
 const STYLE = `
 .ai-panel-row {
   --ai-panel-width: 360px;
@@ -53,7 +55,7 @@ const STYLE = `
 
 let mounted = null;
 
-function mount() {
+function mount(store, service) {
   if (isMounted()) {
     return;
   }
@@ -75,6 +77,7 @@ function mount() {
   panel.appendChild(header);
   const whereModelSourceGoes = element('p', { className: 'ai-panel-model-source' });
   panel.appendChild(whereModelSourceGoes);
+  AIChat.mount(panel, store, service.edit);
   row.appendChild(panel);
 
   mounted = { row: row, panel: panel, providerModelHost: providerModelHost, notice: notice, whereModelSourceGoes: whereModelSourceGoes, status: null };

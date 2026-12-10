@@ -128,15 +128,15 @@ that a call runs. A failure of the call, an error answer or a rejected binding c
 the panel, and Send is on again.
 
 **Acceptance Criteria:**
-- [ ] Send, Cmd-Enter and Ctrl-Enter each send one request with the instruction, the text of the source
+- [x] Send, Cmd-Enter and Ctrl-Enter each send one request with the instruction, the text of the source
   panel and the name of the open file; Enter alone sends nothing.
-- [ ] A second Send while a call runs sends nothing, and an instruction of spaces sends nothing.
-- [ ] An error answer, and a rejected binding call, show their message in the panel, and Send is on after
+- [x] A second Send while a call runs sends nothing, and an instruction of spaces sends nothing.
+- [x] An error answer, and a rejected binding call, show their message in the panel, and Send is on after
   each.
-- [ ] `TestBindingNames` and `TestFrontendAssembly` pass: `platform.desktop.js` calls `AIService.Edit`, and
+- [x] `TestBindingNames` and `TestFrontendAssembly` pass: `platform.desktop.js` calls `AIService.Edit`, and
   `build:desktop` copies the chat module beside `platform.js`.
-- [ ] The viewer suite's "only the desktop app holds AI code" passes.
-- [ ] With no panel mounted, nothing that the chat adds throws.
+- [x] The viewer suite's "only the desktop app holds AI code" passes.
+- [x] With no panel mounted, nothing that the chat adds throws.
 
 **Affected Files/Modules:**
 - `internal/frontend/desktop/ai-chat.js` — new: the instruction, Send and the state of a call

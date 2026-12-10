@@ -554,10 +554,19 @@ function initialState() {
   return Promise.resolve(null);
 }
 
-function mountAIPanel() {
-  AIPanel.mount();
+const aiPanelService = {
+  status: function() {
+    return answerOf(AIService.Status());
+  },
+  edit: function(request) {
+    return answerOf(AIService.Edit(JSON.stringify(request)));
+  },
+};
 
-  return answerOf(AIService.Status()).then(AIPanel.showStatus);
+function mountAIPanel(store) {
+  AIPanel.mount(store, aiPanelService);
+
+  return aiPanelService.status().then(AIPanel.showStatus);
 }
 
 Events.On('ai:panel-requested', togglePanel);

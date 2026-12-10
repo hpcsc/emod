@@ -32,8 +32,50 @@ function testedTierStatus() {
   return { configured: true, provider: 'anthropic', model: 'claude-opus-4-8', host: 'the Anthropic API', tested_tier: true, notice: '', api_key_sources: { anthropic: '', openai: '' } };
 }
 
+const HOTEL_SOURCE = 'emod = 1\n\nmodel "Hotel" {\n}\n';
+
+function hotelStore() {
+  const sourceInput = document.createElement('textarea');
+  sourceInput.value = HOTEL_SOURCE;
+
+  return { dom: { sourceInput: sourceInput }, currentFile: { name: 'hotel.emod', path: '/models/hotel.emod', content: HOTEL_SOURCE } };
+}
+
+function proposalAnswer() {
+  return { source: HOTEL_SOURCE, diff: '', added: [], removed: [], converged: true, attempts: 1, notes: '', usage: { input_tokens: 14210, output_tokens: 5120 } };
+}
+
+function recordingService(editAnswer) {
+  const edits = [];
+
+  return {
+    edits: edits,
+    status: () => Promise.resolve(configuredStatus()),
+    edit: (request) => {
+      edits.push(request);
+
+      return editAnswer instanceof Promise ? editAnswer : Promise.resolve(editAnswer);
+    },
+  };
+}
+
+function mountPanel(service) {
+  AIPanel.mount(hotelStore(), service || recordingService(proposalAnswer()));
+}
+
 function panels() {
   return document.querySelectorAll('aside');
+}
+
+function sendInstruction(text) {
+  const field = panels()[0].querySelector('textarea');
+  field.value = text;
+  field.dispatchEvent(new Event('input', { bubbles: true }));
+  [...panels()[0].querySelectorAll('button')].find((button) => button.textContent === 'Send').click();
+}
+
+function flush() {
+  return new Promise((resolve) => setTimeout(resolve, 0));
 }
 
 function linesIn(region) {
@@ -56,8 +98,8 @@ function isOpen() {
   return shown.length === 1;
 }
 
-function openPanel() {
-  AIPanel.mount();
+function openPanel(service) {
+  mountPanel(service);
   AIPanel.showStatus(configuredStatus());
   AIPanel.toggle();
 }
@@ -76,7 +118,7 @@ afterEach(() => {
 describe('the AI panel', () => {
   describe('mount', () => {
     it('adds one panel with the title AI, closed', () => {
-      AIPanel.mount();
+      mountPanel();
 
       expect(panels().length).toBe(1);
       expect(panels()[0].textContent).toContain('AI');
@@ -84,8 +126,8 @@ describe('the AI panel', () => {
     });
 
     it('a second mount adds no second panel', () => {
-      AIPanel.mount();
-      AIPanel.mount();
+      mountPanel();
+      mountPanel();
 
       expect(panels().length).toBe(1);
     });
@@ -104,7 +146,7 @@ describe('the AI panel', () => {
 
   describe('toggle', () => {
     it('opens the closed panel after a status that says AI is configured, and the next toggle closes it', () => {
-      AIPanel.mount();
+      mountPanel();
       AIPanel.showStatus(configuredStatus());
 
       AIPanel.toggle();
@@ -115,7 +157,7 @@ describe('the AI panel', () => {
     });
 
     it('opens no panel when the panel holds no status', () => {
-      AIPanel.mount();
+      mountPanel();
 
       AIPanel.toggle();
 
@@ -123,7 +165,7 @@ describe('the AI panel', () => {
     });
 
     it('opens no panel after a status that says AI is not configured', () => {
-      AIPanel.mount();
+      mountPanel();
       AIPanel.showStatus(notConfiguredStatus());
 
       AIPanel.toggle();
@@ -132,7 +174,7 @@ describe('the AI panel', () => {
     });
 
     it('opens no panel after a status that holds an error', () => {
-      AIPanel.mount();
+      mountPanel();
       AIPanel.showStatus(errorStatus());
 
       AIPanel.toggle();
@@ -167,7 +209,7 @@ describe('the AI panel', () => {
     });
 
     it('a status that says AI is configured does not open the closed panel', () => {
-      AIPanel.mount();
+      mountPanel();
 
       AIPanel.showStatus(configuredStatus());
 
@@ -177,7 +219,7 @@ describe('the AI panel', () => {
 
   describe('status after a save', () => {
     it('a status that turns AI on opens the closed panel', () => {
-      AIPanel.mount();
+      mountPanel();
       AIPanel.showStatus(notConfiguredStatus());
 
       AIPanel.showStatusAfterSave(configuredStatus());
@@ -186,7 +228,7 @@ describe('the AI panel', () => {
     });
 
     it('a status that says AI is configured, after one that said it is, leaves the closed panel closed', () => {
-      AIPanel.mount();
+      mountPanel();
       AIPanel.showStatus(configuredStatus());
 
       AIPanel.showStatusAfterSave(configuredStatus());
@@ -203,7 +245,7 @@ describe('the AI panel', () => {
     });
 
     it('a status that holds an error, after one that said AI is not configured, opens no panel', () => {
-      AIPanel.mount();
+      mountPanel();
       AIPanel.showStatus(notConfiguredStatus());
 
       AIPanel.showStatusAfterSave(errorStatus());
@@ -212,7 +254,7 @@ describe('the AI panel', () => {
     });
 
     it('holds the status after the save, so a toggle opens the panel again after a toggle closes it', () => {
-      AIPanel.mount();
+      mountPanel();
       AIPanel.showStatus(notConfiguredStatus());
       AIPanel.showStatusAfterSave(configuredStatus());
 
@@ -247,7 +289,7 @@ describe('the AI panel', () => {
     });
 
     it('a status after a save that turns AI on opens the panel with the header of that status', () => {
-      AIPanel.mount();
+      mountPanel();
       AIPanel.showStatus(notConfiguredStatus());
 
       AIPanel.showStatusAfterSave(configuredStatus());
@@ -256,7 +298,7 @@ describe('the AI panel', () => {
     });
 
     it('says that the endpoint names no host for a status with an empty host', () => {
-      AIPanel.mount();
+      mountPanel();
       AIPanel.showStatus(noHostStatus());
       AIPanel.toggle();
 
@@ -266,7 +308,7 @@ describe('the AI panel', () => {
 
   describe('notice', () => {
     it('shows the notice of a status below the line of the provider, the model and the host', () => {
-      AIPanel.mount();
+      mountPanel();
       AIPanel.showStatus(outsideTestedTierStatus());
       AIPanel.toggle();
 
@@ -274,7 +316,7 @@ describe('the AI panel', () => {
     });
 
     it('shows no notice for a status with an empty notice', () => {
-      AIPanel.mount();
+      mountPanel();
       AIPanel.showStatus(testedTierStatus());
       AIPanel.toggle();
 
@@ -282,7 +324,7 @@ describe('the AI panel', () => {
     });
 
     it('a status after a save into the tested tier removes the notice, and one out of it adds the notice again', () => {
-      AIPanel.mount();
+      mountPanel();
       AIPanel.showStatus(outsideTestedTierStatus());
       AIPanel.toggle();
 
@@ -305,7 +347,7 @@ describe('the AI panel', () => {
     });
 
     it('stays below the notice of the header', () => {
-      AIPanel.mount();
+      mountPanel();
       AIPanel.showStatus(outsideTestedTierStatus());
       AIPanel.toggle();
 
@@ -321,7 +363,7 @@ describe('the AI panel', () => {
     });
 
     it('says that no AI call can reach a server, and names no host, for a status with an empty host', () => {
-      AIPanel.mount();
+      mountPanel();
       AIPanel.showStatus(noHostStatus());
       AIPanel.toggle();
 
@@ -333,13 +375,25 @@ describe('the AI panel', () => {
     });
 
     it('a status after a save that gives the endpoint a host names that host again', () => {
-      AIPanel.mount();
+      mountPanel();
       AIPanel.showStatus(noHostStatus());
       AIPanel.toggle();
 
       AIPanel.showStatusAfterSave(configuredStatus());
 
       expect(panelLines()).toEqual(['AI', 'openai · llama3.1 · localhost:11434', 'Each AI call sends the model source to localhost:11434.']);
+    });
+  });
+
+  describe('chat', () => {
+    it('shows the instruction field and Send below the statement of where the model source goes', () => {
+      openPanel();
+
+      const statement = [...panels()[0].querySelectorAll('p')].find((line) => line.textContent === 'Each AI call sends the model source to localhost:11434.');
+      const field = panels()[0].querySelector('textarea');
+      const send = [...panels()[0].querySelectorAll('button')].find((button) => button.textContent === 'Send');
+
+      expect([field, send].map((control) => Boolean(statement.compareDocumentPosition(control) & Node.DOCUMENT_POSITION_FOLLOWING))).toEqual([true, true]);
     });
   });
 
