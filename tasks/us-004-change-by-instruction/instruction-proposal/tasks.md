@@ -224,14 +224,14 @@ the model gave no notes. The text of the source panel, the diagram, the window t
 change.
 
 **Acceptance Criteria:**
-- [ ] The notes and the lines of the diff show in the panel, in their order.
-- [ ] An added line and a removed line keep their `+` and `-`, and each has a style of its own, which a
+- [x] The notes and the lines of the diff show in the panel, in their order.
+- [x] An added line and a removed line keep their `+` and `-`, and each has a style of its own, which a
   computed style shows.
-- [ ] After the proposal shows, the source panel holds the text it held before Send, and the platform
+- [x] After the proposal shows, the source panel holds the text it held before Send, and the platform
   wrote no file and reported no unsaved work.
-- [ ] `TestServiceWireKeys` has a subtest that pairs each field that the chat reads off a proposal with a key
+- [x] `TestServiceWireKeys` has a subtest that pairs each field that the chat reads off a proposal with a key
   that `internal/desktop/ai_service.go` writes, and it passes.
-- [ ] In the built app, with a stand-in OpenAI chat server on port 11434 that answers the hotel model with
+- [x] In the built app, with a stand-in OpenAI chat server on port 11434 that answers the hotel model with
   one more slice and a line of notes, Send shows the notes and the diff in the open panel, on the screen,
   and no part of the page holds the API key that the server got.
 

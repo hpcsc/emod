@@ -89,7 +89,9 @@ function linesIn(region) {
 }
 
 function panelLines() {
-  return linesIn(panels()[0]);
+  return [...panels()[0].querySelectorAll('h2, p')]
+    .filter((line) => !line.closest('.ai-chat') && getComputedStyle(line).display !== 'none' && line.textContent !== '')
+    .map((line) => line.textContent);
 }
 
 function headerLines() {

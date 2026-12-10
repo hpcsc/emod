@@ -59,7 +59,7 @@
     },
     {
       "n": 3,
-      "done": false,
+      "done": true,
       "title": "Show the notes and the diff of a proposal",
       "language": "JavaScript",
       "testable": true,

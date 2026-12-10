@@ -113,7 +113,7 @@ function requestPanel() {
 
 function panelLines() {
   return [...document.querySelectorAll('aside h2, aside p')]
-    .filter((line) => getComputedStyle(line).display !== 'none' && line.textContent !== '')
+    .filter((line) => getComputedStyle(line).display !== 'none' && line.textContent !== '' && !line.closest('.ai-chat'))
     .map((line) => line.textContent);
 }
 
@@ -1611,6 +1611,33 @@ describe('a Send in the AI panel', () => {
     expect(sentToEdit().map((request) => ({ instruction: request.instruction, source: request.source, namesAFile: Boolean(request.filename) }))).toEqual([
       { instruction: 'Add a context for billing', source: HOTEL_SOURCE, namesAFile: false },
     ]);
+  });
+
+  it('shows the notes and the diff of a proposal, and writes no file, reports no unsaved work and keeps the window title', async () => {
+    stub.answers.Edit = JSON.stringify({
+      source: 'emod = 1\n\nmodel "Hotel Group" {\n}\n',
+      diff: '@@ -3,1 +3,1 @@\n-model "Hotel" {\n+model "Hotel Group" {\n',
+      added: [],
+      removed: [],
+      converged: true,
+      attempts: 1,
+      notes: 'The model keeps every context of the hotel.',
+      usage: { input_tokens: 14210, output_tokens: 5120 },
+    });
+    stub.calls.length = 0;
+    runtime.calls.length = 0;
+    const store = hotelStore();
+    await mountWithStatus(configuredStatus(), store);
+    await requestPanel();
+
+    sendInstruction('Rename the model to Hotel Group');
+    await flush();
+
+    const shown = document.querySelector('aside').textContent;
+    expect([shown.includes('The model keeps every context of the hotel.'), shown.includes('+model "Hotel Group" {'), shown.includes('-model "Hotel" {')]).toEqual([true, true, true]);
+    expect(store.dom.sourceInput.value).toBe(HOTEL_SOURCE);
+    expect(stub.calls.map((call) => call[0]).filter((name) => name !== 'Status')).toEqual(['Edit']);
+    expect(runtime.calls).toEqual([]);
   });
 
   it('shows the error of an envelope that refuses the edit', async () => {

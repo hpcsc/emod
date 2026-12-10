@@ -235,6 +235,16 @@ func TestServiceWireKeys(t *testing.T) {
 			"ai-panel.js reads a field of the status that ai_service.go does not write")
 	})
 
+	t.Run("every field the chat reads off a proposal is a key the service writes", func(t *testing.T) {
+		written := jsonKeysWrittenFor(t, "ai_service.go", "proposal")
+		read := fieldsReadBy(t, "../frontend/desktop/ai-chat.js", `\bproposal`)
+
+		require.NotEmpty(t, written, "ai_service.go must tag the fields of the proposal it puts on the wire")
+		require.NotEmpty(t, read, "ai-chat.js must read the notes and the diff off the proposal")
+		require.Subset(t, written, read,
+			"ai-chat.js reads a field of the proposal that ai_service.go does not write")
+	})
+
 	t.Run("every field the settings dialog reads off a check is a key the service writes", func(t *testing.T) {
 		written := jsonKeysWrittenFor(t, "ai_service.go", "check")
 		read := fieldsReadBy(t, "../frontend/desktop/ai-settings.js", `\bchecked`)

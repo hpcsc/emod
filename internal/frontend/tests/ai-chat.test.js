@@ -69,6 +69,58 @@ function flush() {
   return new Promise((resolve) => setTimeout(resolve, 0));
 }
 
+const HOTEL_GROUP_SOURCE = 'emod = 1\n\nmodel "Hotel Group" {\n  # the group of hotels\n}\n';
+
+const HOTEL_DIFF = [
+  '@@ -1,4 +1,5 @@',
+  ' emod = 1',
+  ' ',
+  '-model "Hotel" {',
+  '+model "Hotel Group" {',
+  '+  # the group of hotels',
+  ' }',
+  '@@ -9,2 +10,1 @@',
+  '-  # a draft of the hold rules',
+  '-  # the hold rules',
+  '\\ No newline at end of file',
+  '',
+].join('\n');
+
+const HOTEL_NOTES = 'UnreleasedHoldsView does not subscribe to HoldExtended, so ExpiredHoldReleaser\nstill releases a hold 24 hours after RoomHeld.';
+
+function hotelProposal(changes) {
+  return Object.assign({
+    source: HOTEL_GROUP_SOURCE,
+    diff: HOTEL_DIFF,
+    added: [],
+    removed: [],
+    converged: true,
+    attempts: 2,
+    notes: HOTEL_NOTES,
+    usage: { input_tokens: 14210, output_tokens: 5120 },
+  }, changes);
+}
+
+function shownText() {
+  return [...chatIn().querySelectorAll('h3, p, div')]
+    .filter((shown) => shown.children.length === 0 && getComputedStyle(shown).display !== 'none')
+    .map((shown) => shown.textContent);
+}
+
+function diffLine(text) {
+  return [...chatIn().querySelectorAll('div')].find((line) => line.children.length === 0 && line.textContent === text);
+}
+
+async function sendFor(answer, store) {
+  const recorded = recordingEdit(answer);
+  AIChat.mount(chatIn(), store || hotelStore(), recorded.edit);
+  typeInstruction('Rename the model to Hotel Group');
+  sendButton().click();
+  await flush();
+
+  return recorded;
+}
+
 beforeEach(() => {
   document.body.innerHTML = '<div id="chat-container"></div>';
 });
@@ -210,7 +262,7 @@ describe('the chat of the AI panel', () => {
       await flush();
 
       expect(whileRunning).toEqual({ disabled: true, lines: [expect.stringMatching(/model/i)] });
-      expect({ disabled: sendButton().disabled, lines: chatLines() }).toEqual({ disabled: false, lines: [] });
+      expect({ disabled: sendButton().disabled, runningLineShown: chatLines().includes(whileRunning.lines[0]) }).toEqual({ disabled: false, runningLineShown: false });
     });
 
     it('a second Send, Cmd-Enter or Ctrl-Enter while a call runs sends nothing', async () => {
@@ -296,6 +348,117 @@ describe('the chat of the AI panel', () => {
 
       expect(chatLines()).toEqual([expect.not.stringContaining('10m0s')]);
       expect(chatLines()).toHaveLength(1);
+    });
+  });
+
+  describe('a proposal', () => {
+    it('shows the notes of the model under a heading, then the diff, each line in its order and with its first character', async () => {
+      await sendFor(hotelProposal());
+
+      expect(shownText()).toEqual([
+        'Notes',
+        HOTEL_NOTES,
+        'Diff',
+        '@@ -1,4 +1,5 @@',
+        ' emod = 1',
+        ' ',
+        '-model "Hotel" {',
+        '+model "Hotel Group" {',
+        '+  # the group of hotels',
+        ' }',
+        '@@ -9,2 +10,1 @@',
+        '-  # a draft of the hold rules',
+        '-  # the hold rules',
+        '\\ No newline at end of file',
+      ]);
+    });
+
+    it('shows the notes and the lines of the diff as text, also when they hold markup', async () => {
+      const markup = '<img src="x" onerror="window.injected = true"> & <b>bold</b>';
+
+      await sendFor(hotelProposal({ notes: markup, diff: '@@ -3,1 +3,1 @@\n-model "Hotel" {\n+  description = "' + markup + '"\n' }));
+
+      expect(shownText()).toEqual(['Notes', markup, 'Diff', '@@ -3,1 +3,1 @@', '-model "Hotel" {', '+  description = "' + markup + '"']);
+      expect(chatIn().querySelector('img, b')).toBeNull();
+    });
+
+    it('a proposal with empty notes says that the model gave no notes', async () => {
+      await sendFor(hotelProposal({ notes: '' }));
+
+      expect(shownText().slice(0, 3)).toEqual(['Notes', 'The model gave no notes.', 'Diff']);
+    });
+
+    it('a proposal with notes of spaces and new lines says that the model gave no notes', async () => {
+      await sendFor(hotelProposal({ notes: '\n  \n' }));
+
+      expect(shownText().slice(0, 3)).toEqual(['Notes', 'The model gave no notes.', 'Diff']);
+    });
+
+    it('a proposal with an empty diff says that it changes no line', async () => {
+      await sendFor(hotelProposal({ diff: '' }));
+
+      expect(shownText()).toEqual(['Notes', HOTEL_NOTES, 'Diff', 'The proposal changes no line of the model source.']);
+    });
+
+    it('an added line, a removed line, a line of context and the header of a hunk each have a style of their own', async () => {
+      await sendFor(hotelProposal());
+
+      const styles = ['+model "Hotel Group" {', '-model "Hotel" {', ' emod = 1', '@@ -1,4 +1,5 @@'].map((text) => {
+        const style = getComputedStyle(diffLine(text));
+
+        return style.color + ' on ' + style.backgroundColor;
+      });
+      expect(new Set(styles).size).toBe(4);
+    });
+
+    it('two added lines share a style, and two removed lines share a style', async () => {
+      await sendFor(hotelProposal());
+
+      const colourOf = (text) => getComputedStyle(diffLine(text)).backgroundColor;
+      expect([colourOf('+model "Hotel Group" {'), colourOf('-model "Hotel" {')]).toEqual([
+        colourOf('+  # the group of hotels'),
+        colourOf('-  # the hold rules'),
+      ]);
+    });
+
+    it('after the proposal shows, the source panel holds the text that it held before Send', async () => {
+      const store = hotelStore();
+
+      await sendFor(hotelProposal(), store);
+
+      expect(store.dom.sourceInput.value).toBe(HOTEL_SOURCE);
+    });
+
+    it('a new Send removes the proposal of the last answer while its call runs', async () => {
+      const proposed = recordingEdit(hotelProposal());
+      const held = heldEdit();
+      let edit = proposed.edit;
+      AIChat.mount(chatIn(), hotelStore(), (request) => edit(request));
+      typeInstruction('Rename the model to Hotel Group');
+      sendButton().click();
+      await flush();
+
+      edit = held.edit;
+      sendButton().click();
+      await flush();
+
+      expect(shownText()).toEqual([expect.stringMatching(/model/i)]);
+    });
+
+    it('an error answer after a proposal shows the error and no proposal', async () => {
+      const proposed = recordingEdit(hotelProposal());
+      const failed = recordingEdit({ error: 'the provider did not answer in 10m0s', usage: { input_tokens: 0, output_tokens: 0 } });
+      let edit = proposed.edit;
+      AIChat.mount(chatIn(), hotelStore(), (request) => edit(request));
+      typeInstruction('Rename the model to Hotel Group');
+      sendButton().click();
+      await flush();
+
+      edit = failed.edit;
+      sendButton().click();
+      await flush();
+
+      expect(shownText()).toEqual(['the provider did not answer in 10m0s']);
     });
   });
 

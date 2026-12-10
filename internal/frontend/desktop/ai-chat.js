@@ -52,7 +52,53 @@ const STYLE = `
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
+.ai-chat h3 {
+  margin: 8px 0 4px;
+  font-size: 13px;
+}
+.ai-chat-notes {
+  margin: 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.ai-chat-diff {
+  overflow-x: auto;
+  border: 1px solid #d0d0d0;
+  border-radius: 4px;
+  background: #fafafa;
+  color: #444;
+  font-family: "SF Mono", "Fira Code", Menlo, Consolas, monospace;
+  font-size: 11px;
+  line-height: 1.45;
+}
+.ai-chat-diff-lines {
+  display: inline-block;
+  min-width: 100%;
+  padding: 4px 0;
+}
+.ai-chat-diff-lines > div {
+  padding: 0 8px;
+  white-space: pre;
+}
+.ai-chat-diff-hunk {
+  color: #6f42c1;
+  background: #f1f8ff;
+}
+.ai-chat-diff-added {
+  color: #22863a;
+  background: #e6ffed;
+}
+.ai-chat-diff-removed {
+  color: #b31d28;
+  background: #ffeef0;
+}
+.ai-chat-diff-no-newline {
+  color: #6a737d;
+  font-style: italic;
+}
 `;
+
+const DIFF_LINE_KINDS = { '@': 'hunk', '+': 'added', '-': 'removed', '\\': 'no-newline' };
 
 function mount(container, store, edit) {
   const chat = element('div', { className: 'ai-chat' });
@@ -74,6 +120,7 @@ function mount(container, store, edit) {
 
   let calling = false;
   let callState = null;
+  let proposalView = null;
 
   instructionField.addEventListener('input', showWhetherSendIsOn);
   instructionField.addEventListener('keydown', function(event) {
@@ -98,6 +145,7 @@ function mount(container, store, edit) {
     }
     calling = true;
     showWhetherSendIsOn();
+    removeProposal();
     showCallState('ai-chat-running', 'The model is working on the instruction…');
 
     return new Promise(function(resolve) {
@@ -108,6 +156,7 @@ function mount(container, store, edit) {
         return;
       }
       removeCallState();
+      showProposal(answer);
     }, function(err) {
       showCallState('ai-chat-error', err.message || String(err));
     }).finally(function() {
@@ -139,6 +188,42 @@ function mount(container, store, edit) {
       callState = null;
     }
   }
+
+  function showProposal(proposal) {
+    proposalView = element('div');
+    proposalView.appendChild(element('h3', { textContent: 'Notes' }));
+    const notes = proposal.notes.trim();
+    proposalView.appendChild(element('p', { className: 'ai-chat-notes', textContent: notes || 'The model gave no notes.' }));
+    proposalView.appendChild(element('h3', { textContent: 'Diff' }));
+    proposalView.appendChild(diffOf(proposal.diff));
+    chat.appendChild(proposalView);
+  }
+
+  function removeProposal() {
+    if (proposalView) {
+      proposalView.remove();
+      proposalView = null;
+    }
+  }
+}
+
+function diffOf(diff) {
+  const lines = diff.split('\n');
+  if (lines[lines.length - 1] === '') {
+    lines.pop();
+  }
+  if (lines.length === 0) {
+    return element('p', { textContent: 'The proposal changes no line of the model source.' });
+  }
+
+  const shown = element('div', { className: 'ai-chat-diff' });
+  const linesView = element('div', { className: 'ai-chat-diff-lines' });
+  lines.forEach(function(line) {
+    linesView.appendChild(element('div', { className: 'ai-chat-diff-' + (DIFF_LINE_KINDS[line[0]] || 'context'), textContent: line }));
+  });
+  shown.appendChild(linesView);
+
+  return shown;
 }
 
 function element(tag, properties) {
