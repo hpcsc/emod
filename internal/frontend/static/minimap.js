@@ -150,8 +150,13 @@ function initMinimap(store) {
     navigating = false;
   }
 
+  let minimapFrame = 0;
   bus.on('viewport:changed', function({ store: s }) {
-    updateMinimap(s);
+    if (minimapFrame) return;
+    minimapFrame = requestAnimationFrame(function() {
+      minimapFrame = 0;
+      updateMinimap(s);
+    });
   });
 
   store.dom.minimapToggle.addEventListener("click", function() {

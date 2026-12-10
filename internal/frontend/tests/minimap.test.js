@@ -6,6 +6,7 @@ const applyViewport = vi.fn();
 vi.mock('../static/interaction.js', () => ({ Interaction: { applyViewport: () => applyViewport() } }));
 
 const { Minimap } = await import('../static/minimap.js');
+const { bus } = await import('../static/bus.js');
 
 // The minimap is 180x120 with 2px padding; a 800x400 diagram is width-bound, so
 // it is drawn at scale 0.22 => 176x88, centred vertically at y = (120-88)/2 = 16.
@@ -169,6 +170,23 @@ describe('Minimap.minimapNavigate', () => {
 });
 
 describe('Minimap.initMinimap', () => {
+  it('draws the viewport at the next frame, as the last change before that frame left it', async () => {
+    const store = createStore();
+    Minimap.initMinimap(store);
+
+    store.viewport.zoomScale = 4;
+    bus.emit('viewport:changed', { store });
+    store.viewport.zoomScale = 2;
+    bus.emit('viewport:changed', { store });
+    const beforeFrame = store.dom.minimapSvg.innerHTML;
+    await new Promise((resolve) => requestAnimationFrame(resolve));
+
+    expect(beforeFrame).toBe('');
+    // Zooming 2x halves what fits on screen: 300 of 800 diagram units.
+    const vp = store.dom.minimapSvg.querySelector('.minimap-viewport');
+    expect(Number(vp.getAttribute('width'))).toBeCloseTo(DRAWN_W * 0.375);
+  });
+
   it('toggles the minimap when the toggle button is clicked', () => {
     const store = createStore();
     Minimap.initMinimap(store);
