@@ -212,9 +212,9 @@ model and the host. A status with no notice shows none. A Save that moves to a p
 tier removes the notice, and a Save that moves out of the tested tier adds it.
 
 **Acceptance Criteria:**
-- [ ] A status of the provider `openai` with a notice shows that notice in the header.
-- [ ] A status of the provider `anthropic` with an empty notice shows no notice.
-- [ ] After a Save from `openai` to `anthropic`, the header has no notice. After a Save from `anthropic`
+- [x] A status of the provider `openai` with a notice shows that notice in the header.
+- [x] A status of the provider `anthropic` with an empty notice shows no notice.
+- [x] After a Save from `openai` to `anthropic`, the header has no notice. After a Save from `anthropic`
   to `openai`, it has the notice.
 - [ ] In the built app with the `openai` configuration of Task 3, the notice shows in the header of the
   open panel, on the screen.

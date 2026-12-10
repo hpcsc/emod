@@ -17,6 +17,17 @@ function openRouterStatus() {
   return Object.assign(configuredStatus(), { model: 'qwen2.5', host: 'openrouter.ai' });
 }
 
+const OUTSIDE_TESTED_TIER_NOTICE = 'Notice: emod tests its AI features on Claude through the anthropic provider. With this provider,\n' +
+  'emod checks the structure of each answer, but it does not measure the quality of the judgement.';
+
+function outsideTestedTierStatus() {
+  return Object.assign(configuredStatus(), { notice: OUTSIDE_TESTED_TIER_NOTICE });
+}
+
+function testedTierStatus() {
+  return { configured: true, provider: 'anthropic', model: 'claude-opus-4-8', host: 'the Anthropic API', tested_tier: true, notice: '', api_key_sources: { anthropic: '', openai: '' } };
+}
+
 function panels() {
   return document.querySelectorAll('aside');
 }
@@ -238,6 +249,39 @@ describe('the AI panel', () => {
       AIPanel.showStatusAfterSave(configuredStatus());
 
       expect(panelLines()).toEqual(['AI', 'openai · llama3.1 · localhost:11434']);
+    });
+  });
+
+  describe('notice', () => {
+    it('shows the notice of a status below the line of the provider, the model and the host', () => {
+      AIPanel.mount();
+      AIPanel.showStatus(outsideTestedTierStatus());
+      AIPanel.toggle();
+
+      expect(panelLines()).toEqual(['AI', 'openai · llama3.1 · localhost:11434', OUTSIDE_TESTED_TIER_NOTICE]);
+    });
+
+    it('shows no notice for a status with an empty notice', () => {
+      AIPanel.mount();
+      AIPanel.showStatus(testedTierStatus());
+      AIPanel.toggle();
+
+      expect(panelLines()).toEqual(['AI', 'anthropic · claude-opus-4-8 · the Anthropic API']);
+    });
+
+    it('a status after a save into the tested tier removes the notice, and one out of it adds the notice again', () => {
+      AIPanel.mount();
+      AIPanel.showStatus(outsideTestedTierStatus());
+      AIPanel.toggle();
+
+      AIPanel.showStatusAfterSave(testedTierStatus());
+      const intoTestedTier = panelLines();
+      AIPanel.showStatusAfterSave(outsideTestedTierStatus());
+
+      expect({ intoTestedTier: intoTestedTier, outOfTestedTier: panelLines() }).toEqual({
+        intoTestedTier: ['AI', 'anthropic · claude-opus-4-8 · the Anthropic API'],
+        outOfTestedTier: ['AI', 'openai · llama3.1 · localhost:11434', OUTSIDE_TESTED_TIER_NOTICE],
+      });
     });
   });
 

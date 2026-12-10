@@ -35,6 +35,13 @@ const STYLE = `
   margin: 4px 0 0;
   overflow-wrap: anywhere;
 }
+.ai-panel-header p:empty {
+  display: none;
+}
+.ai-panel-notice {
+  color: #555;
+  font-size: 12px;
+}
 `;
 
 let mounted = null;
@@ -56,10 +63,12 @@ function mount() {
   header.appendChild(element('h2', { id: 'ai-panel-title', textContent: 'AI' }));
   const headerLine = element('p');
   header.appendChild(headerLine);
+  const notice = element('p', { className: 'ai-panel-notice' });
+  header.appendChild(notice);
   panel.appendChild(header);
   row.appendChild(panel);
 
-  mounted = { row: row, panel: panel, headerLine: headerLine, status: null };
+  mounted = { row: row, panel: panel, headerLine: headerLine, notice: notice, status: null };
 }
 
 function showStatus(status) {
@@ -93,6 +102,7 @@ function toggle() {
 
 function showHeader(status) {
   mounted.headerLine.textContent = [status.provider, status.model, status.host].join(' · ');
+  mounted.notice.textContent = status.notice;
 }
 
 function setOpen(open) {

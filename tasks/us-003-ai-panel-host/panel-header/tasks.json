@@ -68,7 +68,7 @@
     },
     {
       "n": 4,
-      "done": false,
+      "done": true,
       "title": "Show the notice of the tested tier in the header",
       "language": "JavaScript",
       "testable": true,
