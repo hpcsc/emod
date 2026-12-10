@@ -133,9 +133,9 @@ configuration outside the tested tier, and an empty text for a configuration in 
 when AI is not configured. No other key of the answer changes.
 
 **Acceptance Criteria:**
-- [ ] An `openai` configuration answers the notice, with the text written in the test.
-- [ ] An `anthropic` configuration, and an answer that says AI is not configured, answer an empty notice.
-- [ ] Each other key of the status answers as before.
+- [x] An `openai` configuration answers the notice, with the text written in the test.
+- [x] An `anthropic` configuration, and an answer that says AI is not configured, answer an empty notice.
+- [x] Each other key of the status answers as before.
 
 **Affected Files/Modules:**
 - `internal/desktop/ai_service.go` — `notice` in the status answer

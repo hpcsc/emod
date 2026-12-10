@@ -27,7 +27,7 @@
     },
     {
       "n": 2,
-      "done": false,
+      "done": true,
       "title": "Answer the notice of the tested tier through `AIService.Status`",
       "language": "Go",
       "testable": true,

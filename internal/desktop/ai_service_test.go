@@ -74,6 +74,7 @@ type statusAnswer struct {
 	Model         string            `json:"model"`
 	Host          string            `json:"host"`
 	TestedTier    bool              `json:"tested_tier"`
+	Notice        string            `json:"notice"`
 	APIKeySources map[string]string `json:"api_key_sources"`
 	Error         string            `json:"error"`
 }
@@ -667,10 +668,12 @@ func TestAIService(t *testing.T) {
 			service := serviceWithNoModel(t, environment(map[string]string{"OPENAI_API_KEY": "openai-api-key"}))
 
 			require.Equal(t, statusAnswer{
-				Configured:    true,
-				Provider:      "openai",
-				Model:         "gpt-test",
-				Host:          "the OpenAI API",
+				Configured: true,
+				Provider:   "openai",
+				Model:      "gpt-test",
+				Host:       "the OpenAI API",
+				Notice: "Notice: emod tests its AI features on Claude through the anthropic provider. With this provider,\n" +
+					"emod checks the structure of each answer, but it does not measure the quality of the judgement.",
 				APIKeySources: map[string]string{"anthropic": "", "openai": "OPENAI_API_KEY"},
 			}, statusOf(t, service))
 		})

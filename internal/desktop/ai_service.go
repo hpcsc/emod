@@ -219,6 +219,7 @@ func (s *AIService) currentStatus() (status, error) {
 		Model:         cfg.Model,
 		Host:          cfg.Host(),
 		TestedTier:    cfg.InTestedTier(),
+		Notice:        cfg.TestedTierNotice(),
 		APIKeySources: sources,
 	}, nil
 }
@@ -284,6 +285,7 @@ type status struct {
 	Model         string            `json:"model"`
 	Host          string            `json:"host"`
 	TestedTier    bool              `json:"tested_tier"`
+	Notice        string            `json:"notice"`
 	APIKeySources map[string]string `json:"api_key_sources"`
 }
 
