@@ -1,0 +1,65 @@
+design: planned
+types:
+  - name: KeyStore
+    package: internal/llm/config   # keystore.go
+    change: changed
+    does: finds, saves and clears the API key of a provider and a host in the OS credential store or in the credentials file
+    owns:
+      - Save puts the key in the OS credential store and removes the copy of the same name from the credentials file; when the OS credential store fails, Save writes the key to the credentials file; Save answers the source of the key that it saved
+      - Clear removes the key of the name from the OS credential store and from the credentials file; a name that neither holds is no error
+      - with EMOD_AI_KEY_STORE=file, Save and Clear change only the credentials file and never open the OS credential store
+      - each write of the credentials file replaces it whole through a working file, keeps each other name, and leaves it with mode 0600
+      - a credentials file that does not parse is refused, and the file keeps its bytes
+      - no error holds a key
+    fields: [path, fileOnly]
+    methods: [Key, Save, Clear]
+  - name: AIService
+    package: internal/desktop   # ai_service.go
+    change: changed
+    does: 'answers the page of the desktop app about the AI configuration, with the {"error": "..."} envelope of ModelService'
+    owns:
+      - SaveSettings saves a typed key under the provider and the host of the saved settings, without the spaces and line breaks around it; a key that a variable gives wins, and the typed key is not saved
+      - a Save with no typed key saves again the key that the credentials file holds for the provider and the host, so it moves into the OS credential store when that works
+      - SaveSettings refuses a typed key for an endpoint with no host, and saves no key when the configuration refuses the settings
+      - CheckSettings sends the typed key when no variable gives a key
+      - APIKeySource answers the source of the key and the host for the provider and the endpoint of the request, with the values of the variables
+      - ClearAPIKey removes the key of the provider and the host of the request from the key store, and answers the source and the host after the removal
+      - no answer holds a typed key or a key of the key store, a refusal too
+    fields: [getenv, connect]
+    methods: [Settings, SaveSettings, Status, CheckSettings, APIKeySource, ClearAPIKey]
+  - name: fieldValues
+    package: internal/desktop   # ai_service.go
+    change: new
+    does: holds the values that the page sends from the fields of the settings dialog, the typed API key too
+    owns:
+      - its keys are the keys of the settings answer and api_key, each as {"value"}; a request with another key is refused
+      - the Settings answer has no place for the key, so the page never gets one
+    fields: [Provider, Endpoint, Model, CheapModel, Effort, APIKey]
+  - name: keySource
+    package: internal/desktop   # ai_service.go
+    change: new
+    does: answers the page where the API key of a provider and a host comes from, and the host
+    owns:
+      - it names the source and the host, never the key; an empty source means that no source gives a key for the host
+    fields: [Source, Host]
+functions:
+  - AISettings.openDialog(settings, status, service)   # internal/frontend/desktop/ai-settings.js; service gains apiKeySource(values) and clearAPIKey(values) beside saveSettings and checkSettings; the API key field stays out of the FIELDS table, which pairs with the settings answer
+  - apiKeySource(values)   # platform.desktop.js; calls AIService.APIKeySource and unwraps the error envelope
+  - clearAPIKey(values)   # platform.desktop.js; calls AIService.ClearAPIKey and unwraps the error envelope
+words:
+  - concept: to put a typed API key in the key store
+    word: save
+    not: [store, persist, set, remember]   # the word of Save in the dialog
+  - concept: to remove the key of a provider and a host from the key store
+    word: clear
+    not: [delete, forget, reset, revoke, remove key]   # the name of the button in the story
+  - concept: the key that the user types in the API key field, before Save
+    word: typed key
+    not: [new key, entered key, input key]
+  - concept: a Save that takes the key of the credentials file into the OS credential store
+    word: move
+    not: [migrate, promote, sync]
+  - concept: the values of the fields of the dialog that the page sends to the service
+    word: field values
+    not: [form data, payload, request body]
+dependencies: []

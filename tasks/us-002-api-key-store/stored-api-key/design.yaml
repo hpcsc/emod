@@ -1,0 +1,54 @@
+design: planned
+types:
+  - name: KeyStore
+    package: internal/llm/config   # keystore.go
+    change: new
+    does: finds the API key of a provider and a host in the OS credential store or in the credentials file
+    owns:
+      - each key has the name <provider>/<host>; the OS credential store keeps it under the service emod and that name, and the credentials file is a JSON object from each name to its key
+      - a read asks the OS credential store first, then the credentials file; a failure of the OS credential store on a read reads the credentials file and is no error
+      - the source of a key is "the OS credential store" or the path of the credentials file
+      - with EMOD_AI_KEY_STORE=file, the store reads only the credentials file and never opens the OS credential store; a value other than file is refused, and the message names file
+      - a credentials file that does not parse is refused with its path, and no message holds text of the file
+      - a missing credentials file holds no key
+    fields: [path, fileOnly]
+    methods: [Key]
+  - name: AIService
+    package: internal/desktop   # ai_service.go
+    change: changed
+    does: 'answers the page of the desktop app about the AI configuration, with the {"error": "..."} envelope of ModelService'
+    owns:
+      - each call opens the key store of the home directory with the getenv of the service, so EMOD_AI_KEY_STORE applies as it does for the CLI
+      - Status answers a configuration whose key comes from the key store as configured, and names the key store in api_key_sources for each provider whose key it holds for the host of the configured endpoint
+      - CheckSettings sends the key of the key store for the provider and the host of the request, never the key of another host
+      - no answer holds a key of the key store
+    fields: [getenv, connect]
+    methods: [Status, CheckSettings, SaveSettings]
+functions:
+  - config.NewKeyStore(getenv func(string) string, path string) (KeyStore, error)   # reads EMOD_AI_KEY_STORE through getenv; path is the credentials file
+  - config.CredentialsPath() (string, error)   # ~/.config/emod/credentials.json, beside config.Path()
+  - config.ResolveSettings(settings Settings, getenv func(string) string, keys KeyStore) (Config, error)   # changed: the key store is the third source of the API key, for the provider and the host of the endpoint; a key in it turns AI on as EMOD_AI_API_KEY does
+  - config.Resolve(flags Flags, getenv func(string) string, filePath string, keys KeyStore) (Config, error)   # changed: passes the key store to ResolveSettings
+  - config.APIKeySources(getenv func(string) string, keys KeyStore, endpoint string) (map[string]string, error)   # changed: the source of each provider for the host of the endpoint, the key store too
+  - config.RequireAPIKey(cfg Config) error   # changed: the message keeps its first words and names the key store
+words:
+  - concept: the OS credential store with the credentials file beside it, which emod reads after the environment
+    word: key store
+    not: [keyring, keychain, vault, secret store, wallet]   # keyring is the name of the library and of the Linux service, not of this concept
+  - concept: the Keychain on macOS, the Credential Manager on Windows, the Secret Service on Linux
+    word: OS credential store
+    not: [keyring, system store, native store]
+  - concept: the file ~/.config/emod/credentials.json, which holds the keys when the OS credential store fails or EMOD_AI_KEY_STORE=file
+    word: credentials file
+    not: [secrets file, key file, fallback file]   # default and fallback are taken for the default of a setting
+  - concept: '<provider>/<host>, under which the key store keeps one key'
+    word: name
+    not: [account, user, id, slot, entry]   # go-keyring calls it user
+  - concept: the host and the port of the endpoint, or the host of the API of the provider for an empty endpoint
+    word: host
+    not: [server, domain, address]   # the word of Config.Host and the status
+  - concept: where the API key came from, for example EMOD_AI_API_KEY or the OS credential store
+    word: source of the API key
+    not: [origin, provenance, key location]   # Config.APIKeySource holds it
+dependencies:
+  - internal/llm/config -> github.com/zalando/go-keyring

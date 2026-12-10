@@ -1,0 +1,112 @@
+{
+  "story": "emod takes the API key of the endpoint from the key store after the environment",
+  "story_id": "desktop-ai-panel/US-002",
+  "tasks_file": "tasks/us-002-api-key-store/stored-api-key/tasks.md",
+  "tasks": [
+    {
+      "n": 1,
+      "done": false,
+      "title": "Read the API key of a provider and a host from the key store",
+      "language": "Go",
+      "testable": true,
+      "certainty": "medium",
+      "blast_radius": "high",
+      "patterns_to_follow": [
+        "internal/llm/config/config.go:322-349",
+        "internal/llm/config/config.go:253-259",
+        "internal/mcp/isolation_test.go:43-45"
+      ],
+      "depends_on": [],
+      "affected_files": [
+        "internal/llm/config/keystore.go",
+        "internal/llm/config/keystore_test.go",
+        "internal/llm/isolation_test.go",
+        "go.mod"
+      ]
+    },
+    {
+      "n": 2,
+      "done": false,
+      "title": "Take the API key from the key store after the environment in the configuration",
+      "language": "Go",
+      "testable": true,
+      "certainty": "medium",
+      "blast_radius": "high",
+      "patterns_to_follow": [
+        "internal/llm/config/config.go:276-286",
+        "internal/llm/config/config.go:152-204",
+        "internal/llm/config/config_test.go:466-553",
+        "task:1"
+      ],
+      "depends_on": [1],
+      "affected_files": [
+        "internal/llm/config/config.go",
+        "internal/llm/config/config_test.go",
+        "internal/desktop/ai_service.go",
+        "internal/desktop/ai_service_test.go",
+        "internal/desktop/main_test.go",
+        "internal/cli/ai_test.go"
+      ]
+    },
+    {
+      "n": 3,
+      "done": false,
+      "title": "Use and name the key of the key store in `emod ai` and `emod ai status`",
+      "language": "Go",
+      "testable": true,
+      "certainty": "high",
+      "blast_radius": "low",
+      "patterns_to_follow": [
+        "internal/cli/ai_test.go:400-466",
+        "internal/cli/ai_test.go:107-135",
+        "internal/cli/ai_test.go:316-340",
+        "internal/cli/ai.go:13-19"
+      ],
+      "depends_on": [2],
+      "affected_files": [
+        "internal/cli/ai.go",
+        "internal/cli/ai_test.go"
+      ]
+    },
+    {
+      "n": 4,
+      "done": false,
+      "title": "Use and name the key of the key store in `AIService.Status` and `AIService.CheckSettings`",
+      "language": "Go",
+      "testable": true,
+      "certainty": "high",
+      "blast_radius": "high",
+      "patterns_to_follow": [
+        "internal/desktop/ai_service.go:79-104",
+        "internal/desktop/ai_service_test.go:476-560",
+        "internal/desktop/ai_service_test.go:291-317",
+        "internal/desktop/ai_service_test.go:432-470"
+      ],
+      "depends_on": [2],
+      "affected_files": [
+        "internal/desktop/ai_service.go",
+        "internal/llm/config/config.go",
+        "internal/llm/config/config_test.go",
+        "internal/desktop/ai_service_test.go"
+      ]
+    },
+    {
+      "n": 5,
+      "done": false,
+      "title": "Describe the key store in the AI guide",
+      "language": "Markdown",
+      "testable": false,
+      "certainty": "high",
+      "blast_radius": "low",
+      "patterns_to_follow": [
+        "site/content/docs/ai.md:113-141",
+        "site/content/docs/ai.md:188-198"
+      ],
+      "depends_on": [3, 4],
+      "affected_files": [
+        "site/content/docs/ai.md"
+      ]
+    }
+  ],
+  "design_file": "tasks/us-002-api-key-store/stored-api-key/design.yaml"
+}

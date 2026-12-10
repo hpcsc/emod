@@ -1,0 +1,135 @@
+{
+  "story": "The settings dialog keeps the API key of its endpoint in the key store",
+  "story_id": "desktop-ai-panel/US-002",
+  "tasks_file": "tasks/us-002-api-key-store/api-key-field/tasks.md",
+  "tasks": [
+    {
+      "n": 1,
+      "done": false,
+      "title": "Save and clear the API key of a provider and a host in the key store",
+      "language": "Go",
+      "testable": true,
+      "certainty": "medium",
+      "blast_radius": "high",
+      "patterns_to_follow": [
+        "internal/llm/config/write.go:71-95",
+        "internal/llm/config/write.go:52-69",
+        "internal/llm/config/write_unix_test.go:18-60"
+      ],
+      "depends_on": [],
+      "affected_files": [
+        "internal/llm/config/keystore.go",
+        "internal/llm/config/keystore_test.go"
+      ]
+    },
+    {
+      "n": 2,
+      "done": false,
+      "title": "Save the typed API key through `AIService.SaveSettings`, and check with it through `AIService.CheckSettings`",
+      "language": "Go",
+      "testable": true,
+      "certainty": "medium",
+      "blast_radius": "high",
+      "patterns_to_follow": [
+        "internal/desktop/ai_service.go:58-77",
+        "internal/desktop/ai_service.go:150-165",
+        "internal/desktop/ai_service_test.go:117-200",
+        "internal/desktop/ai_service_test.go:432-470",
+        "task:1"
+      ],
+      "depends_on": [1],
+      "affected_files": [
+        "internal/desktop/ai_service.go",
+        "internal/desktop/ai_service_test.go"
+      ]
+    },
+    {
+      "n": 3,
+      "done": false,
+      "title": "Answer and clear the key of the provider and the host of the dialog through `AIService`",
+      "language": "Go",
+      "testable": true,
+      "certainty": "high",
+      "blast_radius": "high",
+      "patterns_to_follow": [
+        "internal/desktop/ai_service.go:79-104",
+        "internal/desktop/ai_service.go:150-165",
+        "internal/desktop/ai_service_test.go:476-560",
+        "task:1",
+        "task:2"
+      ],
+      "depends_on": [1, 2],
+      "affected_files": [
+        "internal/desktop/ai_service.go",
+        "internal/desktop/ai_service_test.go"
+      ]
+    },
+    {
+      "n": 4,
+      "done": false,
+      "title": "Give the settings dialog an API key field that follows the provider and the host of its fields",
+      "language": "JavaScript",
+      "testable": true,
+      "certainty": "medium",
+      "blast_radius": "high",
+      "patterns_to_follow": [
+        "internal/frontend/desktop/ai-settings.js:319-340",
+        "internal/frontend/desktop/ai-settings.js:355-372",
+        "internal/frontend/desktop/ai-settings.js:204-258",
+        "internal/frontend/desktop/platform.desktop.js:556-588",
+        "internal/frontend/tests/bindings-stub.js:101-118",
+        "internal/desktop/binding_names_test.go:170-227",
+        "internal/frontend/tests/ai-settings.test.js:292-340",
+        "internal/frontend/tests/platform.desktop.test.js:1439-1650"
+      ],
+      "depends_on": [2, 3],
+      "affected_files": [
+        "internal/frontend/desktop/ai-settings.js",
+        "internal/frontend/desktop/platform.desktop.js",
+        "internal/frontend/tests/ai-settings.test.js",
+        "internal/frontend/tests/platform.desktop.test.js",
+        "internal/frontend/tests/bindings-stub.js",
+        "internal/desktop/binding_names_test.go"
+      ]
+    },
+    {
+      "n": 5,
+      "done": false,
+      "title": "Clear the API key of the provider and the host from the settings dialog",
+      "language": "JavaScript",
+      "testable": true,
+      "certainty": "high",
+      "blast_radius": "high",
+      "patterns_to_follow": [
+        "internal/frontend/desktop/ai-settings.js:260-288",
+        "internal/frontend/tests/ai-settings.test.js:446-540",
+        "task:4"
+      ],
+      "depends_on": [3, 4],
+      "affected_files": [
+        "internal/frontend/desktop/ai-settings.js",
+        "internal/frontend/desktop/platform.desktop.js",
+        "internal/frontend/tests/ai-settings.test.js",
+        "internal/frontend/tests/platform.desktop.test.js",
+        "internal/frontend/tests/bindings-stub.js"
+      ]
+    },
+    {
+      "n": 6,
+      "done": false,
+      "title": "Describe the API key field of the settings dialog in the AI guide",
+      "language": "Markdown",
+      "testable": false,
+      "certainty": "high",
+      "blast_radius": "low",
+      "patterns_to_follow": [
+        "site/content/docs/ai.md:156-186"
+      ],
+      "depends_on": [4, 5],
+      "affected_files": [
+        "site/content/docs/ai.md"
+      ]
+    }
+  ],
+  "design_file": "tasks/us-002-api-key-store/api-key-field/design.yaml"
+}
