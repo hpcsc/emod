@@ -2061,3 +2061,31 @@ in this repo; append only learnings that generalise beyond the task that surface
 - Observed: task 2 — us-002-api-key-field
 - Learning: The api-key-field breakdown listed only internal/desktop files for the typed key, the key source and Clear, but the design check moved each rule into config, because the order of the sources and the name of a key belong to it: Settings.TypedKey for ResolveSettings, SaveAPIKey, APIKeySource, APIKeyVariable and ClearAPIKey. AIService only calls them. The deliverable grew from 11 files to 16, past the orchestrator's re-cut line of 15.
 - Apply when: decomposing a story that adds a field, a source, a save or a clear of an AI setting to the desktop settings dialog or to desktop.AIService, or counting the files of such a deliverable
+
+## oracle.Check calls an empty source clean, so code that checks a repair outcome again must handle an answer with no source
+- Type: recurring-finding
+- Recorded: 2026-12-10
+- Observed: task 5 — desktop-ai-panel US-004 edit-service
+- Learning: repair.Generate fails an attempt whose answer holds no emod source with its own error, but oracle.Check reports nothing for an empty source. edit.Propose first took Added from a second oracle.Check, which dropped that error, and then took Removed from it, which named every finding of the baseline as removed; two audit rounds raised the two halves. Read the judged diagnostics from Outcome.Diagnostics, and compare against the baseline only when the last answer holds a source.
+- Apply when: building an AI feature on repair.Generate that reports the diagnostics of the last answer, such as review, spec suggestions or a model from a conversation, or checking Outcome.Source again with oracle.Check
+
+## repair owns the answer format: read the source with Outcome.Source and the notes with Outcome.Notes()
+- Type: convention
+- Recorded: 2026-12-10
+- Observed: task 2,5 — desktop-ai-panel US-004 edit-service
+- Learning: One private fencedBlock in internal/llm/repair cuts an answer into the text before the first fenced block, the source and the text after it; Outcome.Source and Outcome.Notes() both read that cut, and the last answer is unexported. The final audit pass and a design check raised edit's own copy of the cut, because the two copies can split one answer at different places.
+- Apply when: an AI feature needs the text of a model answer outside its fenced block, or changes how repair.sourceOf finds the source
+
+## clerk finish refuses an unplanned private type as a design change, not only an exported one
+- Type: constraint
+- Recorded: 2026-12-10
+- Observed: task 3 — desktop-ai-panel US-004 edit-service
+- Learning: Task 3 of us-004-edit-service declared the private struct line in internal/textdiff, and clerk finish refused it as design-unplanned-type although the build step calls a private helper the run's own decision. Either plan a private type in design.yaml, record a clerk design note, or use a plain value; here each diff line became a string whose first byte is its kind.
+- Apply when: a task adds a small private struct to hold intermediate values, or writing design.yaml for a task with an algorithm
+
+## clerk design note records on every call, so a reply filtered to the wrong keys invites a duplicate note
+- Type: recurring-finding
+- Recorded: 2026-12-10
+- Observed: desktop-ai-panel US-004 edit-service
+- Learning: clerk design note answers {recorded, note}, not {ok, name}; a jq filter on ok and name printed null, the note was called again, and the run had D1 and D2 for one change. clerk design has no verb to remove a note, and each note needs its own design check, which cost a second reviewer agent.
+- Apply when: recording a design change with clerk design note, especially when the reply is piped through jq
