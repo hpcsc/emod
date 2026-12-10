@@ -338,14 +338,14 @@ default host of each provider, and `EMOD_AI_KEY_STORE=file`. The status example 
 what Check sends name the key store.
 
 **Acceptance Criteria:**
-- [ ] "The API key" names the three sources in their order for each provider, the name
+- [x] "The API key" names the three sources in their order for each provider, the name
   `<provider>/<host>` of a key, the host of an empty endpoint, and that a key of one host never goes to
   another host.
-- [ ] The guide states that a key in the key store turns AI on, and that `EMOD_AI_KEY_STORE=file` keeps
+- [x] The guide states that a key in the key store turns AI on, and that `EMOD_AI_KEY_STORE=file` keeps
   emod to the credentials file.
-- [ ] "Data that leaves your machine" says that Check sends the key that the configuration finds for the
+- [x] "Data that leaves your machine" says that Check sends the key that the configuration finds for the
   provider and the host of the endpoint in the dialog.
-- [ ] The guide does not say that the settings dialog saves a key.
+- [x] The guide does not say that the settings dialog saves a key.
 
 **Affected Files/Modules:**
 - `site/content/docs/ai.md` — "The API key", "Check the setup" and "Data that leaves your machine"

@@ -89,8 +89,9 @@ Use the provider that matches the API of the gateway:
 emod takes each setting from the first source that sets it: the flag, then the environment variable, then
 the config file, then the default.
 
-AI is on when one `EMOD_AI_*` key is set. `ANTHROPIC_API_KEY` or `OPENAI_API_KEY` alone does not turn AI
-on, because you can hold it for another tool.
+AI is on when one key of this table is set, or when the key store holds a key under
+`anthropic/api.anthropic.com`. See [The key store](#the-key-store). `ANTHROPIC_API_KEY` or
+`OPENAI_API_KEY` alone does not turn AI on, because you can hold it for another tool.
 
 ### The config file
 
@@ -113,18 +114,67 @@ the line.
 
 ### The API key
 
-emod takes the API key only from the environment:
+emod takes the API key from the first source that gives one:
 
 | Provider | Order of the sources |
 | --- | --- |
-| `anthropic` | `EMOD_AI_API_KEY`, then `ANTHROPIC_API_KEY` |
-| `openai` | `EMOD_AI_API_KEY`, then `OPENAI_API_KEY` |
+| `anthropic` | `EMOD_AI_API_KEY`, then `ANTHROPIC_API_KEY`, then the key store under `anthropic/<host>` |
+| `openai` | `EMOD_AI_API_KEY`, then `OPENAI_API_KEY`, then the key store under `openai/<host>` |
+
+The `emod` command and the desktop app use this order.
 
 - The key has no flag, because a flag shows in the process list and in the shell history.
 - emod sends `EMOD_AI_API_KEY` to the provider that is set. It does not send `ANTHROPIC_API_KEY` to an
   `openai` server, or `OPENAI_API_KEY` to the Anthropic API.
 - emod reads no other variable of the Anthropic SDK. `ANTHROPIC_AUTH_TOKEN`, `ANTHROPIC_BASE_URL` and the
   profiles of `ant auth login` have no effect on emod.
+
+#### The key store
+
+The key store is the credential store of your operating system, with a file beside it. emod reads the
+OS credential store first, then the credentials file:
+
+| Part | Where emod reads the key |
+| --- | --- |
+| The OS credential store | On macOS, the Keychain: a password with the service `emod` and the name as its account. On Windows, the Credential Manager: a generic credential with the target `emod:<name>`. On Linux, the Secret Service: an item with the attributes `service` `emod` and `username` `<name>`. |
+| The credentials file | `~/.config/emod/credentials.json`: a JSON object from each name to its key. emod reads it when the OS credential store holds no key under the name, or when the OS credential store fails. |
+
+The key store keeps one key for each provider and host, under the name `<provider>/<host>`, for example
+`anthropic/api.anthropic.com` or `openai/openrouter.ai`:
+
+- The host is the host of the endpoint and its port, in lower case: `https://Gateway.example.com:8443/v1`
+  gives `gateway.example.com:8443`.
+- With no endpoint, the host is `api.anthropic.com` for `anthropic` and `api.openai.com` for `openai`.
+- An endpoint with no host, such as `localhost:11434/v1` with no `http://`, has no key in the key store.
+
+emod takes from the key store only the key of the provider and the host of the endpoint. A key of one
+host never goes to another host: when you change the endpoint to another host, emod does not send the
+key of the old host to the new host.
+
+A key in the key store turns AI on, as `EMOD_AI_API_KEY` does, because you gave that key to emod. With no
+other setting, emod looks for the key under `anthropic/api.anthropic.com`.
+
+emod does not write to the key store. Add a key with the tools of your operating system, for example on
+macOS:
+
+```sh
+security add-generic-password -s emod -a anthropic/api.anthropic.com -w
+```
+
+With `-w` at the end, `security` asks for the key, so the key does not go into the shell history.
+
+Or write the credentials file, and give it mode `0600`, so that only you can read it:
+
+```json
+{
+  "anthropic/api.anthropic.com": "<your Anthropic API key>",
+  "openai/openrouter.ai": "<your OpenRouter API key>"
+}
+```
+
+Set `EMOD_AI_KEY_STORE=file` in the environment to keep emod to the credentials file. emod then never
+opens the OS credential store. emod accepts no other value of `EMOD_AI_KEY_STORE`, and it reads this
+key only from the environment.
 
 ## Check the setup
 
@@ -139,6 +189,9 @@ AI is configured.
   Endpoint:    the Anthropic API
   API key:     from EMOD_AI_API_KEY
 ```
+
+When the key comes from the key store, the last line is `API key:     from the OS credential store`,
+or `from` and the path of the credentials file.
 
 `emod ai` shows the same settings, then calls the model. Each attempt can take many seconds, so emod
 prints a line when each attempt ends. For example:
@@ -164,8 +217,9 @@ the same order as `emod ai status`.
 
 - A setting that an environment variable gives is read-only in the dialog, and the dialog names the
   variable. The variable wins over the config file, so Save does not change that setting.
-- Below the fields, the dialog shows the source of the API key for the provider in the dialog, for example
-  `from ANTHROPIC_API_KEY`, or that no key is set in the environment. The dialog never shows the key.
+- Below the fields, the dialog shows the source of the API key for the provider in the dialog and the
+  endpoint that the app uses, for example `from ANTHROPIC_API_KEY` or `from the OS credential store`. When
+  no source gives a key, it shows `No key is set in the environment`. The dialog never shows the key.
 - **Check** sends one small request with the values of the dialog, also before you save them. The dialog
   shows the answer of the model and its tokens, or the error of the provider. Check changes no field and
   writes no file.
@@ -173,9 +227,10 @@ the same order as `emod ai status`.
   file. It keeps the other lines of the file and its comments. When the configuration refuses a value, for
   example an unknown provider, the dialog shows the reason and the file does not change.
 
-The dialog has no field for the API key. The desktop app takes the key only from its environment, as the
-`emod` command does. An app that you start from the Finder or the Dock does not get the variables of your
-shell, so it has no API key. A local server through the `openai` provider needs no key:
+The dialog has no field for the API key. The desktop app takes the key from its environment, then from
+the key store, as the `emod` command does. An app that you start from the Finder or the Dock does not get
+the variables of your shell, so keep the key in the [key store](#the-key-store). A local server through
+the `openai` provider needs no key:
 
 | Field | Value |
 | --- | --- |
@@ -183,7 +238,8 @@ shell, so it has no API key. A local server through the `openai` provider needs 
 | Endpoint | `http://localhost:11434/v1` |
 | Model | A model of the server, for example `llama3.1` |
 
-To use a provider that needs a key, start `emod-desktop` from a shell that holds the key.
+To use a provider that needs a key, keep the key in the key store, or start `emod-desktop` from a shell
+that holds the key.
 
 ## Data that leaves your machine
 
@@ -194,8 +250,10 @@ With a remote provider, the prompt goes to the host of the endpoint. `emod ai st
 With a local server, no data leaves your machine.
 
 Check in the desktop app sends a short fixed prompt and none of your files. It sends the prompt, and the
-API key of the environment if one is set, to the endpoint in the dialog. That endpoint can differ from
-the endpoint in the config file.
+API key that the configuration finds for the provider and the host of the endpoint in the dialog, to that
+endpoint. The key comes from the environment, or from the key store under that provider and that host.
+That endpoint can differ from the endpoint in the config file, and Check never sends the key that the key
+store keeps for another host.
 
 ## Tested and compatible models
 

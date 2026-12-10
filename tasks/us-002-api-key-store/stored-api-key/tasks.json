@@ -98,7 +98,7 @@
     },
     {
       "n": 5,
-      "done": false,
+      "done": true,
       "title": "Describe the key store in the AI guide",
       "language": "Markdown",
       "testable": false,
