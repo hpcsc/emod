@@ -28,6 +28,7 @@ const (
 // app runs, and each write of the AI configuration calls it from a binding call.
 type AIMenu interface {
 	Show(configured bool)
+	SetUndoAvailable(available bool)
 }
 
 // The shell supplies AIProgressListener, because the page is reachable only
@@ -276,6 +277,13 @@ func (s *AIService) ClearAPIKey(request string) string {
 	s.showMenu()
 
 	return s.keySourceOf(cleared, keys)
+}
+
+func (s *AIService) SetUndoAvailable(available bool) {
+	if s.menu == nil {
+		return
+	}
+	s.menu.SetUndoAvailable(available)
 }
 
 func (s *AIService) fieldValuesIn(request string) (fieldValues, error) {

@@ -60,13 +60,18 @@ func (c *connection) connect(_ context.Context, cfg config.Config) (llm.Model, e
 }
 
 type shownMenu struct {
-	shown      bool
-	configured bool
+	shown         bool
+	configured    bool
+	undoAvailable []bool
 }
 
 func (m *shownMenu) Show(configured bool) {
 	m.shown = true
 	m.configured = configured
+}
+
+func (m *shownMenu) SetUndoAvailable(available bool) {
+	m.undoAvailable = append(m.undoAvailable, available)
 }
 
 type waitingMenu struct {
@@ -78,6 +83,8 @@ func (m *waitingMenu) Show(bool) {
 		<-m.release
 	}
 }
+
+func (m *waitingMenu) SetUndoAvailable(bool) {}
 
 type heardProgress struct {
 	reports []string
@@ -1709,6 +1716,27 @@ func TestAIService(t *testing.T) {
 		})
 	})
 
+	t.Run("undo", func(t *testing.T) {
+		t.Run("tells the menu each answer of the page in the order that it gets them", func(t *testing.T) {
+			configFileInHome(t, "# no AI setting\n")
+			menu := &shownMenu{}
+			service := serviceShowing(t, environment(map[string]string{}), menu)
+
+			service.SetUndoAvailable(true)
+			service.SetUndoAvailable(false)
+			service.SetUndoAvailable(true)
+
+			require.Equal(t, []bool{true, false, true}, menu.undoAvailable)
+		})
+
+		t.Run("a service with no menu tells nothing and does not panic", func(t *testing.T) {
+			configFileInHome(t, "# no AI setting\n")
+			service := serviceWithNoModel(t, environment(map[string]string{}))
+
+			require.NotPanics(t, func() { service.SetUndoAvailable(true) })
+		})
+	})
+
 	t.Run("menu", func(t *testing.T) {
 		t.Run("a new service shows that AI is not configured with no AI setting in the environment or the config file", func(t *testing.T) {
 			configFileInHome(t, "# no AI setting\n")
@@ -1913,6 +1941,43 @@ func TestAIMenuImplementation(t *testing.T) {
 
 		require.Contains(t, apply, "SetHidden(!configured)",
 			"an item that needs AI configured must hide while AI is not configured, and show while it is")
+	})
+
+	t.Run("the shell's AI menu builds Undo AI Change off, after Show AI Panel, as one of the items that hide while AI is not configured", func(t *testing.T) {
+		source, err := os.ReadFile("../../cmd/emod-desktop/ai_menu.go")
+		require.NoError(t, err)
+		build := regexp.MustCompile(`(?s)func newAIMenu\([^)]*\) \*aiMenu \{(.*?)\n\}`).FindStringSubmatch(string(source))
+		require.Len(t, build, 2, "ai_menu.go must build the AI menu in newAIMenu")
+
+		undo := regexp.MustCompile(`(\w+) := application\.NewMenuItem\("Undo AI Change"\)\.\s*SetEnabled\(false\)`).FindStringSubmatch(build[1])
+		require.Len(t, undo, 2, "Undo AI Change must start off: the page turns it on when Undo can go back")
+		items := regexp.MustCompile(`items: \[\]\*application\.MenuItem\{([^}]*)\}`).FindStringSubmatch(build[1])
+		require.Len(t, items, 2, "newAIMenu must list the items that hide while AI is not configured")
+		require.Equal(t, []string{"showPanel", undo[1]}, strings.Split(strings.ReplaceAll(items[1], " ", ""), ","),
+			"Undo AI Change must follow Show AI Panel and hide with it while AI is not configured")
+		turnedOnAndOff := regexp.MustCompile(`undo:\s*(\w+)`).FindStringSubmatch(build[1])
+		require.Equal(t, []string{"undo: " + undo[1], undo[1]}, turnedOnAndOff,
+			"the item that SetUndoAvailable turns on and off must be Undo AI Change")
+	})
+
+	t.Run("the shell's AI menu turns Undo AI Change on or off in place before the app runs, and on the main thread after, and rebuilds no menu", func(t *testing.T) {
+		body := methodBody(t, "../../cmd/emod-desktop/ai_menu.go", "aiMenu", "SetUndoAvailable")
+
+		handedOff := regexp.MustCompile(`(?s)application\.InvokeAsync\(func\(\) \{(.*?)\}\)`).FindStringSubmatch(body)
+		require.Len(t, handedOff, 2, "SetUndoAvailable must hand a closure to application.InvokeAsync")
+		require.Contains(t, handedOff[1], "m.undo.SetEnabled(available)",
+			"the item must change inside the closure handed to the main thread")
+
+		beforeRun := regexp.MustCompile(`(?s)if !m\.running\.Load\(\) \{(.*?)\n\t\}`).FindStringSubmatch(body)
+		require.Len(t, beforeRun, 2, "SetUndoAvailable must change the item in place only while the app is not yet running")
+		require.Contains(t, beforeRun[1], "m.undo.SetEnabled(available)")
+		require.NotContains(t, beforeRun[1], "InvokeAsync",
+			"before the app runs there is no main thread to hand to")
+		require.Contains(t, beforeRun[1], "return",
+			"a change before the app runs must not reach InvokeAsync, which panics before app.Run")
+
+		require.NotRegexp(t, `Update\(|NewMenu|SetApplicationMenu`, body,
+			"a rebuild of the menu discards the items that macOS adds at launch")
 	})
 
 	t.Run("the shell starts the AI menu when the app has started", func(t *testing.T) {

@@ -259,14 +259,14 @@ never by a rebuild of the menu: directly before the app runs, and on the main th
 no menu tells nothing. A click of the item does nothing yet.
 
 **Acceptance Criteria:**
-- [ ] `SetUndoAvailable` with true, false and true tells the menu true, false and true, in that order.
-- [ ] `SetUndoAvailable` on a service with a nil menu tells nothing and does not panic.
-- [ ] `TestAIMenuImplementation` checks that `ai_menu.go` builds Undo AI Change off, as one of the items
+- [x] `SetUndoAvailable` with true, false and true tells the menu true, false and true, in that order.
+- [x] `SetUndoAvailable` on a service with a nil menu tells nothing and does not panic.
+- [x] `TestAIMenuImplementation` checks that `ai_menu.go` builds Undo AI Change off, as one of the items
   that hide while AI is not configured.
-- [ ] `TestAIMenuImplementation` checks that the method of the shell's AI menu that turns Undo AI Change on
+- [x] `TestAIMenuImplementation` checks that the method of the shell's AI menu that turns Undo AI Change on
   or off changes the item in place before the app runs and through `application.InvokeAsync` after it, and
   rebuilds no menu.
-- [ ] After `task build:desktop`, `go vet ./cmd/emod-desktop/...` passes.
+- [x] After `task build:desktop`, `go vet ./cmd/emod-desktop/...` passes.
 
 **Affected Files/Modules:**
 - `internal/desktop/ai_service.go` — `AIMenu.EnableUndo` and `AIService.SetUndoAvailable`

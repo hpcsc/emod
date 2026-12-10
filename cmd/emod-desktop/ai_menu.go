@@ -12,6 +12,7 @@ import (
 // a rebuild discards the items AppKit added to the menu at launch.
 type aiMenu struct {
 	items   []*application.MenuItem
+	undo    *application.MenuItem
 	running atomic.Bool
 }
 
@@ -23,7 +24,9 @@ func newAIMenu(window *application.WebviewWindow) *aiMenu {
 			window.EmitEvent("ai:panel-requested")
 		})
 
-	return &aiMenu{items: []*application.MenuItem{showPanel}}
+	undo := application.NewMenuItem("Undo AI Change").SetEnabled(false)
+
+	return &aiMenu{items: []*application.MenuItem{showPanel, undo}, undo: undo}
 }
 
 func (m *aiMenu) menu() *application.Menu {
@@ -49,4 +52,12 @@ func (m *aiMenu) apply(configured bool) {
 	for _, item := range m.items {
 		item.SetHidden(!configured)
 	}
+}
+
+func (m *aiMenu) SetUndoAvailable(available bool) {
+	if !m.running.Load() {
+		m.undo.SetEnabled(available)
+		return
+	}
+	application.InvokeAsync(func() { m.undo.SetEnabled(available) })
 }

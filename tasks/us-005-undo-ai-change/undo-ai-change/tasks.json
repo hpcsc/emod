@@ -53,7 +53,7 @@
     },
     {
       "n": 3,
-      "done": false,
+      "done": true,
       "title": "Add AI \u25b8 Undo AI Change, off until `AIService.SetUndoAvailable` turns it on",
       "language": "Go",
       "testable": true,
