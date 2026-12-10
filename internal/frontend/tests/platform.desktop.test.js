@@ -95,6 +95,10 @@ function requestPanel() {
   return runtime.listeners['ai:panel-requested']();
 }
 
+function panelText() {
+  return document.querySelector('aside').textContent;
+}
+
 function isPanelOpen() {
   const shown = [...document.querySelectorAll('aside')].filter((panel) => getComputedStyle(panel).display !== 'none');
 
@@ -1526,6 +1530,17 @@ describe('the shell asking for the AI panel', () => {
     expect(isPanelOpen()).toBe(false);
   });
 
+  it('names the provider, the model and the host of the status that the service answers at the request, after a change of the config file', async () => {
+    stub.answers.Status = JSON.stringify(configuredStatus());
+    await requestPanel();
+    await requestPanel();
+
+    stub.answers.Status = JSON.stringify(Object.assign(configuredStatus(), { model: 'qwen2.5', host: 'openrouter.ai' }));
+    await requestPanel();
+
+    expect({ open: isPanelOpen(), text: panelText() }).toEqual({ open: true, text: 'AIopenai · qwen2.5 · openrouter.ai' });
+  });
+
   it('asks the service for the status again at each request, so a request after AI is configured opens the panel', async () => {
     stub.answers.Status = JSON.stringify(notConfiguredStatus());
     await requestPanel();
@@ -1776,6 +1791,20 @@ describe('the shell asking for the AI settings', () => {
         await save();
 
         expect(isPanelOpen()).toBe(true);
+      });
+
+      it('names the provider, the model and the host of the status that the service answers after an accepted Save, in the open panel', async () => {
+        await mountWithStatus(configuredStatus());
+        await requestPanel();
+        stub.answers.Settings = JSON.stringify(settingsAnswer('llama3.1'));
+        await requestSettings();
+        stub.answers.SaveSettings = JSON.stringify(settingsAnswer('qwen2.5'));
+        stub.answers.Status = JSON.stringify(Object.assign(configuredStatus(), { model: 'qwen2.5' }));
+
+        buttonNamed('Save').click();
+        await flush();
+
+        expect({ open: isPanelOpen(), text: panelText() }).toEqual({ open: true, text: 'AIopenai · qwen2.5 · localhost:11434' });
       });
 
       it('stays closed after a Save that the service refuses, whatever the status says', async () => {

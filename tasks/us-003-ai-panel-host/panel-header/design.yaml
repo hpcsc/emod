@@ -17,7 +17,7 @@ types:
     fields: [Configured, Provider, Model, Host, TestedTier, Notice, APIKeySources]
 functions:
   - AIPanel.showStatus(status)   # internal/frontend/desktop/ai-panel.js, changed; the header shows the provider, the model and the host of the status, the notice when the status holds one, and the statement that the model source goes to the host
-  - AIPanel.settingsSaved(status)   # changed; the header and the statement show the status after an accepted Save, as showStatus does
+  - AIPanel.showStatusAfterSave(status)   # changed; the header and the statement show the status after an accepted Save, as showStatus does
 words:
   - concept: the text that says that emod does not test its AI features on this provider
     word: notice

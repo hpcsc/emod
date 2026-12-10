@@ -47,7 +47,7 @@
     },
     {
       "n": 3,
-      "done": false,
+      "done": true,
       "title": "Name the provider, the model and the host in the header of the AI panel",
       "language": "JavaScript",
       "testable": true,

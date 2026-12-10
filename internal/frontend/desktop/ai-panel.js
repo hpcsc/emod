@@ -31,6 +31,10 @@ const STYLE = `
   margin: 0;
   font-size: 15px;
 }
+.ai-panel-header p {
+  margin: 4px 0 0;
+  overflow-wrap: anywhere;
+}
 `;
 
 let mounted = null;
@@ -48,10 +52,14 @@ function mount() {
 
   const panel = element('aside', { className: 'ai-panel', hidden: true });
   panel.setAttribute('aria-labelledby', 'ai-panel-title');
-  panel.appendChild(element('h2', { id: 'ai-panel-title', textContent: 'AI' }));
+  const header = element('div', { className: 'ai-panel-header' });
+  header.appendChild(element('h2', { id: 'ai-panel-title', textContent: 'AI' }));
+  const headerLine = element('p');
+  header.appendChild(headerLine);
+  panel.appendChild(header);
   row.appendChild(panel);
 
-  mounted = { row: row, panel: panel, status: null };
+  mounted = { row: row, panel: panel, headerLine: headerLine, status: null };
 }
 
 function showStatus(status) {
@@ -59,6 +67,7 @@ function showStatus(status) {
     return;
   }
   mounted.status = status;
+  showHeader(status);
   if (!configured(status)) {
     setOpen(false);
   }
@@ -80,6 +89,10 @@ function toggle() {
     return;
   }
   setOpen(mounted.panel.hidden && configured(mounted.status));
+}
+
+function showHeader(status) {
+  mounted.headerLine.textContent = [status.provider, status.model, status.host].join(' · ');
 }
 
 function setOpen(open) {

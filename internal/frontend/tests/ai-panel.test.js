@@ -13,8 +13,18 @@ function errorStatus() {
   return { error: 'effort "extreme" is not one of low, medium, high, xhigh' };
 }
 
+function openRouterStatus() {
+  return Object.assign(configuredStatus(), { model: 'qwen2.5', host: 'openrouter.ai' });
+}
+
 function panels() {
   return document.querySelectorAll('aside');
+}
+
+function panelLines() {
+  return [...panels()[0].querySelectorAll('h2, p')]
+    .filter((line) => getComputedStyle(line).display !== 'none' && line.textContent !== '')
+    .map((line) => line.textContent);
 }
 
 function isOpen() {
@@ -187,6 +197,47 @@ describe('the AI panel', () => {
       AIPanel.toggle();
 
       expect(isOpen()).toBe(true);
+    });
+  });
+
+  describe('header', () => {
+    it('names the provider, the model and the host of the status, in that order, with a middle dot between each two', () => {
+      openPanel();
+
+      expect(panelLines()).toEqual(['AI', 'openai · llama3.1 · localhost:11434']);
+    });
+
+    it('names the API of the provider as the host of a status with no endpoint', () => {
+      AIPanel.mount();
+      AIPanel.showStatus({ configured: true, provider: 'anthropic', model: 'claude-opus-4-8', host: 'the Anthropic API', tested_tier: true, api_key_sources: { anthropic: '', openai: '' } });
+      AIPanel.toggle();
+
+      expect(panelLines()).toEqual(['AI', 'anthropic · claude-opus-4-8 · the Anthropic API']);
+    });
+
+    it('each status replaces the header of the open panel', () => {
+      openPanel();
+
+      AIPanel.showStatus(openRouterStatus());
+
+      expect(panelLines()).toEqual(['AI', 'openai · qwen2.5 · openrouter.ai']);
+    });
+
+    it('a status after a save replaces the header of the open panel', () => {
+      openPanel();
+
+      AIPanel.showStatusAfterSave(openRouterStatus());
+
+      expect(panelLines()).toEqual(['AI', 'openai · qwen2.5 · openrouter.ai']);
+    });
+
+    it('a status after a save that turns AI on opens the panel with the header of that status', () => {
+      AIPanel.mount();
+      AIPanel.showStatus(notConfiguredStatus());
+
+      AIPanel.showStatusAfterSave(configuredStatus());
+
+      expect(panelLines()).toEqual(['AI', 'openai · llama3.1 · localhost:11434']);
     });
   });
 

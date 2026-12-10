@@ -63,7 +63,7 @@ How this change reads the criteria, where the story does not settle them:
 ## Codebase Context
 
 - The AI panel: `internal/frontend/desktop/ai-panel.js` exports `AIPanel`, with `mount`, `showStatus`,
-  `toggle` and `settingsSaved`. `platform.desktop.js` gives the panel the decoded answer of
+  `toggle` and `showStatusAfterSave`. `platform.desktop.js` gives the panel the decoded answer of
   `AIService.Status` at mount, at each AI ▸ Show AI Panel, and after each Save that the service accepts.
   The panel opens only while the status says that AI is configured, and its markup and style are in the
   module. `TestServiceWireKeys` (`internal/desktop/binding_names_test.go`) has a subtest that pairs each
@@ -166,14 +166,14 @@ Save that the service accepts. So after a Save that changes the settings, the he
 values with no restart, also while the panel stays open.
 
 **Acceptance Criteria:**
-- [ ] With a status of the provider `openai`, the model `llama3.1` and the host `localhost:11434`, the
+- [x] With a status of the provider `openai`, the model `llama3.1` and the host `localhost:11434`, the
   header reads `openai · llama3.1 · localhost:11434`.
-- [ ] With the host `the Anthropic API`, the header ends with `the Anthropic API`.
-- [ ] After an accepted Save, the open panel shows the provider, the model and the host of the status
+- [x] With the host `the Anthropic API`, the header ends with `the Anthropic API`.
+- [x] After an accepted Save, the open panel shows the provider, the model and the host of the status
   that `AIService.Status` answers after the Save.
-- [ ] At a Show AI Panel after a change of the config file, the header shows the values of the new
+- [x] At a Show AI Panel after a change of the config file, the header shows the values of the new
   status.
-- [ ] `TestServiceWireKeys` passes with the fields that the header reads.
+- [x] `TestServiceWireKeys` passes with the fields that the header reads.
 - [ ] In the built app, started with `HOME` set to a scratch folder whose config file names the `openai`
   provider, the endpoint `http://localhost:11434/v1` and the model `llama3.1`: the open panel shows
   `openai · llama3.1 · localhost:11434` at its top, on the screen. After a Save in the settings dialog
