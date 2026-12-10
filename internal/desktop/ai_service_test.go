@@ -122,21 +122,6 @@ type editAnswer struct {
 	Error     string         `json:"error"`
 }
 
-type answersThenFails struct {
-	answers []llm.Response
-	failure llm.Response
-	err     error
-}
-
-func (m *answersThenFails) Generate(_ context.Context, _ llm.GenerateRequest) (llm.Response, error) {
-	if len(m.answers) == 0 {
-		return m.failure, m.err
-	}
-	next := m.answers[0]
-	m.answers = m.answers[1:]
-	return next, nil
-}
-
 func TestAIService(t *testing.T) {
 	t.Run("settings", func(t *testing.T) {
 		t.Run("answers each setting of the config file in the home directory with its value, its variable and its defaults", func(t *testing.T) {
@@ -1081,11 +1066,10 @@ func TestAIService(t *testing.T) {
 
 			t.Run("answers the error and the tokens of both calls when the model call after the first attempt fails", func(t *testing.T) {
 				configFileInHome(t, localOpenAI)
-				model := &answersThenFails{
-					answers: []llm.Response{{Text: "```hcl\n" + strings.ReplaceAll(paymentSource, "TakePayment", "PaymentProcessed") + "```\n", Usage: llm.Usage{InputTokens: 1000, OutputTokens: 200}}},
-					failure: llm.Response{Usage: llm.Usage{InputTokens: 300, OutputTokens: 5}},
-					err:     errors.New("the provider is unavailable"),
-				}
+				model := llm.NewFake(llm.Response{
+					Text:  "```hcl\n" + strings.ReplaceAll(paymentSource, "TakePayment", "PaymentProcessed") + "```\n",
+					Usage: llm.Usage{InputTokens: 1000, OutputTokens: 200},
+				}).WithError(errors.New("the provider is unavailable")).WithUsage(llm.Usage{InputTokens: 300, OutputTokens: 5})
 				service := desktop.NewAIService(environment(map[string]string{}), (&connection{model: model}).connect, nil)
 
 				answer := editOf(t, service, editRequestOf(t, "Add the currency of the payment.", paymentSource, "billing.emod"))

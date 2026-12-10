@@ -62,21 +62,6 @@ func lines(diff, prefix string) []string {
 	return matching
 }
 
-type failingModel struct {
-	answers []llm.Response
-	usage   llm.Usage
-	err     error
-}
-
-func (m *failingModel) Generate(_ context.Context, _ llm.GenerateRequest) (llm.Response, error) {
-	if len(m.answers) == 0 {
-		return llm.Response{Usage: m.usage}, m.err
-	}
-	next := m.answers[0]
-	m.answers = m.answers[1:]
-	return next, nil
-}
-
 func TestPropose(t *testing.T) {
 	t.Run("proposal", func(t *testing.T) {
 		t.Run("an answer that passes the check for a source with no diagnostics is the proposal", func(t *testing.T) {
@@ -303,11 +288,7 @@ func TestPropose(t *testing.T) {
 	t.Run("failure", func(t *testing.T) {
 		t.Run("a model call that fails answers its error and the tokens of each earlier call and of the failed one", func(t *testing.T) {
 			unavailable := errors.New("the provider is unavailable")
-			model := &failingModel{
-				answers: []llm.Response{answer(fenced(pastTenseSource), 1000, 200)},
-				usage:   llm.Usage{InputTokens: 300, OutputTokens: 5},
-				err:     unavailable,
-			}
+			model := llm.NewFake(answer(fenced(pastTenseSource), 1000, 200)).WithError(unavailable).WithUsage(llm.Usage{InputTokens: 300, OutputTokens: 5})
 
 			proposal, err := edit.Propose(context.Background(), model, llm.EffortMedium, addCurrency())
 
