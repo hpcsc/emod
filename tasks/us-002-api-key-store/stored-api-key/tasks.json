@@ -52,7 +52,7 @@
     },
     {
       "n": 3,
-      "done": false,
+      "done": true,
       "title": "Use and name the key of the key store in `emod ai` and `emod ai status`",
       "language": "Go",
       "testable": true,

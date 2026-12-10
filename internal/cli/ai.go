@@ -16,7 +16,11 @@ If ANTHROPIC_API_KEY already holds the key, set EMOD_AI_PROVIDER=anthropic inste
 For OpenAI or a server with the OpenAI-compatible API, such as Ollama, set EMOD_AI_PROVIDER=openai
 and EMOD_AI_MODEL, and set EMOD_AI_ENDPOINT for a server other than OpenAI.
 Set these keys in the environment, as lines in ~/.config/emod/config, or with the --ai-* flags.
-The API key goes only in the environment. EMOD_AI_MODEL_CHEAP and EMOD_AI_EFFORT are optional.`
+EMOD_AI_MODEL_CHEAP and EMOD_AI_EFFORT are optional.
+emod takes the API key from EMOD_AI_API_KEY, then from ANTHROPIC_API_KEY or OPENAI_API_KEY,
+then from the key store: the OS credential store under the service emod, then the JSON object
+in ~/.config/emod/credentials.json. The key store keeps one key for each provider and host,
+under a name such as anthropic/api.anthropic.com, and a key there turns AI on.`
 
 const outsideTestedTier = `Notice: emod tests its AI features on Claude through the anthropic provider. With this provider,
 emod checks the structure of each answer, but it does not measure the quality of the judgement.`

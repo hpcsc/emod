@@ -252,14 +252,14 @@ names its source. The setup text of an unconfigured `emod ai` names the key stor
 the API key.
 
 **Acceptance Criteria:**
-- [ ] With `EMOD_AI_KEY_STORE=file`, `EMOD_AI_PROVIDER=anthropic` and a credentials file in the home
+- [x] With `EMOD_AI_KEY_STORE=file`, `EMOD_AI_PROVIDER=anthropic` and a credentials file in the home
   directory that holds the key of the host of a local gateway, `emod ai status` prints
   `API key: from <path of the credentials file>` and not the key, and calls no model.
-- [ ] `emod ai` with the same settings sends that key to the gateway.
-- [ ] `emod ai` with the endpoint at a gateway whose host the key store holds no key for is refused with
+- [x] `emod ai` with the same settings sends that key to the gateway.
+- [x] `emod ai` with the endpoint at a gateway whose host the key store holds no key for is refused with
   the message of a missing key, and the gateway gets no request.
-- [ ] With `EMOD_AI_API_KEY` set as well, `emod ai status` names `EMOD_AI_API_KEY`.
-- [ ] The setup text names the key store and `~/.config/emod/credentials.json`, and no longer says that
+- [x] With `EMOD_AI_API_KEY` set as well, `emod ai status` names `EMOD_AI_API_KEY`.
+- [x] The setup text names the key store and `~/.config/emod/credentials.json`, and no longer says that
   the key goes only in the environment.
 
 **Affected Files/Modules:**

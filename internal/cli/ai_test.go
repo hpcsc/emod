@@ -56,6 +56,16 @@ func writeAIConfig(t *testing.T, home, contents string) string {
 	return path
 }
 
+func writeCredentials(t *testing.T, home, contents string) string {
+	t.Helper()
+
+	path := filepath.Join(home, ".config", "emod", "credentials.json")
+	require.NoError(t, os.MkdirAll(filepath.Dir(path), 0o700))
+	require.NoError(t, os.WriteFile(path, []byte(contents), 0o600))
+
+	return path
+}
+
 func wireText(t *testing.T, blocks any) string {
 	t.Helper()
 
@@ -216,6 +226,18 @@ func TestAI(t *testing.T) {
 			require.Contains(t, output, "AI is not configured")
 			require.Contains(t, output, "EMOD_AI_API_KEY")
 			require.False(t, connected)
+		})
+
+		t.Run("the setup message names the key store as the third place of the API key", func(t *testing.T) {
+			output := captureStdout(t, func() {
+				require.NoError(t, cli.RunAIStatus(configLoader(config.Config{}, config.ErrNotConfigured)))
+			})
+
+			require.Regexp(t, `takes the API key from EMOD_AI_API_KEY, then from ANTHROPIC_API_KEY or OPENAI_API_KEY,\s+then from the key store`, output)
+			require.Contains(t, output, "the OS credential store")
+			require.Contains(t, output, "~/.config/emod/credentials.json")
+			require.Contains(t, output, "anthropic/api.anthropic.com")
+			require.NotContains(t, output, "goes only in the environment")
 		})
 
 		t.Run("emod ai with no AI setting in the environment or the file prints the setup message", func(t *testing.T) {
@@ -463,6 +485,70 @@ func TestAI(t *testing.T) {
 
 			requireExitCode(t, 1, err)
 			require.Contains(t, stderr, "an API key is required: set EMOD_AI_API_KEY or ANTHROPIC_API_KEY in the environment")
+		})
+	})
+
+	t.Run("key store", func(t *testing.T) {
+		t.Run("emod ai status names the credentials file that gives the key of the gateway, hides the key and calls no model", func(t *testing.T) {
+			home := withoutAISettings(t)
+			gateway := newAPIGateway(t, test.BillingPayments)
+			t.Setenv("EMOD_AI_PROVIDER", "anthropic")
+			path := writeCredentials(t, home, `{"anthropic/`+strings.TrimPrefix(gateway.server.URL, "http://")+`": "sk-ant-stored-4417"}`)
+
+			output := captureStdout(t, func() {
+				require.NoError(t, runCommandLine(t, "emod", "ai", "status", "--ai-endpoint", gateway.server.URL))
+			})
+
+			requireSetting(t, output, "API key", "from "+path)
+			require.NotContains(t, output, "4417")
+			require.Empty(t, gateway.bodies)
+		})
+
+		t.Run("emod ai sends the key that the credentials file keeps for the host of the gateway", func(t *testing.T) {
+			home := withoutAISettings(t)
+			gateway := newAPIGateway(t, test.BillingPayments)
+			t.Setenv("EMOD_AI_PROVIDER", "anthropic")
+			writeCredentials(t, home, `{"anthropic/`+strings.TrimPrefix(gateway.server.URL, "http://")+`": "sk-ant-stored-4417", "anthropic/api.anthropic.com": "sk-ant-for-the-anthropic-api"}`)
+
+			output := captureStdout(t, func() {
+				require.NoError(t, runCommandLine(t, "emod", "ai", "--ai-endpoint", gateway.server.URL))
+			})
+
+			require.Contains(t, output, "The source passed the oracle on attempt 1 of 3.\n")
+			require.Equal(t, []string{"sk-ant-stored-4417"}, gateway.apiKeys)
+		})
+
+		t.Run("emod ai refuses a gateway whose host the key store holds no key for, and sends it no request", func(t *testing.T) {
+			home := withoutAISettings(t)
+			gateway := newAPIGateway(t, test.BillingPayments)
+			t.Setenv("EMOD_AI_PROVIDER", "anthropic")
+			writeCredentials(t, home, `{"anthropic/api.anthropic.com": "sk-ant-for-the-anthropic-api"}`)
+
+			var err error
+			stderr := captureStderr(t, func() {
+				captureStdout(t, func() {
+					err = runCommandLine(t, "emod", "ai", "--ai-endpoint", gateway.server.URL)
+				})
+			})
+
+			requireExitCode(t, 1, err)
+			require.Contains(t, stderr, "an API key is required: set EMOD_AI_API_KEY or ANTHROPIC_API_KEY in the environment")
+			require.NotContains(t, stderr, "sk-ant-for-the-anthropic-api")
+			require.Empty(t, gateway.bodies)
+		})
+
+		t.Run("emod ai status names EMOD_AI_API_KEY when it gives the key as well", func(t *testing.T) {
+			home := withoutAISettings(t)
+			gateway := newAPIGateway(t, test.BillingPayments)
+			t.Setenv("EMOD_AI_PROVIDER", "anthropic")
+			t.Setenv("EMOD_AI_API_KEY", "emod-api-key")
+			writeCredentials(t, home, `{"anthropic/`+strings.TrimPrefix(gateway.server.URL, "http://")+`": "sk-ant-stored-4417"}`)
+
+			output := captureStdout(t, func() {
+				require.NoError(t, runCommandLine(t, "emod", "ai", "status", "--ai-endpoint", gateway.server.URL))
+			})
+
+			requireSetting(t, output, "API key", "from EMOD_AI_API_KEY")
 		})
 	})
 
