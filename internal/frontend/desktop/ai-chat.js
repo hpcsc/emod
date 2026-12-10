@@ -1,3 +1,6 @@
+import { bus } from '../static/bus.js';
+import { Severity } from '../static/severity.js';
+
 const STYLE = `
 .ai-chat {
   display: flex;
@@ -77,6 +80,13 @@ const STYLE = `
   color: #9a4d00;
   font-weight: 600;
 }
+.ai-chat-check p {
+  margin: 0 0 2px;
+  overflow-wrap: anywhere;
+}
+.ai-chat-finding-error {
+  color: #922b21;
+}
 .ai-chat-diff {
   overflow-x: auto;
   border: 1px solid #d0d0d0;
@@ -142,10 +152,10 @@ function mount(container, store, edit) {
   instructionField.addEventListener('keydown', function(event) {
     if (event.key === 'Enter' && (event.metaKey || event.ctrlKey)) {
       event.preventDefault();
-      send();
+      sendTypedInstruction();
     }
   });
-  sendButton.addEventListener('click', send);
+  sendButton.addEventListener('click', sendTypedInstruction);
 
   function canSend() {
     return !calling && instructionField.value.trim() !== '';
@@ -155,15 +165,19 @@ function mount(container, store, edit) {
     sendButton.disabled = !canSend();
   }
 
-  function send() {
+  function sendTypedInstruction() {
     if (!canSend()) {
       return undefined;
     }
+    return send(instructionField.value);
+  }
+
+  function send(instruction) {
     calling = true;
     showWhetherSendIsOn();
     removeProposal();
     showCallState('ai-chat-running', 'The model is working on the instruction…');
-    const request = requestOf(instructionField.value);
+    const request = requestOf(instruction);
 
     return new Promise(function(resolve) {
       resolve(edit(request));
@@ -172,10 +186,12 @@ function mount(container, store, edit) {
         showCallState('ai-chat-error', answer.error);
         return;
       }
+      showProposal(instruction, answer, request.focus);
       removeCallState();
-      showProposal(answer, request.focus);
     }, function(err) {
       showCallState('ai-chat-error', err.message || String(err));
+    }).catch(function(err) {
+      showCallState('ai-chat-error', 'The chat cannot show the answer: ' + (err.message || String(err)));
     }).finally(function() {
       calling = false;
       showWhetherSendIsOn();
@@ -213,9 +229,18 @@ function mount(container, store, edit) {
     }
   }
 
-  function showProposal(proposal, focus) {
-    shownProposal = proposalView(proposal, focus, removeProposal);
+  function showProposal(instruction, proposal, focus) {
+    shownProposal = proposalView(proposal, focus, {
+      accept: function() { acceptProposal(proposal); },
+      tryAgain: function() { send(instruction); },
+      reject: removeProposal,
+    });
     chat.appendChild(shownProposal);
+  }
+
+  function acceptProposal(proposal) {
+    removeProposal();
+    bus.emit('ai:apply', { store: store, source: proposal.source });
   }
 
   function removeProposal() {
@@ -226,7 +251,7 @@ function mount(container, store, edit) {
   }
 }
 
-function proposalView(proposal, focus, reject) {
+function proposalView(proposal, focus, decisions) {
   const view = element('div');
   if (focus) {
     view.appendChild(element('p', { className: 'ai-chat-focus', textContent: 'Focus: ' + focus.kind + ' ' + focus.name }));
@@ -235,17 +260,29 @@ function proposalView(proposal, focus, reject) {
   const notes = proposal.notes.trim();
   view.appendChild(element('p', { className: 'ai-chat-notes', textContent: notes || 'The model gave no notes.' }));
 
-  view.appendChild(element('h3', { textContent: changesHeading(proposal.changes, focus) }));
-  view.appendChild(changesView(proposal.changes));
+  if (proposal.source !== '') {
+    view.appendChild(element('h3', { textContent: changesHeading(proposal.changes, focus) }));
+    view.appendChild(changesView(proposal.changes));
+  }
+
+  const newFindings = proposal.added;
+  const newErrors = newFindings.filter(function(finding) { return Severity.of(finding) === 'error'; });
+  view.appendChild(element('h3', { textContent: 'Check' }));
+  view.appendChild(checkView(newFindings, newErrors));
 
   const decision = element('div', { className: 'ai-chat-actions' });
-  const rejectButton = element('button', { type: 'button', textContent: 'Reject' });
-  rejectButton.addEventListener('click', reject);
-  decision.appendChild(rejectButton);
+  if (newErrors.length > 0) {
+    decision.appendChild(button('Try Again', decisions.tryAgain));
+  } else {
+    decision.appendChild(button(acceptLabel(newFindings.length), decisions.accept));
+  }
+  decision.appendChild(button('Reject', decisions.reject));
   view.appendChild(decision);
 
-  view.appendChild(element('h3', { textContent: 'Diff' }));
-  view.appendChild(diffView(proposal.diff));
+  if (proposal.source !== '') {
+    view.appendChild(element('h3', { textContent: 'Diff' }));
+    view.appendChild(diffView(proposal.diff));
+  }
 
   return view;
 }
@@ -277,6 +314,46 @@ function changesView(changes) {
 
 function shownName(name) {
   return /\s/.test(name) ? '"' + name + '"' : name;
+}
+
+function checkView(newFindings, newErrors) {
+  const check = element('div', { className: 'ai-chat-check' });
+  if (newFindings.length === 0) {
+    check.appendChild(element('p', { textContent: 'Passes the check.' }));
+    return check;
+  }
+
+  const shown = newErrors.length > 0 ? newErrors : newFindings;
+  const summary = newErrors.length > 0
+    ? 'The proposal adds ' + Severity.buildCountText(newErrors) + ', so it cannot be accepted. Try Again asks the model again.'
+    : 'New findings: ' + Severity.buildCountText(newFindings) + '.';
+  check.appendChild(element('p', { textContent: summary }));
+  Severity.sortMostSevereFirst(shown).forEach(function(finding) {
+    check.appendChild(element('p', { className: 'ai-chat-finding-' + Severity.of(finding), textContent: findingText(finding) }));
+  });
+
+  return check;
+}
+
+function findingText(finding) {
+  const where = [finding.line ? 'Line ' + finding.line : '', Severity.of(finding), finding.rule].filter(Boolean).join(' · ');
+
+  return where + ': ' + finding.message;
+}
+
+function acceptLabel(newFindings) {
+  if (newFindings === 0) {
+    return 'Accept';
+  }
+
+  return 'Accept with ' + newFindings + (newFindings === 1 ? ' new finding' : ' new findings');
+}
+
+function button(name, onClick) {
+  const shown = element('button', { type: 'button', textContent: name });
+  shown.addEventListener('click', onClick);
+
+  return shown;
 }
 
 function diffView(diff) {

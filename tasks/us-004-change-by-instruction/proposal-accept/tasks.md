@@ -167,19 +167,19 @@ instruction of the proposal again, with the text of the source panel at that tim
 shows an answer shows as the error of the call, as a failed call does.
 
 **Acceptance Criteria:**
-- [ ] A proposal with no added diagnostic shows "Passes the check" and Accept.
-- [ ] A proposal with one added warning shows the warning and "Accept with 1 new finding"; one with a
+- [x] A proposal with no added diagnostic shows "Passes the check" and Accept.
+- [x] A proposal with one added warning shows the warning and "Accept with 1 new finding"; one with a
   warning and an info finding shows "Accept with 2 new findings".
-- [ ] A proposal with an added error and an added warning shows the error and Try Again, and no Accept.
-- [ ] A diagnostic in `removed` counts as no new finding.
-- [ ] A proposal with the source "" and the added error "the answer holds no emod source" shows that error
-  and Try Again, with no Accept and no diff.
-- [ ] Accept emits one `ai:apply` with the store and the source of the proposal, and the proposal leaves.
-- [ ] An answer that the panel cannot show, such as one with no notes, shows an error in the panel and leaves
+- [x] A proposal with an added error and an added warning shows the error and Try Again, and no Accept.
+- [x] A diagnostic in `removed` counts as no new finding.
+- [x] A proposal with the source "" and the added error "the answer holds no emod source" shows that error
+  and Try Again, with no Accept, no list of changes and no diff.
+- [x] Accept emits one `ai:apply` with the store and the source of the proposal, and the proposal leaves.
+- [x] An answer that the panel cannot show, such as one with no notes, shows an error in the panel and leaves
   no unhandled rejection.
-- [ ] Try Again sends one request with the instruction of the proposal and the text of the source panel at
+- [x] Try Again sends one request with the instruction of the proposal and the text of the source panel at
   that time.
-- [ ] In the built app with a stand-in OpenAI chat server on port 11434, Accept of a proposal that adds a
+- [x] In the built app with a stand-in OpenAI chat server on port 11434, Accept of a proposal that adds a
   slice to an opened file redraws the diagram with the slice, the window shows unsaved work, and File ▸ Save
   writes the new text, which a probe module reads back through `FileService.Read`.
 

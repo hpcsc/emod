@@ -28,7 +28,7 @@
     },
     {
       "n": 2,
-      "done": false,
+      "done": true,
       "title": "Show the check result of a proposal with Accept or Try Again",
       "language": "JavaScript",
       "testable": true,

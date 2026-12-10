@@ -1,5 +1,6 @@
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import { AIChat } from '../desktop/ai-chat.js';
+import { bus } from '../static/bus.js';
 
 const HOTEL_SOURCE = 'emod = 1\n\nmodel "Hotel" {\n}\n';
 
@@ -445,6 +446,8 @@ describe('the chat of the AI panel', () => {
         HOTEL_NOTES,
         'Changes',
         expect.stringMatching(/no element/),
+        'Check',
+        'Passes the check.',
         'Diff',
         '@@ -1,4 +1,5 @@',
         ' emod = 1',
@@ -465,7 +468,7 @@ describe('the chat of the AI panel', () => {
 
       await sendFor(hotelProposal({ notes: markup, diff: '@@ -3,1 +3,1 @@\n-model "Hotel" {\n+  description = "' + markup + '"\n' }));
 
-      expect(shownText()).toEqual(['Notes', markup, 'Changes', expect.stringMatching(/no element/), 'Diff', '@@ -3,1 +3,1 @@', '-model "Hotel" {', '+  description = "' + markup + '"']);
+      expect(shownText()).toEqual(['Notes', markup, 'Changes', expect.stringMatching(/no element/), 'Check', 'Passes the check.', 'Diff', '@@ -3,1 +3,1 @@', '-model "Hotel" {', '+  description = "' + markup + '"']);
       expect(chatIn().querySelector('img, b')).toBeNull();
     });
 
@@ -484,7 +487,7 @@ describe('the chat of the AI panel', () => {
     it('a proposal with an empty diff says that it changes no line', async () => {
       await sendFor(hotelProposal({ diff: '' }));
 
-      expect(shownText()).toEqual(['Notes', HOTEL_NOTES, 'Changes', expect.stringMatching(/no element/), 'Diff', 'The proposal changes no line of the model source.']);
+      expect(shownText()).toEqual(['Notes', HOTEL_NOTES, 'Changes', expect.stringMatching(/no element/), 'Check', 'Passes the check.', 'Diff', 'The proposal changes no line of the model source.']);
     });
 
     it('an added line, a removed line, a line of context and the header of a hunk each have a style of their own', async () => {
@@ -576,8 +579,9 @@ describe('the chat of the AI panel', () => {
     function changesSection() {
       const shown = shownText();
       const start = shown.findIndex((line) => /^changes\b/i.test(line));
+      const end = shown.findIndex((line, index) => index > start && (line === 'Check' || line === 'Diff'));
 
-      return start < 0 ? [] : shown.slice(start, shown.indexOf('Diff'));
+      return start < 0 ? [] : shown.slice(start, end);
     }
 
     function changeLine(pattern) {
@@ -727,6 +731,198 @@ describe('the chat of the AI panel', () => {
         Boolean(notes.compareDocumentPosition(rejectButton()) & Node.DOCUMENT_POSITION_FOLLOWING),
         Boolean(rejectButton().compareDocumentPosition(firstDiffLine) & Node.DOCUMENT_POSITION_FOLLOWING),
       ]).toEqual([true, true]);
+    });
+  });
+
+  describe('the check result', () => {
+    const UNREAD_EVENT = { file: '', line: 7, rule: 'event-without-reader', severity: 'warning', message: 'the event HoldExtended has no reader' };
+    const NO_DESCRIPTION = { file: '', line: 3, rule: 'context-description', severity: 'info', message: 'the context Stays has no description' };
+    const UNKNOWN_EVENT = { file: '', line: 12, rule: 'known-event', severity: 'error', message: 'unknown event HoldExtnded' };
+
+    function shownButtons() {
+      return [...chatIn().querySelectorAll('button')].map((button) => button.textContent).filter((name) => name !== 'Send');
+    }
+
+    it('a proposal with no new finding passes the check and has Accept', async () => {
+      await sendFor(hotelProposal());
+
+      expect({ shown: shownText(), buttons: shownButtons() }).toEqual({
+        shown: expect.arrayContaining(['Passes the check.']),
+        buttons: ['Accept', 'Reject'],
+      });
+    });
+
+    it('a proposal with a new warning shows the warning with its line and its rule, and Accept with 1 new finding', async () => {
+      await sendFor(hotelProposal({ added: [UNREAD_EVENT] }));
+
+      const finding = shownText().find((line) => line.includes(UNREAD_EVENT.message));
+      expect({ finding: finding, buttons: shownButtons() }).toEqual({
+        finding: expect.stringMatching(/7.*event-without-reader/),
+        buttons: ['Accept with 1 new finding', 'Reject'],
+      });
+    });
+
+    it('a proposal with a new warning and a new info finding shows each of them, and Accept with 2 new findings', async () => {
+      await sendFor(hotelProposal({ added: [UNREAD_EVENT, NO_DESCRIPTION] }));
+
+      expect({
+        warning: shownText().some((line) => line.includes(UNREAD_EVENT.message)),
+        info: shownText().some((line) => line.includes(NO_DESCRIPTION.message) && line.includes('context-description')),
+        buttons: shownButtons(),
+      }).toEqual({ warning: true, info: true, buttons: ['Accept with 2 new findings', 'Reject'] });
+    });
+
+    it('a proposal with a new error and a new warning shows the error and Try Again, and no Accept', async () => {
+      await sendFor(hotelProposal({ added: [UNREAD_EVENT, UNKNOWN_EVENT] }));
+
+      expect({
+        error: shownText().some((line) => line.includes(UNKNOWN_EVENT.message) && line.includes('12')),
+        buttons: shownButtons(),
+      }).toEqual({ error: true, buttons: ['Try Again', 'Reject'] });
+    });
+
+    it('a diagnostic that the proposal removes is no new finding', async () => {
+      await sendFor(hotelProposal({ removed: [UNREAD_EVENT, UNKNOWN_EVENT] }));
+
+      expect({ passes: shownText().includes('Passes the check.'), buttons: shownButtons() }).toEqual({
+        passes: true,
+        buttons: ['Accept', 'Reject'],
+      });
+    });
+
+    it('a proposal with no source shows its error and Try Again, with no Accept, no list of changes and no diff', async () => {
+      const noSource = { file: '', line: 1, severity: 'error', message: 'the answer holds no emod source' };
+
+      await sendFor(hotelProposal({
+        source: '',
+        converged: false,
+        added: [noSource],
+        changes: [
+          { action: 'removed', kind: 'context', name: 'Reservations', in_focus: true },
+          { action: 'removed', kind: 'command', name: 'ReserveRoom', in_focus: true },
+        ],
+        diff: '@@ -1,4 +0,0 @@\n-emod = 1\n-\n-model "Hotel" {\n-}\n',
+      }));
+
+      expect({
+        error: shownText().some((line) => line.includes('the answer holds no emod source')),
+        changes: shownText().some((line) => /^changes\b/i.test(line) || line.includes('ReserveRoom')),
+        diff: shownText().some((line) => line === 'Diff' || line === '-model "Hotel" {'),
+        buttons: shownButtons(),
+      }).toEqual({ error: true, changes: false, diff: false, buttons: ['Try Again', 'Reject'] });
+    });
+  });
+
+  describe('accept', () => {
+    let applies;
+    const recordApply = (event) => applies.push(event);
+
+    beforeEach(() => {
+      applies = [];
+      bus.on('ai:apply', recordApply);
+    });
+
+    afterEach(() => {
+      bus.off('ai:apply', recordApply);
+    });
+
+    function acceptButton() {
+      return [...chatIn().querySelectorAll('button')].find((button) => button.textContent.startsWith('Accept'));
+    }
+
+    it('Accept emits one ai:apply with the store and the source of the proposal, and the proposal leaves the chat', async () => {
+      const store = hotelStore();
+      await sendFor(hotelProposal(), store);
+
+      acceptButton().click();
+
+      expect({ applies: applies, shown: shownText() }).toEqual({
+        applies: [{ store: store, source: HOTEL_GROUP_SOURCE }],
+        shown: [],
+      });
+    });
+
+    it('Accept with new findings emits the source of the proposal too', async () => {
+      const store = hotelStore();
+      await sendFor(hotelProposal({ added: [{ file: '', line: 3, rule: 'context-description', severity: 'info', message: 'the context Stays has no description' }] }), store);
+
+      acceptButton().click();
+
+      expect(applies).toEqual([{ store: store, source: HOTEL_GROUP_SOURCE }]);
+    });
+
+    it('Accept sends no request, and the instruction stays in its field', async () => {
+      const recorded = await sendFor(hotelProposal());
+
+      acceptButton().click();
+      await flush();
+
+      expect({ requests: recorded.requests.length, instruction: instructionField().value }).toEqual({
+        requests: 1,
+        instruction: 'Rename the model to Hotel Group',
+      });
+    });
+  });
+
+  describe('try again', () => {
+    const UNKNOWN_EVENT = { file: '', line: 12, rule: 'known-event', severity: 'error', message: 'unknown event HoldExtnded' };
+
+    function tryAgainButton() {
+      return [...chatIn().querySelectorAll('button')].find((button) => button.textContent === 'Try Again');
+    }
+
+    it('Try Again sends one request with the instruction of the proposal and the text that the source panel holds then', async () => {
+      const recorded = recordingEdit(hotelProposal({ added: [UNKNOWN_EVENT] }));
+      const store = hotelStore();
+      AIChat.mount(chatIn(), store, recorded.edit);
+      typeInstruction('Rename the model to Hotel Group');
+      sendButton().click();
+      await flush();
+      typeInstruction('Add a context for billing');
+      store.dom.sourceInput.value = HOTEL_GROUP_SOURCE;
+
+      tryAgainButton().click();
+      await flush();
+
+      expect(recorded.requests.slice(1)).toEqual([
+        { instruction: 'Rename the model to Hotel Group', source: HOTEL_GROUP_SOURCE, filename: 'hotel.emod' },
+      ]);
+    });
+
+    it('Try Again removes the proposal while its call runs', async () => {
+      const failed = recordingEdit(hotelProposal({ added: [UNKNOWN_EVENT] }));
+      const held = heldEdit();
+      let edit = failed.edit;
+      AIChat.mount(chatIn(), hotelStore(), (request) => edit(request));
+      typeInstruction('Rename the model to Hotel Group');
+      sendButton().click();
+      await flush();
+
+      edit = held.edit;
+      tryAgainButton().click();
+      await flush();
+
+      expect({ shown: shownText(), send: sendButton().disabled }).toEqual({ shown: [expect.stringMatching(/model/i)], send: true });
+    });
+  });
+
+  describe('an answer that the chat cannot show', () => {
+    it('shows an error, turns Send on again, and leaves no unhandled rejection', async () => {
+      const unhandled = [];
+      const recordUnhandled = (reason) => unhandled.push(reason);
+      process.on('unhandledRejection', recordUnhandled);
+      try {
+        await sendFor({ source: HOTEL_GROUP_SOURCE, diff: HOTEL_DIFF, usage: { input_tokens: 1, output_tokens: 1 } });
+        await flush();
+      } finally {
+        process.off('unhandledRejection', recordUnhandled);
+      }
+
+      expect({ unhandled: unhandled.length, lines: chatLines(), send: sendButton().disabled }).toEqual({
+        unhandled: 0,
+        lines: [expect.stringMatching(/cannot show/)],
+        send: false,
+      });
     });
   });
 });
