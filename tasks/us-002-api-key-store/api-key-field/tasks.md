@@ -377,11 +377,11 @@ The text that says the dialog has no key field, and that a provider with a key n
 shell, goes.
 
 **Acceptance Criteria:**
-- [ ] The section names the API key field, Save, Clear, the OS credential store of each platform, the
+- [x] The section names the API key field, Save, Clear, the OS credential store of each platform, the
   credentials file, and that the dialog never shows a key.
-- [ ] The section says that a key belongs to one provider and one host, and that the dialog asks for a key
+- [x] The section says that a key belongs to one provider and one host, and that the dialog asks for a key
   after a change of the endpoint to another host.
-- [ ] No text says that the dialog has no field for the API key.
+- [x] No text says that the dialog has no field for the API key.
 
 **Affected Files/Modules:**
 - `site/content/docs/ai.md` — "Set up AI in the desktop app"

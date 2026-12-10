@@ -154,7 +154,8 @@ key of the old host to the new host.
 A key in the key store turns AI on, as `EMOD_AI_API_KEY` does, because you gave that key to emod. With no
 other setting, emod looks for the key under `anthropic/api.anthropic.com`.
 
-emod does not write to the key store. Add a key with the tools of your operating system, for example on
+The `emod` command does not write to the key store. Save a key in the
+[desktop app](#the-api-key-field), or add it with the tools of your operating system, for example on
 macOS:
 
 ```sh
@@ -212,14 +213,11 @@ Tokens: 2860 input, 730 output
 ## Set up AI in the desktop app
 
 In the desktop app, **AI ▸ Settings…** opens a dialog with the provider, the endpoint, the model, the
-cheap model and the effort. The dialog shows the settings that the app uses, from the same sources and in
-the same order as `emod ai status`.
+cheap model, the effort and the API key. The dialog shows the settings that the app uses, from the same
+sources and in the same order as `emod ai status`.
 
 - A setting that an environment variable gives is read-only in the dialog, and the dialog names the
   variable. The variable wins over the config file, so Save does not change that setting.
-- Below the fields, the dialog shows the source of the API key for the provider in the dialog and the
-  endpoint that the app uses, for example `from ANTHROPIC_API_KEY` or `from the OS credential store`. When
-  no source gives a key, it shows `No key is set in the environment`. The dialog never shows the key.
 - **Check** sends one small request with the values of the dialog, also before you save them. The dialog
   shows the answer of the model and its tokens, or the error of the provider. Check changes no field and
   writes no file.
@@ -227,19 +225,43 @@ the same order as `emod ai status`.
   file. It keeps the other lines of the file and its comments. When the configuration refuses a value, for
   example an unknown provider, the dialog shows the reason and the file does not change.
 
-The dialog has no field for the API key. The desktop app takes the key from its environment, then from
-the key store, as the `emod` command does. An app that you start from the Finder or the Dock does not get
-the variables of your shell, so keep the key in the [key store](#the-key-store). A local server through
-the `openai` provider needs no key:
+### The API key field
+
+The **API key** field is empty each time the dialog opens. The dialog never shows a key: the field hides
+what you type, and the app gives no key back to the dialog.
+
+Below the field, the dialog names the source of the key for the provider and the endpoint in the dialog,
+for example `from ANTHROPIC_API_KEY`, `from the OS credential store`, or `from` and the path of the
+credentials file. When no source gives a key, the dialog asks for the key of the host, for example
+`Type the API key for gateway.example.com.`
+
+A key belongs to one provider and one host, as in the [key store](#the-key-store). When you change the
+endpoint to another host, the dialog asks for a key for the new host. emod does not copy a key from one
+host to another.
+
+| Action | What happens to the key |
+| --- | --- |
+| **Save** with a key in the field | Save puts the key in the OS credential store under the name `<provider>/<host>` of the provider and the endpoint that you save: the Keychain on macOS, the Credential Manager on Windows, the Secret Service on Linux. The config file never holds the key. Save removes the spaces and the line breaks around the key. |
+| **Save** when the OS credential store fails | Save writes the key to `~/.config/emod/credentials.json` with mode `0600`, for example on a Linux machine with no Secret Service. At the next open, the dialog names that file as the source. |
+| **Save** with an empty field | Save keeps the key that the key store holds. When the key is in the credentials file and the OS credential store works again, Save moves the key into the OS credential store and removes it from the file. |
+| **Clear** | Clear removes the key of the provider and the endpoint in the dialog from the OS credential store and from the credentials file. It changes no setting. |
+| **Check** | Check sends the key in the field when no variable gives a key, so you can check a key before you save it. |
+
+- When an environment variable gives the key, the field is read-only and the dialog names the variable.
+  The variable wins over the key store, so Save puts no key in the key store and moves none.
+- Save refuses a key for an endpoint with no host, such as `localhost:11434/v1` with no `http://`,
+  because the key store has no name for that key.
+- With `EMOD_AI_KEY_STORE=file`, Save and Clear change only the credentials file.
+
+An app that you start from the Finder or the Dock does not get the variables of your shell, so a key in
+your shell profile does not reach the app. Save the key in the dialog instead. A local server through the
+`openai` provider needs no key:
 
 | Field | Value |
 | --- | --- |
 | Provider | `openai` |
 | Endpoint | `http://localhost:11434/v1` |
 | Model | A model of the server, for example `llama3.1` |
-
-To use a provider that needs a key, keep the key in the key store, or start `emod-desktop` from a shell
-that holds the key.
 
 ## The AI panel
 
