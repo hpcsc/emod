@@ -1,0 +1,86 @@
+package edit
+
+import (
+	"context"
+	"fmt"
+	"strings"
+
+	"github.com/hpcsc/emod/internal/ai/grounding"
+	"github.com/hpcsc/emod/internal/diagnostic"
+	"github.com/hpcsc/emod/internal/llm"
+	"github.com/hpcsc/emod/internal/llm/repair"
+	"github.com/hpcsc/emod/internal/oracle"
+	"github.com/hpcsc/emod/internal/pipeline"
+	"github.com/hpcsc/emod/internal/textdiff"
+)
+
+const maxAttempts = 4
+
+const editPrompt = `The user gives you an emod model and an instruction. Make the smallest change to the model that does the instruction. Keep each other line of the model as it is: its names, its order, its comments and its layout. Do not correct a diagnostic that the model already has, unless the instruction asks for it.
+
+Answer with the whole changed emod source in one fenced code block. Outside that block, write the assumptions that you made and the questions that the instruction leaves open, in short sentences. Do this in each answer, also in an answer to a report of the checks. When you have no assumption and no question, write nothing outside the block.`
+
+type Request struct {
+	Instruction string
+	Source      string
+	Filename    string
+}
+
+type Proposal struct {
+	Source    string
+	Diff      string
+	Added     []*diagnostic.Entry
+	Removed   []*diagnostic.Entry
+	Converged bool
+	Attempts  int
+	Notes     string
+	Usage     llm.Usage
+}
+
+func Propose(ctx context.Context, model llm.Model, effort llm.Effort, request Request) (Proposal, error) {
+	baseline := oracle.Check(request.Source, request.Filename)
+	outcome, err := repair.Generate(ctx, model, llm.GenerateRequest{
+		System:   grounding.Text() + "\n" + editPrompt,
+		Messages: []llm.Message{{Role: "user", Content: userTurn(request)}},
+		Effort:   effort,
+	}, maxAttempts, repair.WithBaseline(baseline))
+	if err != nil {
+		return Proposal{Usage: outcome.Usage}, err
+	}
+
+	var removed []*diagnostic.Entry
+	if strings.TrimSpace(outcome.Source) != "" {
+		removed = diagnostic.Removed(baseline, oracle.Check(outcome.Source, request.Filename))
+	}
+
+	return Proposal{
+		Source:    outcome.Source,
+		Diff:      textdiff.Unified(request.Source, outcome.Source),
+		Added:     relabeled(outcome.Diagnostics, request.Filename),
+		Removed:   removed,
+		Converged: outcome.Converged,
+		Attempts:  outcome.Attempts,
+		Notes:     outcome.Notes(),
+		Usage:     outcome.Usage,
+	}, nil
+}
+
+func userTurn(request Request) string {
+	var builder strings.Builder
+	if export, err := pipeline.RunPipelineExportJSON(request.Source, request.Filename); err == nil {
+		fmt.Fprintf(&builder, "The JSON export of the model, with the diagnostics that the checks report for it now:\n\n```json\n%s\n```\n\n", export)
+	}
+	fmt.Fprintf(&builder, "The emod source of the model:\n\n```hcl\n%s\n```\n\n", strings.TrimSuffix(request.Source, "\n"))
+	fmt.Fprintf(&builder, "The instruction:\n\n%s\n", request.Instruction)
+	return builder.String()
+}
+
+func relabeled(entries []*diagnostic.Entry, filename string) []*diagnostic.Entry {
+	var named []*diagnostic.Entry
+	for _, entry := range entries {
+		copied := *entry
+		copied.Filename = filename
+		named = append(named, &copied)
+	}
+	return named
+}

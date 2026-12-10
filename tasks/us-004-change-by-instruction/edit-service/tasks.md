@@ -287,22 +287,22 @@ text of the last answer outside its fenced block) and the tokens of every call. 
 answers the error and a proposal that holds the tokens of every call.
 
 **Acceptance Criteria:**
-- [ ] For a source with no findings and an answer that passes the check, the proposal holds the source of
+- [x] For a source with no findings and an answer that passes the check, the proposal holds the source of
   the answer, converged, 1 attempt, no added and no removed diagnostic, a diff whose `+` lines are the added
   lines, and the tokens of the answer.
-- [ ] For a source that already has a finding, an answer that keeps the finding converges at attempt 1 with
+- [x] For a source that already has a finding, an answer that keeps the finding converges at attempt 1 with
   no added diagnostic.
-- [ ] An answer that adds a warning, then an answer that removes it, converge at attempt 2, and the second
+- [x] An answer that adds a warning, then an answer that removes it, converge at attempt 2, and the second
   request to the model names the warning.
-- [ ] Four answers that each add an error answer a proposal that did not converge, with 4 attempts, the
+- [x] Four answers that each add an error answer a proposal that did not converge, with 4 attempts, the
   source of the fourth answer and the error as added.
-- [ ] An answer that removes a finding of the baseline answers that finding as removed.
-- [ ] The notes are the text of the last answer outside its fenced block, without the spaces around it; an
+- [x] An answer that removes a finding of the baseline answers that finding as removed.
+- [x] The notes are the text of the last answer outside its fenced block, without the spaces around it; an
   answer with no such text answers empty notes.
-- [ ] The system prompt holds the grounding; the user turn holds the source and the instruction. No leaf
+- [x] The system prompt holds the grounding; the user turn holds the source and the instruction. No leaf
   pins the sentences of the prompt.
-- [ ] Each request to the model has the effort given.
-- [ ] A model call that fails answers its error, and a proposal with the tokens of each earlier call and of
+- [x] Each request to the model has the effort given.
+- [x] A model call that fails answers its error, and a proposal with the tokens of each earlier call and of
   the failed one.
 
 **Affected Files/Modules:**

@@ -87,7 +87,7 @@
     },
     {
       "n": 5,
-      "done": false,
+      "done": true,
       "title": "Propose a change to a model source for an instruction",
       "language": "Go",
       "testable": true,
