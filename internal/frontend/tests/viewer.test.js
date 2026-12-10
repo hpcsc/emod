@@ -7133,6 +7133,30 @@ describe("the source panel's text drawn in its colours", () => {
     expect(painted()).toEqual([['emod = ', null], ['2', 'number'], ['\n', null]]);
   });
 
+  it('draws again only the runs that an edit reaches, and keeps the drawn node of each other token', async () => {
+    const drawn = () => Array.from(document.getElementById('source-colours').childNodes);
+    await startEmpty();
+    tokenizeQueue = [Promise.resolve({ tokens: [
+      { start: 0, end: 4, category: 'variable.member' },
+      { start: 7, end: 8, category: 'number' },
+      { start: 9, end: 17, category: 'comment' },
+    ] })];
+    typeIntoPanel('emod = 1\n# a note\n');
+    await flush();
+    const [member, , number, , comment] = drawn();
+    heldTokens();
+
+    typeIntoPanel('emod = 12\n# a note\n');
+    await flush();
+
+    expect(painted()).toEqual([
+      ['emod', 'variable.member'], [' = ', null], ['1', 'number'], ['2\n', null], ['# a note', 'comment'], ['\n', null],
+    ]);
+    expect(drawn()[0]).toBe(member);
+    expect(drawn()[2]).toBe(number);
+    expect(drawn()[4]).toBe(comment);
+  });
+
   it('shows plain text, and still edits, when the Go core refuses to tokenize', async () => {
     await startEmpty();
     tokenizeQueue = [Promise.reject(new Error('tokenize panic: index out of range'))];

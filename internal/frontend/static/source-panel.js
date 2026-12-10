@@ -58,7 +58,47 @@ function showText(store) {
     coloursEl.textContent = text;
     return;
   }
-  coloursEl.replaceChildren(buildColouredRuns(text, tokens));
+  showRuns(coloursEl, buildColouredRuns(text, tokens));
+}
+
+function showRuns(coloursEl, runs) {
+  const nodes = coloursEl.childNodes;
+  const comparable = Math.min(nodes.length, runs.length);
+  let start = 0;
+  while (start < comparable && drawsRun(nodes[start], runs[start])) {
+    start++;
+  }
+  let end = 0;
+  while (end < comparable - start && drawsRun(nodes[nodes.length - 1 - end], runs[runs.length - 1 - end])) {
+    end++;
+  }
+
+  const changed = nodes.length - start - end;
+  for (let i = 0; i < changed; i++) {
+    coloursEl.removeChild(nodes[start]);
+  }
+  const added = document.createDocumentFragment();
+  for (let i = start; i < runs.length - end; i++) {
+    added.append(buildRunNode(runs[i]));
+  }
+  coloursEl.insertBefore(added, nodes[start] || null);
+}
+
+function drawsRun(node, run) {
+  if (run.category) {
+    return node.nodeType === Node.ELEMENT_NODE && node.dataset.category === run.category && node.textContent === run.text;
+  }
+  return node.nodeType === Node.TEXT_NODE && node.data === run.text;
+}
+
+function buildRunNode(run) {
+  if (!run.category) {
+    return document.createTextNode(run.text);
+  }
+  const node = document.createElement("span");
+  node.dataset.category = run.category;
+  node.textContent = run.text;
+  return node;
 }
 
 function tokensMovedOnto(sourceTokens, text) {
@@ -92,20 +132,17 @@ function tokensMovedOnto(sourceTokens, text) {
 }
 
 function buildColouredRuns(text, tokens) {
-  const runs = document.createDocumentFragment();
+  const runs = [];
   let plainFrom = 0;
   tokens.forEach(function(token) {
     if (token.start > plainFrom) {
-      runs.append(text.slice(plainFrom, token.start));
+      runs.push({ text: text.slice(plainFrom, token.start) });
     }
-    const run = document.createElement("span");
-    run.dataset.category = token.category;
-    run.textContent = text.slice(token.start, token.end);
-    runs.append(run);
+    runs.push({ text: text.slice(token.start, token.end), category: token.category });
     plainFrom = token.end;
   });
   if (plainFrom < text.length) {
-    runs.append(text.slice(plainFrom));
+    runs.push({ text: text.slice(plainFrom) });
   }
   return runs;
 }
