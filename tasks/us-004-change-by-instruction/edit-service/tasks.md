@@ -128,12 +128,12 @@ and the column do not count. Each entry matches at most one entry of the other l
 order of the list that it comes from.
 
 **Acceptance Criteria:**
-- [ ] A warning that both lists hold, on different lines and under different file names, is neither added
+- [x] A warning that both lists hold, on different lines and under different file names, is neither added
   nor removed.
-- [ ] Two copies of one finding after one copy before answer one added entry.
-- [ ] An entry with the same message and another severity, or another rule, is added, and the entry before
+- [x] Two copies of one finding after one copy before answer one added entry.
+- [x] An entry with the same message and another severity, or another rule, is added, and the entry before
   it is removed.
-- [ ] With an empty `before`, each entry of `after` is added; with an empty `after`, each entry of `before`
+- [x] With an empty `before`, each entry of `after` is added; with an empty `after`, each entry of `before`
   is removed.
 
 **Affected Files/Modules:**
