@@ -100,17 +100,18 @@ const HOTEL_DIFF = [
 
 const HOTEL_NOTES = 'UnreleasedHoldsView does not subscribe to HoldExtended, so ExpiredHoldReleaser\nstill releases a hold 24 hours after RoomHeld.';
 
-function hotelProposal(changes) {
+function hotelProposal(overrides) {
   return Object.assign({
     source: HOTEL_GROUP_SOURCE,
     diff: HOTEL_DIFF,
+    changes: [],
     added: [],
     removed: [],
     converged: true,
     attempts: 2,
     notes: HOTEL_NOTES,
     usage: { input_tokens: 14210, output_tokens: 5120 },
-  }, changes);
+  }, overrides);
 }
 
 function shownText() {
@@ -144,7 +145,7 @@ afterEach(() => {
 describe('the chat of the AI panel', () => {
   describe('send', () => {
     it('Send sends the instruction, the text of the source panel and the name of the open file', async () => {
-      const recorded = recordingEdit({ source: HOTEL_SOURCE, diff: '', notes: '', usage: { input_tokens: 1, output_tokens: 1 } });
+      const recorded = recordingEdit({ source: HOTEL_SOURCE, diff: '', changes: [], notes: '', usage: { input_tokens: 1, output_tokens: 1 } });
       AIChat.mount(chatIn(), hotelStore(), recorded.edit);
       typeInstruction('A guest can extend a hold once, by one more day');
 
@@ -157,7 +158,7 @@ describe('the chat of the AI panel', () => {
     });
 
     it('sends the text that the source panel holds at the Send, not the text of the open file', async () => {
-      const recorded = recordingEdit({ source: '', diff: '', notes: '', usage: { input_tokens: 0, output_tokens: 0 } });
+      const recorded = recordingEdit({ source: '', diff: '', changes: [], notes: '', usage: { input_tokens: 0, output_tokens: 0 } });
       const store = hotelStore();
       AIChat.mount(chatIn(), store, recorded.edit);
       store.dom.sourceInput.value = 'emod = 1\n\nmodel "Hotel Group" {\n}\n';
@@ -170,7 +171,7 @@ describe('the chat of the AI panel', () => {
     });
 
     it('Cmd-Enter in the instruction field sends one request, and the field gets no new line', async () => {
-      const recorded = recordingEdit({ source: '', diff: '', notes: '', usage: { input_tokens: 0, output_tokens: 0 } });
+      const recorded = recordingEdit({ source: '', diff: '', changes: [], notes: '', usage: { input_tokens: 0, output_tokens: 0 } });
       AIChat.mount(chatIn(), hotelStore(), recorded.edit);
       typeInstruction('Rename the event RoomHeld to HoldPlaced');
 
@@ -184,7 +185,7 @@ describe('the chat of the AI panel', () => {
     });
 
     it('Ctrl-Enter in the instruction field sends one request', async () => {
-      const recorded = recordingEdit({ source: '', diff: '', notes: '', usage: { input_tokens: 0, output_tokens: 0 } });
+      const recorded = recordingEdit({ source: '', diff: '', changes: [], notes: '', usage: { input_tokens: 0, output_tokens: 0 } });
       AIChat.mount(chatIn(), hotelStore(), recorded.edit);
       typeInstruction('Rename the event RoomHeld to HoldPlaced');
 
@@ -195,7 +196,7 @@ describe('the chat of the AI panel', () => {
     });
 
     it('Enter alone sends nothing, and leaves the key to the field, which adds a line', async () => {
-      const recorded = recordingEdit({ source: '', diff: '', notes: '', usage: { input_tokens: 0, output_tokens: 0 } });
+      const recorded = recordingEdit({ source: '', diff: '', changes: [], notes: '', usage: { input_tokens: 0, output_tokens: 0 } });
       AIChat.mount(chatIn(), hotelStore(), recorded.edit);
       typeInstruction('Rename the event RoomHeld to HoldPlaced');
 
@@ -206,7 +207,7 @@ describe('the chat of the AI panel', () => {
     });
 
     it('a model with no open file sends no file name', async () => {
-      const recorded = recordingEdit({ source: '', diff: '', notes: '', usage: { input_tokens: 0, output_tokens: 0 } });
+      const recorded = recordingEdit({ source: '', diff: '', changes: [], notes: '', usage: { input_tokens: 0, output_tokens: 0 } });
       AIChat.mount(chatIn(), pageStore(HOTEL_SOURCE, null), recorded.edit);
       typeInstruction('Add a context for billing');
 
@@ -219,7 +220,7 @@ describe('the chat of the AI panel', () => {
     });
 
     it('the instruction stays in its field after Send', async () => {
-      const recorded = recordingEdit({ source: '', diff: '', notes: '', usage: { input_tokens: 0, output_tokens: 0 } });
+      const recorded = recordingEdit({ source: '', diff: '', changes: [], notes: '', usage: { input_tokens: 0, output_tokens: 0 } });
       AIChat.mount(chatIn(), hotelStore(), recorded.edit);
       typeInstruction('Add a context for billing');
 
@@ -232,7 +233,7 @@ describe('the chat of the AI panel', () => {
 
   describe('focus', () => {
     function focusLines() {
-      return shownText().filter((line) => /focus/i.test(line));
+      return shownText().filter((line) => /^focus\b/i.test(line));
     }
 
     it('sends the type and the label of the node whose detail panel is open at each Send as the focus, and no focus after the detail panel closes', async () => {
@@ -306,7 +307,7 @@ describe('the chat of the AI panel', () => {
     });
 
     it('an instruction of spaces and new lines keeps Send off, and Send, Cmd-Enter and Ctrl-Enter send nothing', async () => {
-      const recorded = recordingEdit({ source: '', diff: '', notes: '', usage: { input_tokens: 0, output_tokens: 0 } });
+      const recorded = recordingEdit({ source: '', diff: '', changes: [], notes: '', usage: { input_tokens: 0, output_tokens: 0 } });
       AIChat.mount(chatIn(), hotelStore(), recorded.edit);
       typeInstruction('   \n  ');
 
@@ -328,7 +329,7 @@ describe('the chat of the AI panel', () => {
       sendButton().click();
       await flush();
       const whileRunning = { disabled: sendButton().disabled, lines: chatLines() };
-      held.release({ source: '', diff: '', notes: '', usage: { input_tokens: 0, output_tokens: 0 } });
+      held.release({ source: '', diff: '', changes: [], notes: '', usage: { input_tokens: 0, output_tokens: 0 } });
       await flush();
 
       expect(whileRunning).toEqual({ disabled: true, lines: [expect.stringMatching(/model/i)] });
@@ -364,7 +365,7 @@ describe('the chat of the AI panel', () => {
     });
 
     it('after the answer, Send sends the instruction again', async () => {
-      const recorded = recordingEdit({ source: '', diff: '', notes: '', usage: { input_tokens: 0, output_tokens: 0 } });
+      const recorded = recordingEdit({ source: '', diff: '', changes: [], notes: '', usage: { input_tokens: 0, output_tokens: 0 } });
       AIChat.mount(chatIn(), hotelStore(), recorded.edit);
       typeInstruction('Add a context for billing');
 
@@ -436,12 +437,14 @@ describe('the chat of the AI panel', () => {
   });
 
   describe('a proposal', () => {
-    it('shows the notes of the model under a heading, then the diff, each line in its order and with its first character', async () => {
+    it('shows the notes of the model under a heading, then the list of changes, then the diff, each line in its order and with its first character', async () => {
       await sendFor(hotelProposal());
 
       expect(shownText()).toEqual([
         'Notes',
         HOTEL_NOTES,
+        'Changes',
+        expect.stringMatching(/no element/),
         'Diff',
         '@@ -1,4 +1,5 @@',
         ' emod = 1',
@@ -462,26 +465,26 @@ describe('the chat of the AI panel', () => {
 
       await sendFor(hotelProposal({ notes: markup, diff: '@@ -3,1 +3,1 @@\n-model "Hotel" {\n+  description = "' + markup + '"\n' }));
 
-      expect(shownText()).toEqual(['Notes', markup, 'Diff', '@@ -3,1 +3,1 @@', '-model "Hotel" {', '+  description = "' + markup + '"']);
+      expect(shownText()).toEqual(['Notes', markup, 'Changes', expect.stringMatching(/no element/), 'Diff', '@@ -3,1 +3,1 @@', '-model "Hotel" {', '+  description = "' + markup + '"']);
       expect(chatIn().querySelector('img, b')).toBeNull();
     });
 
     it('a proposal with empty notes says that the model gave no notes', async () => {
       await sendFor(hotelProposal({ notes: '' }));
 
-      expect(shownText().slice(0, 3)).toEqual(['Notes', 'The model gave no notes.', 'Diff']);
+      expect(shownText().slice(0, 3)).toEqual(['Notes', 'The model gave no notes.', 'Changes']);
     });
 
     it('a proposal with notes of spaces and new lines says that the model gave no notes', async () => {
       await sendFor(hotelProposal({ notes: '\n  \n' }));
 
-      expect(shownText().slice(0, 3)).toEqual(['Notes', 'The model gave no notes.', 'Diff']);
+      expect(shownText().slice(0, 3)).toEqual(['Notes', 'The model gave no notes.', 'Changes']);
     });
 
     it('a proposal with an empty diff says that it changes no line', async () => {
       await sendFor(hotelProposal({ diff: '' }));
 
-      expect(shownText()).toEqual(['Notes', HOTEL_NOTES, 'Diff', 'The proposal changes no line of the model source.']);
+      expect(shownText()).toEqual(['Notes', HOTEL_NOTES, 'Changes', expect.stringMatching(/no element/), 'Diff', 'The proposal changes no line of the model source.']);
     });
 
     it('an added line, a removed line, a line of context and the header of a hunk each have a style of their own', async () => {
@@ -543,6 +546,111 @@ describe('the chat of the AI panel', () => {
       await flush();
 
       expect(shownText()).toEqual(['the provider did not answer in 10m0s']);
+    });
+  });
+
+  describe('the list of changes', () => {
+    const EXTEND_HOLD_CHANGES = [
+      { action: 'added', kind: 'invariant', name: 'HoldExtendedOnce', in_focus: true },
+      { action: 'added', kind: 'slice', name: 'Extend a Hold', in_focus: true },
+      { action: 'added', kind: 'command', name: 'ExtendHold', in_focus: true },
+      { action: 'added', kind: 'event', name: 'HoldExtended', in_focus: true },
+      { action: 'added', kind: 'spec', name: 'extends an outstanding hold', in_focus: true },
+      { action: 'added', kind: 'spec', name: 'refuses a second extension', in_focus: true },
+    ];
+
+    const CHANGES_IN_TWO_CONTEXTS = [
+      { action: 'added', kind: 'invariant', name: 'HoldExtendedOnce', in_focus: true },
+      { action: 'changed', kind: 'command', name: 'VoidInvoice', in_focus: false },
+      { action: 'changed', kind: 'command', name: 'ReserveRoom', in_focus: true },
+      { action: 'removed', kind: 'event', name: 'InvoiceVoided', in_focus: false },
+    ];
+
+    function sendWithFocusFor(changes) {
+      const store = hotelStore();
+      openDetailPanelOf(store, ROOM_HELD);
+
+      return sendFor(hotelProposal({ changes: changes }), store);
+    }
+
+    function changesSection() {
+      const shown = shownText();
+      const start = shown.findIndex((line) => /^changes\b/i.test(line));
+
+      return start < 0 ? [] : shown.slice(start, shown.indexOf('Diff'));
+    }
+
+    function changeLine(pattern) {
+      return [...chatIn().querySelectorAll('div')].find((line) => line.children.length === 0 && pattern.test(line.textContent));
+    }
+
+    it('an added invariant HoldExtendedOnce, an added slice Extend a Hold and its children show with no mark, under a heading that says that all are in focus', async () => {
+      await sendWithFocusFor(EXTEND_HOLD_CHANGES);
+
+      const [heading, ...lines] = changesSection();
+      expect({ heading: heading, lines: lines }).toEqual({
+        heading: expect.stringMatching(/all in focus/i),
+        lines: [
+          expect.stringMatching(/added.*invariant.*HoldExtendedOnce/),
+          expect.stringMatching(/added.*slice "Extend a Hold"/),
+          expect.stringMatching(/added.*command.*ExtendHold/),
+          expect.stringMatching(/added.*event.*HoldExtended/),
+          expect.stringMatching(/added.*spec "extends an outstanding hold"/),
+          expect.stringMatching(/added.*spec "refuses a second extension"/),
+        ],
+      });
+      expect(lines.filter((line) => /outside/i.test(line))).toEqual([]);
+    });
+
+    it('a change outside the focus carries a mark in its text, and the heading counts the changes outside the focus', async () => {
+      await sendWithFocusFor(CHANGES_IN_TWO_CONTEXTS);
+
+      const [heading, ...lines] = changesSection();
+      expect({ heading: heading, marked: lines.map((line) => /outside the focus/i.test(line)) }).toEqual({
+        heading: expect.stringMatching(/\b2 outside the focus/i),
+        marked: [false, true, false, true],
+      });
+    });
+
+    it('a change outside the focus has a style of its own, which the changes outside the focus share', async () => {
+      await sendWithFocusFor(CHANGES_IN_TWO_CONTEXTS);
+
+      const styleOf = (pattern) => {
+        const style = getComputedStyle(changeLine(pattern));
+
+        return style.color + ' ' + style.fontWeight;
+      };
+      const inFocus = [styleOf(/HoldExtendedOnce/), styleOf(/ReserveRoom/)];
+      const outside = [styleOf(/VoidInvoice/), styleOf(/InvoiceVoided/)];
+      expect({ inFocusShared: inFocus[0] === inFocus[1], outsideShared: outside[0] === outside[1], apart: inFocus[0] !== outside[0] }).toEqual({
+        inFocusShared: true,
+        outsideShared: true,
+        apart: true,
+      });
+    });
+
+    it('removed and changed elements show their action', async () => {
+      await sendWithFocusFor(CHANGES_IN_TWO_CONTEXTS);
+
+      expect(changesSection().slice(1)).toEqual([
+        expect.stringMatching(/added.*invariant.*HoldExtendedOnce/),
+        expect.stringMatching(/changed.*command.*VoidInvoice/),
+        expect.stringMatching(/changed.*command.*ReserveRoom/),
+        expect.stringMatching(/removed.*event.*InvoiceVoided/),
+      ]);
+    });
+
+    it('a proposal with no change says that it changes no element', async () => {
+      await sendWithFocusFor([]);
+
+      expect(changesSection()).toEqual([expect.stringMatching(/^changes$/i), expect.stringMatching(/no element/)]);
+    });
+
+    it('the heading of the changes of a call with no focus names no focus', async () => {
+      await sendFor(hotelProposal({ changes: EXTEND_HOLD_CHANGES }));
+
+      const [heading, ...lines] = changesSection();
+      expect({ heading: heading, lines: lines.length }).toEqual({ heading: expect.not.stringMatching(/focus/i), lines: 6 });
     });
   });
 

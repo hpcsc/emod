@@ -259,6 +259,7 @@ func TestServiceWireKeys(t *testing.T) {
 		read := fieldsReadBy(t, "../frontend/desktop/ai-chat.js", `\bchange`)
 
 		require.NotEmpty(t, written, "ai_service.go must tag the fields of a change it puts on the wire")
+		require.NotEmpty(t, read, "ai-chat.js must read the action, the kind, the name and the focus off a change")
 		require.Subset(t, written, read,
 			"ai-chat.js reads a field of a change that ai_service.go does not write")
 	})

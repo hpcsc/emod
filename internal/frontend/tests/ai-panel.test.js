@@ -47,7 +47,7 @@ function hotelStore() {
 }
 
 function proposalAnswer() {
-  return { source: HOTEL_SOURCE, diff: '', added: [], removed: [], converged: true, attempts: 1, notes: '', usage: { input_tokens: 14210, output_tokens: 5120 } };
+  return { source: HOTEL_SOURCE, diff: '', changes: [], added: [], removed: [], converged: true, attempts: 1, notes: '', usage: { input_tokens: 14210, output_tokens: 5120 } };
 }
 
 function recordingService(editAnswer, statusAnswer) {

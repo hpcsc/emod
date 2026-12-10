@@ -114,7 +114,7 @@
     },
     {
       "n": 6,
-      "done": false,
+      "done": true,
       "title": "Show the list of changes before the diff, with each change outside the focus marked",
       "language": "JavaScript",
       "testable": true,

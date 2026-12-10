@@ -294,12 +294,13 @@ shows, not only its colour, and the heading of the list says how many changes ar
 that all are in focus. A proposal with no change says that it changes no element.
 
 **Acceptance Criteria:**
-- [ ] The worked example's two changes show as an added invariant `HoldExtendedOnce` and an added slice
-  `Extend a Hold`, with no mark, under a heading that says that all are in focus.
-- [ ] A change outside the focus carries a mark in its text and a style of its own, which a computed style
+- [x] The six changes of the worked example show as an added invariant `HoldExtendedOnce`, an added slice
+  `Extend a Hold`, and its command `ExtendHold`, its event `HoldExtended` and its two specs, with no mark,
+  under a heading that says that all are in focus.
+- [x] A change outside the focus carries a mark in its text and a style of its own, which a computed style
   shows, and the heading counts it.
-- [ ] Removed and changed elements show their action.
-- [ ] In the built app with a stand-in OpenAI chat server on port 11434 and the event `RoomHeld` selected,
+- [x] Removed and changed elements show their action.
+- [x] In the built app with a stand-in OpenAI chat server on port 11434 and the event `RoomHeld` selected,
   the list shows between the notes and the diff of the open panel, on the screen.
 
 **Affected Files/Modules:**

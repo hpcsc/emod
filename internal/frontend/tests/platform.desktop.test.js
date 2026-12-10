@@ -1586,7 +1586,7 @@ describe('a Send in the AI panel', () => {
   }
 
   beforeEach(async () => {
-    stub.answers.Edit = JSON.stringify({ source: HOTEL_SOURCE, diff: '', added: [], removed: [], converged: true, attempts: 1, notes: '', usage: { input_tokens: 14210, output_tokens: 5120 } });
+    stub.answers.Edit = JSON.stringify({ source: HOTEL_SOURCE, diff: '', changes: [], added: [], removed: [], converged: true, attempts: 1, notes: '', usage: { input_tokens: 14210, output_tokens: 5120 } });
     await mountWithStatus(configuredStatus());
     await requestPanel();
   });
@@ -1637,6 +1637,7 @@ describe('a Send in the AI panel', () => {
     stub.answers.Edit = JSON.stringify({
       source: 'emod = 1\n\nmodel "Hotel Group" {\n}\n',
       diff: '@@ -3,1 +3,1 @@\n-model "Hotel" {\n+model "Hotel Group" {\n',
+      changes: [],
       added: [],
       removed: [],
       converged: true,
@@ -1664,6 +1665,7 @@ describe('a Send in the AI panel', () => {
     stub.answers.Edit = JSON.stringify({
       source: 'emod = 1\n\nmodel "Hotel Group" {\n}\n',
       diff: '@@ -3,1 +3,1 @@\n-model "Hotel" {\n+model "Hotel Group" {\n',
+      changes: [],
       added: [],
       removed: [],
       converged: true,
@@ -2044,7 +2046,7 @@ describe('the shell asking for the AI settings', () => {
       it('keeps the tokens of the session after a Check, which shows its own tokens', async () => {
         await mountWithStatus(configuredStatus());
         await requestPanel();
-        stub.answers.Edit = JSON.stringify({ source: '', diff: '', added: [], removed: [], converged: true, attempts: 1, notes: '', usage: { input_tokens: 14210, output_tokens: 5120 } });
+        stub.answers.Edit = JSON.stringify({ source: '', diff: '', changes: [], added: [], removed: [], converged: true, attempts: 1, notes: '', usage: { input_tokens: 14210, output_tokens: 5120 } });
         sendInstruction('Add a context for billing');
         await flush();
         stub.answers.Settings = JSON.stringify(settingsAnswer('llama3.1'));

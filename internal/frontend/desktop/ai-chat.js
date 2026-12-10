@@ -65,6 +65,18 @@ const STYLE = `
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
+.ai-chat-changes {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.ai-chat-change {
+  overflow-wrap: anywhere;
+}
+.ai-chat-change-outside {
+  color: #9a4d00;
+  font-weight: 600;
+}
 .ai-chat-diff {
   overflow-x: auto;
   border: 1px solid #d0d0d0;
@@ -223,6 +235,9 @@ function proposalView(proposal, focus, reject) {
   const notes = proposal.notes.trim();
   view.appendChild(element('p', { className: 'ai-chat-notes', textContent: notes || 'The model gave no notes.' }));
 
+  view.appendChild(element('h3', { textContent: changesHeading(proposal.changes, focus) }));
+  view.appendChild(changesView(proposal.changes));
+
   const decision = element('div', { className: 'ai-chat-actions' });
   const rejectButton = element('button', { type: 'button', textContent: 'Reject' });
   rejectButton.addEventListener('click', reject);
@@ -233,6 +248,35 @@ function proposalView(proposal, focus, reject) {
   view.appendChild(diffView(proposal.diff));
 
   return view;
+}
+
+function changesHeading(changes, focus) {
+  if (!focus || changes.length === 0) {
+    return 'Changes';
+  }
+  const outside = changes.filter(function(change) { return !change.in_focus; }).length;
+
+  return outside === 0 ? 'Changes (all in focus)' : 'Changes (' + outside + ' outside the focus)';
+}
+
+function changesView(changes) {
+  if (changes.length === 0) {
+    return element('p', { textContent: 'The proposal changes no element of the model.' });
+  }
+
+  const list = element('div', { className: 'ai-chat-changes' });
+  changes.forEach(function(change) {
+    const text = change.action + ' ' + change.kind + ' ' + shownName(change.name);
+    list.appendChild(change.in_focus
+      ? element('div', { className: 'ai-chat-change', textContent: text })
+      : element('div', { className: 'ai-chat-change ai-chat-change-outside', textContent: text + ' (outside the focus)' }));
+  });
+
+  return list;
+}
+
+function shownName(name) {
+  return /\s/.test(name) ? '"' + name + '"' : name;
 }
 
 function diffView(diff) {
