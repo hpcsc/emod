@@ -24,7 +24,7 @@
     },
     {
       "n": 2,
-      "done": false,
+      "done": true,
       "title": "Converge the repair loop against a baseline, and keep the last answer",
       "language": "Go",
       "testable": true,

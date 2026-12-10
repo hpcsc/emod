@@ -168,15 +168,15 @@ also when the loop does not converge. Without a baseline the loop, its feedback 
 they are.
 
 **Acceptance Criteria:**
-- [ ] With a baseline that holds the findings of a source, an answer of that source converges at attempt 1,
+- [x] With a baseline that holds the findings of a source, an answer of that source converges at attempt 1,
   and the outcome reports no diagnostic.
-- [ ] An answer that adds one warning to the baseline goes back to the model with that warning and with no
+- [x] An answer that adds one warning to the baseline goes back to the model with that warning and with no
   diagnostic of the baseline; the next answer, which removes the warning, converges at attempt 2.
-- [ ] An answer that removes a finding of the baseline and adds none converges.
-- [ ] Each attempt reports the diagnostics that its source adds to the baseline.
-- [ ] `Outcome.Answer` is the whole text of the last answer, with its fenced block and the text around it,
+- [x] An answer that removes a finding of the baseline and adds none converges.
+- [x] Each attempt reports the diagnostics that its source adds to the baseline.
+- [x] `Outcome.Answer` is the whole text of the last answer, with its fenced block and the text around it,
   also after the last attempt of a loop that does not converge.
-- [ ] Each leaf of `TestGenerate` that exists passes unchanged, and `TestAI` passes with no change.
+- [x] Each leaf of `TestGenerate` that exists passes unchanged, and `TestAI` passes with no change.
 
 **Affected Files/Modules:**
 - `internal/llm/repair/repair.go` — `WithBaseline`, the field `Answer` of `Outcome`, the feedback with a

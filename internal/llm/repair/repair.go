@@ -19,6 +19,12 @@ type Outcome struct {
 	Attempts    int
 	Diagnostics []*diagnostic.Entry
 	Usage       llm.Usage
+	answer      string
+}
+
+func (o Outcome) Notes() string {
+	before, _, after, _ := fencedBlock(o.answer)
+	return strings.TrimSpace(strings.TrimSpace(before) + "\n\n" + strings.TrimSpace(after))
 }
 
 type Attempt struct {
@@ -32,11 +38,22 @@ type Option func(*options)
 
 type options struct {
 	progress func(Attempt)
+	failing  func(checked []*diagnostic.Entry) []*diagnostic.Entry
+	feedback func(failing []*diagnostic.Entry) string
 }
 
 func WithProgress(report func(Attempt)) Option {
 	return func(o *options) {
 		o.progress = report
+	}
+}
+
+func WithBaseline(baseline []*diagnostic.Entry) Option {
+	return func(o *options) {
+		o.failing = func(checked []*diagnostic.Entry) []*diagnostic.Entry {
+			return diagnostic.Added(baseline, checked)
+		}
+		o.feedback = baselineFeedback
 	}
 }
 
@@ -46,7 +63,11 @@ func Generate(ctx context.Context, model llm.Model, request llm.GenerateRequest,
 		return Outcome{}, fmt.Errorf("the attempt bound must be at least 1, got %d", maxAttempts)
 	}
 
-	settings := options{progress: func(Attempt) {}}
+	settings := options{
+		progress: func(Attempt) {},
+		failing:  func(checked []*diagnostic.Entry) []*diagnostic.Entry { return checked },
+		feedback: checkFeedback,
+	}
 	for _, opt := range opts {
 		opt(&settings)
 	}
@@ -62,8 +83,9 @@ func Generate(ctx context.Context, model llm.Model, request llm.GenerateRequest,
 		}
 
 		outcome.Attempts++
+		outcome.answer = response.Text
 		outcome.Source = sourceOf(response.Text)
-		outcome.Diagnostics = check(outcome.Source)
+		outcome.Diagnostics = settings.failing(check(outcome.Source))
 		settings.progress(Attempt{Number: outcome.Attempts, MaxAttempts: maxAttempts, Diagnostics: outcome.Diagnostics, Usage: response.Usage})
 		if len(outcome.Diagnostics) == 0 {
 			outcome.Converged = true
@@ -72,7 +94,7 @@ func Generate(ctx context.Context, model llm.Model, request llm.GenerateRequest,
 
 		request.Messages = append(request.Messages,
 			llm.Message{Role: "assistant", Content: response.Text},
-			llm.Message{Role: "user", Content: feedback(outcome.Diagnostics)},
+			llm.Message{Role: "user", Content: settings.feedback(outcome.Diagnostics)},
 		)
 	}
 
@@ -92,17 +114,25 @@ func check(source string) []*diagnostic.Entry {
 }
 
 func sourceOf(text string) string {
-	_, fenced, found := strings.Cut(text, "```")
+	_, source, _, found := fencedBlock(text)
 	if !found {
 		return text
 	}
-
-	_, body, _ := strings.Cut(fenced, "\n")
-	source, _, _ := strings.Cut(body, "```")
 	return source
 }
 
-func feedback(diagnostics []*diagnostic.Entry) string {
+func fencedBlock(text string) (before, source, after string, found bool) {
+	before, fenced, found := strings.Cut(text, "```")
+	if !found {
+		return "", "", "", false
+	}
+
+	_, body, _ := strings.Cut(fenced, "\n")
+	source, after, _ = strings.Cut(body, "```")
+	return before, source, after, true
+}
+
+func checkFeedback(diagnostics []*diagnostic.Entry) string {
 	var builder strings.Builder
 	builder.WriteString("The emod source you returned does not pass the checks. They report:\n")
 	for _, entry := range diagnostics {
@@ -110,5 +140,16 @@ func feedback(diagnostics []*diagnostic.Entry) string {
 		builder.WriteString("\n")
 	}
 	builder.WriteString("Return the whole corrected emod source and nothing else.")
+	return builder.String()
+}
+
+func baselineFeedback(added []*diagnostic.Entry) string {
+	var builder strings.Builder
+	builder.WriteString("The emod source you returned has diagnostics that the source before the change did not have. The checks report:\n")
+	for _, entry := range added {
+		builder.WriteString(entry.String())
+		builder.WriteString("\n")
+	}
+	builder.WriteString("Correct them, and return the whole corrected emod source in one fenced code block.")
 	return builder.String()
 }

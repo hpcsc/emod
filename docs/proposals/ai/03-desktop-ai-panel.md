@@ -155,8 +155,8 @@ that the change adds, removes or changes. The list shows a person what changed b
 diff. A change outside the focus is marked, because it is the change that a person does not expect.
 
 **The notes.** The prompt asks the model for its assumptions and its open questions, in text outside the
-fenced source. `repair.Outcome` gets an `Answer` field with the text of the last answer, so that
-`internal/ai/edit` can read the notes. The notes are the questions for the workshop.
+fenced source. `repair.Outcome` gets a `Notes` method that gives the text of the last answer outside its
+fenced block, so that `internal/ai/edit` can read the notes. The notes are the questions for the workshop.
 
 **The diff.** A new package, `internal/textdiff`, gives a unified line diff. It is a small Myers diff with no
 new dependency. `emod ai specs` in [05](./05-spec-suggestions.md) uses it too.
@@ -435,7 +435,7 @@ platform function `mountAIPanel`, the panel header, and the `build:desktop` step
 **Phase 2: review (S).** `AIService.Review` and the Review button, on top of `internal/ai/review` from
 [02](./02-semantic-model-review.md). Findings in the diagnostics panel and marks on the diagram.
 
-**Phase 3: edit and ask (L).** `internal/ai/edit`, `repair.WithBaseline`, `repair.Outcome.Answer`,
+**Phase 3: edit and ask (L).** `internal/ai/edit`, `repair.WithBaseline`, `repair.Outcome.Notes`,
 `internal/textdiff`, the list of changes from the AST, `AIService.Edit` and `AIService.Ask`. In the page:
 the chat, the diff view, Accept, Reject, Undo, Cancel, `ai:apply` in `viewer.js`, and the out-of-date
 check. Tests in Go use `llm.Fake` for the paths that converge, that add a warning and that never

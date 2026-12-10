@@ -21,6 +21,8 @@ var (
 	cleanSource       = test.BillingPayments
 	unparseableSource = test.Unparseable
 	invalidSource     = strings.Replace(test.BillingPayments, "TakePayment -> PaymentTaken", "TakePayment -> PaymentRefunded", 1)
+	warnedSource      = strings.ReplaceAll(test.BillingPayments, "PaymentTaken", "PaymentUpdated")
+	twiceWarnedSource = strings.ReplaceAll(warnedSource, "TakePayment", "PaymentProcessed")
 )
 
 func newRequest() llm.GenerateRequest {
@@ -33,6 +35,25 @@ func newRequest() llm.GenerateRequest {
 
 func answer(text string) llm.Response {
 	return llm.Response{Text: text, Usage: llm.Usage{InputTokens: 1, OutputTokens: 1}}
+}
+
+func withRule(entries []*diagnostic.Entry, rule string) []*diagnostic.Entry {
+	var matching []*diagnostic.Entry
+	for _, entry := range entries {
+		if entry.RuleName == rule {
+			matching = append(matching, entry)
+		}
+	}
+	return matching
+}
+
+func notesOf(t *testing.T, text string) string {
+	t.Helper()
+
+	outcome, err := repair.Generate(context.Background(), llm.NewFake(answer(text)), newRequest(), 1)
+	require.NoError(t, err)
+
+	return outcome.Notes()
 }
 
 func TestGenerate(t *testing.T) {
@@ -295,6 +316,145 @@ func TestGenerate(t *testing.T) {
 			_, err := repair.Generate(context.Background(), model, newRequest(), 3)
 
 			require.ErrorIs(t, err, unavailable)
+		})
+	})
+
+	t.Run("baseline", func(t *testing.T) {
+		t.Run("an answer that keeps the diagnostics of the baseline converges at attempt 1 and reports no diagnostic", func(t *testing.T) {
+			baseline := oracle.Check(warnedSource, "billing.emod")
+			require.NotEmpty(t, baseline)
+			model := llm.NewFake(answer(warnedSource))
+
+			outcome, err := repair.Generate(context.Background(), model, newRequest(), 3, repair.WithBaseline(baseline))
+			require.NoError(t, err)
+
+			require.True(t, outcome.Converged)
+			require.Equal(t, 1, outcome.Attempts)
+			require.Equal(t, warnedSource, outcome.Source)
+			require.Empty(t, outcome.Diagnostics)
+		})
+
+		t.Run("an answer that removes a diagnostic of the baseline and adds none converges", func(t *testing.T) {
+			model := llm.NewFake(answer(cleanSource))
+
+			outcome, err := repair.Generate(context.Background(), model, newRequest(), 3, repair.WithBaseline(oracle.Check(warnedSource, "billing.emod")))
+			require.NoError(t, err)
+
+			require.True(t, outcome.Converged)
+			require.Equal(t, 1, outcome.Attempts)
+			require.Empty(t, outcome.Diagnostics)
+		})
+
+		t.Run("sends an answer that adds a warning back with that warning and with no diagnostic of the baseline", func(t *testing.T) {
+			baseline := oracle.Check(warnedSource, "billing.emod")
+			added := withRule(oracle.Check(twiceWarnedSource, "generated.emod"), "command-past-tense")
+			require.Len(t, added, 1)
+			model := llm.NewFake(answer(twiceWarnedSource), answer(warnedSource))
+
+			outcome, err := repair.Generate(context.Background(), model, newRequest(), 3, repair.WithBaseline(baseline))
+			require.NoError(t, err)
+
+			require.True(t, outcome.Converged)
+			require.Equal(t, 2, outcome.Attempts)
+			feedback := model.Requests()[1].Messages[2]
+			require.Equal(t, "user", feedback.Role)
+			require.Contains(t, feedback.Content, added[0].String())
+			for _, entry := range baseline {
+				require.NotContains(t, feedback.Content, entry.Message)
+			}
+		})
+
+		t.Run("names in the feedback each diagnostic that an answer adds to the baseline", func(t *testing.T) {
+			checked := oracle.Check(twiceWarnedSource, "generated.emod")
+			require.Len(t, checked, 2)
+			model := llm.NewFake(answer(twiceWarnedSource), answer(cleanSource))
+
+			_, err := repair.Generate(context.Background(), model, newRequest(), 3, repair.WithBaseline(oracle.Check(cleanSource, "billing.emod")))
+			require.NoError(t, err)
+
+			feedback := model.Requests()[1].Messages[2].Content
+			for _, entry := range checked {
+				require.Contains(t, feedback, entry.String())
+			}
+		})
+
+		t.Run("does not tell the model to leave out the text around the source", func(t *testing.T) {
+			model := llm.NewFake(answer(twiceWarnedSource), answer(warnedSource))
+
+			_, err := repair.Generate(context.Background(), model, newRequest(), 3, repair.WithBaseline(oracle.Check(warnedSource, "billing.emod")))
+			require.NoError(t, err)
+
+			require.NotContains(t, model.Requests()[1].Messages[2].Content, "nothing else")
+		})
+
+		t.Run("reports for each attempt the diagnostics that its source adds to the baseline", func(t *testing.T) {
+			added := withRule(oracle.Check(twiceWarnedSource, "generated.emod"), "command-past-tense")
+			model := llm.NewFake(
+				llm.Response{Text: twiceWarnedSource, Usage: llm.Usage{InputTokens: 100, OutputTokens: 20}},
+				llm.Response{Text: warnedSource, Usage: llm.Usage{InputTokens: 50, OutputTokens: 7}},
+			)
+			var attempts []repair.Attempt
+
+			_, err := repair.Generate(context.Background(), model, newRequest(), 3,
+				repair.WithBaseline(oracle.Check(warnedSource, "billing.emod")),
+				repair.WithProgress(func(attempt repair.Attempt) { attempts = append(attempts, attempt) }))
+
+			require.NoError(t, err)
+			require.Equal(t, []repair.Attempt{
+				{Number: 1, MaxAttempts: 3, Diagnostics: added, Usage: llm.Usage{InputTokens: 100, OutputTokens: 20}},
+				{Number: 2, MaxAttempts: 3, Diagnostics: nil, Usage: llm.Usage{InputTokens: 50, OutputTokens: 7}},
+			}, attempts)
+		})
+
+		t.Run("reports the diagnostics that the last source adds to the baseline when no answer converges", func(t *testing.T) {
+			added := withRule(oracle.Check(twiceWarnedSource, "generated.emod"), "command-past-tense")
+			model := llm.NewFake(answer(twiceWarnedSource), answer(twiceWarnedSource))
+
+			outcome, err := repair.Generate(context.Background(), model, newRequest(), 2, repair.WithBaseline(oracle.Check(warnedSource, "billing.emod")))
+			require.NoError(t, err)
+
+			require.False(t, outcome.Converged)
+			require.Equal(t, added, outcome.Diagnostics)
+		})
+	})
+
+	t.Run("notes", func(t *testing.T) {
+		t.Run("the text before the fenced block of the answer is the notes, without the spaces around it", func(t *testing.T) {
+			require.Equal(t, "I assumed that the currency is an ISO code.",
+				notesOf(t, "\n  I assumed that the currency is an ISO code.  \n\n```hcl\n"+cleanSource+"```\n"))
+		})
+
+		t.Run("the text after the fenced block of the answer is the notes, without the spaces around it", func(t *testing.T) {
+			require.Equal(t, "Decide if a payment can change its currency.",
+				notesOf(t, "```hcl\n"+cleanSource+"```\nDecide if a payment can change its currency.\n\n"))
+		})
+
+		t.Run("the text before and after the fenced block of the answer are the notes, as two paragraphs", func(t *testing.T) {
+			require.Equal(t, "I assumed an ISO code.\n\nDecide on a default.",
+				notesOf(t, "I assumed an ISO code.\n```hcl\n"+cleanSource+"```\nDecide on a default.\n"))
+		})
+
+		t.Run("an answer with no fenced block has empty notes, because the whole answer is the source", func(t *testing.T) {
+			require.Empty(t, notesOf(t, cleanSource))
+		})
+
+		t.Run("come from the last answer", func(t *testing.T) {
+			model := llm.NewFake(answer("The first try.\n```hcl\n"+unparseableSource+"```\n"), answer("I kept one slice.\n```hcl\n"+cleanSource+"```\n"))
+
+			outcome, err := repair.Generate(context.Background(), model, newRequest(), 3)
+			require.NoError(t, err)
+
+			require.Equal(t, "I kept one slice.", outcome.Notes())
+		})
+
+		t.Run("come from the last answer of a loop that does not converge", func(t *testing.T) {
+			model := llm.NewFake(answer("The first try.\n```hcl\n"+unparseableSource+"```\n"), answer("The second try.\n```hcl\n"+invalidSource+"```\n"))
+
+			outcome, err := repair.Generate(context.Background(), model, newRequest(), 2)
+			require.NoError(t, err)
+
+			require.False(t, outcome.Converged)
+			require.Equal(t, "The second try.", outcome.Notes())
 		})
 	})
 }
