@@ -11,6 +11,16 @@ event-modeling anti-patterns and renders them as diagrams.
 ## Install
 
 ```sh
+sh <(curl -fsSL https://raw.githubusercontent.com/hpcsc/emod/main/scripts/install.sh)
+```
+
+The installer needs `curl`, `jq`, `tar` and `gzip`. It asks for the release channel, the version
+and the install directory. The defaults install the latest stable release to `~/.local/bin`.
+`--channel` and `--dir` give the answers on the command line.
+
+With Go:
+
+```sh
 go install github.com/hpcsc/emod/cmd/emod@latest
 ```
 
