@@ -96,7 +96,7 @@ vi.mock('../static/platform.js', () => ({
     externalChangeAsked.push(name);
     return externalChangeAnswerer ? externalChangeAnswerer() : Promise.resolve(externalChangeAnswer);
   }),
-  mountAiPanel: vi.fn(),
+  mountAIPanel: vi.fn(),
   onFileOpened: vi.fn((handler) => { deliverFile = handler; }),
   onFilesDropped: vi.fn((handler) => { deliverDroppedFiles = handler; }),
   droppedFiles: vi.fn((dataTransfer) => Array.from(dataTransfer.files).map((file) => ({
@@ -4513,13 +4513,13 @@ describe('what the viewer says it has opened', () => {
 
 describe('the AI panel', () => {
   it('asks the host one time to mount the AI panel as the page starts, with the store that holds the page', async () => {
-    platform.mountAiPanel.mockClear();
+    platform.mountAIPanel.mockClear();
     let svgAtMount = null;
-    platform.mountAiPanel.mockImplementationOnce((store) => { svgAtMount = store.dom.svg; });
+    platform.mountAIPanel.mockImplementationOnce((store) => { svgAtMount = store.dom.svg; });
 
     await startEmpty();
 
-    expect({ calls: platform.mountAiPanel.mock.calls.length, svg: svgAtMount })
+    expect({ calls: platform.mountAIPanel.mock.calls.length, svg: svgAtMount })
       .toEqual({ calls: 1, svg: document.getElementById('diagram-canvas') });
   });
 });
@@ -7339,7 +7339,7 @@ describe('the platform seam has one contract', () => {
 
   it('names every host operation the shared modules reach for', () => {
     expect(contract).toEqual(
-      ['applyDiagram', 'droppedFiles', 'exportEmod', 'initialState', 'isReady', 'mountAiPanel', 'onFileOpened', 'onFilesDropped',
+      ['applyDiagram', 'droppedFiles', 'exportEmod', 'initialState', 'isReady', 'mountAIPanel', 'onFileOpened', 'onFilesDropped',
        'onLeaveRequested', 'onOpenFileChanged', 'onSaveRequested', 'parseEmod', 'ready', 'rememberOpenedFile',
        'resolveExternalChange', 'resolveUnsavedEdits', 'saveFile', 'setWindowModified', 'setWindowTitle', 'tokenizeEmod', 'watchOpenFile'],
     );

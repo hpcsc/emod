@@ -108,8 +108,8 @@ registers it with `application.NewService`, as it registers `ModelService` and `
 ### The page side
 
 - **The platform seam.** The platform contract in `internal/frontend/static/platform.js` gets one more
-  function, `mountAiPanel(store)`. `platform.browser.js` exports a function that does nothing.
-  `platform.desktop.js` imports the panel module and mounts the panel. `viewer.js` calls `mountAiPanel`
+  function, `mountAIPanel(store)`. `platform.browser.js` exports a function that does nothing.
+  `platform.desktop.js` imports the panel module and mounts the panel. `viewer.js` calls `mountAIPanel`
   once, at start.
 - **The panel module.** `ai-panel.js` lives in `internal/frontend/desktop/`, next to `platform.desktop.js`.
   `build:web` copies `internal/frontend/static/` and `embed.go` embeds it, so a module in that directory
@@ -328,7 +328,7 @@ sets `EMOD_AI_KEY_STORE=file`, which makes emod use only the file.
 | `ai:progress` | Event from Go | `{ call, attempt, maxAttempts, added }` for each attempt of a loop |
 | `ai:panel-requested`, `ai:review-requested`, `ai:settings-requested`, `ai:new-model-requested`, `ai:undo-requested` | Events from the menu | The menu items of the AI menu and of File |
 | `ai:apply` | Event on `bus.js` | `{ source }`. `viewer.js` applies it with `renderPanelSource`. |
-| `mountAiPanel(store)` | Platform function | Mounts the panel in the desktop app; does nothing in the web viewer |
+| `mountAIPanel(store)` | Platform function | Mounts the panel in the desktop app; does nothing in the web viewer |
 
 ### Menus and keys
 
@@ -428,7 +428,7 @@ After the group accepts it, the facilitator clicks Review Model, then saves with
 
 **Phase 1: settings and status (S).** `desktop.AIService` with `Status`, `Settings`, `SaveSettings` and
 `CheckSettings`. The key store of [Key storage](#key-storage). The settings dialog, the AI menu, the
-platform function `mountAiPanel`, the panel header, and the `build:desktop` step that copies
+platform function `mountAIPanel`, the panel header, and the `build:desktop` step that copies
 `ai-panel.js`. `Status` reuses the work of `emod ai status`. The phase depends on the provider work of
 [00](completed/00-llm-foundation.md) for the `openai` provider.
 
@@ -476,7 +476,7 @@ Given-When-Then cards.
   before the first call of a session. A team with confidential models uses a local server through the
   `openai` provider.
 - **AI code reaches the web viewer.** The panel module lives outside `internal/frontend/static/`, and the
-  browser implementation of `mountAiPanel` does nothing. A unit test can check that `build:web` copies no
+  browser implementation of `mountAIPanel` does nothing. A unit test can check that `build:web` copies no
   file from `internal/frontend/desktop/`.
 
 ## Open Questions

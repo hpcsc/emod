@@ -88,7 +88,7 @@ function notConfiguredStatus() {
 async function mountWithStatus(status) {
   aiPanelPage();
   stub.answers.Status = JSON.stringify(status);
-  await desktop.mountAiPanel({ dom: {} });
+  await desktop.mountAIPanel({ dom: {} });
 }
 
 function requestPanel() {
@@ -1472,7 +1472,7 @@ describe('mounting the AI panel', () => {
   it('adds the AI panel beside the diagram, closed', () => {
     aiPanelPage();
 
-    desktop.mountAiPanel({ dom: {} });
+    desktop.mountAIPanel({ dom: {} });
 
     const panels = [...document.querySelectorAll('aside')];
     expect(panels.map((panel) => ({

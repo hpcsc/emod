@@ -244,7 +244,7 @@ describe('mounting the AI panel', () => {
     document.body.innerHTML = '<header></header><div id="canvas-container"></div><div id="stats"></div>';
     const before = { body: document.body.innerHTML, head: document.head.innerHTML };
 
-    browser.mountAiPanel({ dom: {} });
+    browser.mountAIPanel({ dom: {} });
 
     expect({ body: document.body.innerHTML, head: document.head.innerHTML }).toEqual(before);
   });
