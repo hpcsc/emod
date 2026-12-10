@@ -213,13 +213,13 @@ diff is minimal: a line that both texts keep, in the same order, never shows as 
 Equal texts answer an empty text. The package adds no module to `go.mod`.
 
 **Acceptance Criteria:**
-- [ ] One line added in the middle of a ten-line text answers one hunk with three lines of context on each
+- [x] One line added in the middle of a ten-line text answers one hunk with three lines of context on each
   side and the start and the count of both texts in its header.
-- [ ] Two changes with seven unchanged lines between them answer two hunks; two changes with six answer one.
-- [ ] A change in the first line and a change in the last line answer hunks with the context that exists.
-- [ ] A replaced line answers a `-` line and a `+` line.
-- [ ] Equal texts answer an empty text; an empty `before` answers each line of `after` as added.
-- [ ] `go mod tidy -diff` reports nothing.
+- [x] Two changes with seven unchanged lines between them answer two hunks; two changes with six answer one.
+- [x] A change in the first line and a change in the last line answer hunks with the context that exists.
+- [x] A replaced line answers a `-` line and a `+` line.
+- [x] Equal texts answer an empty text; an empty `before` answers each line of `after` as added.
+- [x] `go mod tidy -diff` reports nothing.
 
 **Affected Files/Modules:**
 - `internal/textdiff/textdiff.go` — new

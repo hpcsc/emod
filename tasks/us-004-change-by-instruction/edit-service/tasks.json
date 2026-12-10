@@ -48,7 +48,7 @@
     },
     {
       "n": 3,
-      "done": false,
+      "done": true,
       "title": "Write the unified line diff of two texts",
       "language": "Go",
       "testable": true,
