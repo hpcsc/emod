@@ -333,6 +333,20 @@ describe('the chat of the AI panel', () => {
       expect({ disabled: sendButton().disabled, lines: chatLines() }).toEqual({ disabled: false, lines: ['the shell did not answer the edit'] });
     });
 
+    it('shows a message of a failure in a colour of its own, apart from the line that says that a call runs', async () => {
+      const held = heldEdit();
+      AIChat.mount(chatIn(), hotelStore(), held.edit);
+      typeInstruction('Add a context for billing');
+      sendButton().click();
+      await flush();
+      const runningColour = getComputedStyle(chatIn().querySelector('p')).color;
+
+      held.release({ error: 'the provider did not answer in 10m0s', usage: { input_tokens: 0, output_tokens: 0 } });
+      await flush();
+
+      expect(getComputedStyle(chatIn().querySelector('p')).color).not.toBe(runningColour);
+    });
+
     it('the next Send replaces the message of a failure with the line that says that a call runs', async () => {
       const failed = recordingEdit({ error: 'the provider did not answer in 10m0s', usage: { input_tokens: 0, output_tokens: 0 } });
       const held = heldEdit();
@@ -462,19 +476,79 @@ describe('the chat of the AI panel', () => {
     });
   });
 
-  describe('the page', () => {
-    it('shows a message of a failure in a colour of its own, apart from the line that says that a call runs', async () => {
+  describe('reject', () => {
+    function rejectButton() {
+      return [...chatIn().querySelectorAll('button')].find((button) => button.textContent === 'Reject');
+    }
+
+    it('a shown proposal has Reject, and the chat has no Reject before an answer or after a failure', async () => {
       const held = heldEdit();
       AIChat.mount(chatIn(), hotelStore(), held.edit);
-      typeInstruction('Add a context for billing');
+      const beforeSend = Boolean(rejectButton());
+      typeInstruction('Rename the model to Hotel Group');
       sendButton().click();
       await flush();
-      const runningColour = getComputedStyle(chatIn().querySelector('p')).color;
+      const whileRunning = Boolean(rejectButton());
+      held.release(hotelProposal());
+      await flush();
+      const withProposal = Boolean(rejectButton());
 
-      held.release({ error: 'the provider did not answer in 10m0s', usage: { input_tokens: 0, output_tokens: 0 } });
+      document.body.innerHTML = '<div id="chat-container"></div>';
+      await sendFor({ error: 'the provider did not answer in 10m0s', usage: { input_tokens: 0, output_tokens: 0 } });
+
+      expect({ beforeSend: beforeSend, whileRunning: whileRunning, withProposal: withProposal, afterFailure: Boolean(rejectButton()) }).toEqual({
+        beforeSend: false,
+        whileRunning: false,
+        withProposal: true,
+        afterFailure: false,
+      });
+    });
+
+    it('Reject removes the proposal from the chat, and the source panel holds the text that it held before Send', async () => {
+      const store = hotelStore();
+      await sendFor(hotelProposal(), store);
+
+      rejectButton().click();
+
+      expect({ shown: shownText(), source: store.dom.sourceInput.value }).toEqual({ shown: [], source: HOTEL_SOURCE });
+    });
+
+    it('Reject sends no request', async () => {
+      const recorded = await sendFor(hotelProposal());
+
+      rejectButton().click();
       await flush();
 
-      expect(getComputedStyle(chatIn().querySelector('p')).color).not.toBe(runningColour);
+      expect(recorded.requests).toHaveLength(1);
+    });
+
+    it('the instruction stays in its field after Reject', async () => {
+      await sendFor(hotelProposal());
+
+      rejectButton().click();
+
+      expect(instructionField().value).toBe('Rename the model to Hotel Group');
+    });
+
+    it('after Reject, Send sends the instruction again', async () => {
+      const recorded = await sendFor(hotelProposal());
+
+      rejectButton().click();
+      sendButton().click();
+      await flush();
+
+      expect(recorded.requests.map((request) => request.instruction)).toEqual(['Rename the model to Hotel Group', 'Rename the model to Hotel Group']);
+    });
+
+    it('shows Reject after the notes and before the diff', async () => {
+      await sendFor(hotelProposal());
+
+      const notes = [...chatIn().querySelectorAll('p')].find((line) => line.textContent === HOTEL_NOTES);
+      const firstDiffLine = diffLine('@@ -1,4 +1,5 @@');
+      expect([
+        Boolean(notes.compareDocumentPosition(rejectButton()) & Node.DOCUMENT_POSITION_FOLLOWING),
+        Boolean(rejectButton().compareDocumentPosition(firstDiffLine) & Node.DOCUMENT_POSITION_FOLLOWING),
+      ]).toEqual([true, true]);
     });
   });
 });

@@ -304,10 +304,10 @@ panel, the diagram, the window title, the marker of unsaved work and the file st
 instruction stays in its field.
 
 **Acceptance Criteria:**
-- [ ] After Reject, the panel shows no proposal, and the source panel holds the text that it held before
+- [x] After Reject, the panel shows no proposal, and the source panel holds the text that it held before
   Send.
-- [ ] Reject sends no request and writes no file, and the platform reports no unsaved work.
-- [ ] After Reject, Send sends the instruction again.
+- [x] Reject sends no request and writes no file, and the platform reports no unsaved work.
+- [x] After Reject, Send sends the instruction again.
 
 **Affected Files/Modules:**
 - `internal/frontend/desktop/ai-chat.js` — Reject

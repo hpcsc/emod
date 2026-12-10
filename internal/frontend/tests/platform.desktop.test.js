@@ -1640,6 +1640,34 @@ describe('a Send in the AI panel', () => {
     expect(runtime.calls).toEqual([]);
   });
 
+  it('Reject removes the proposal, sends no request, writes no file, reports no unsaved work and keeps the window title', async () => {
+    stub.answers.Edit = JSON.stringify({
+      source: 'emod = 1\n\nmodel "Hotel Group" {\n}\n',
+      diff: '@@ -3,1 +3,1 @@\n-model "Hotel" {\n+model "Hotel Group" {\n',
+      added: [],
+      removed: [],
+      converged: true,
+      attempts: 1,
+      notes: 'The model keeps every context of the hotel.',
+      usage: { input_tokens: 14210, output_tokens: 5120 },
+    });
+    const store = hotelStore();
+    await mountWithStatus(configuredStatus(), store);
+    await requestPanel();
+    sendInstruction('Rename the model to Hotel Group');
+    await flush();
+    stub.calls.length = 0;
+    runtime.calls.length = 0;
+
+    [...document.querySelectorAll('aside button')].find((button) => button.textContent === 'Reject').click();
+    await flush();
+
+    expect(document.querySelector('aside').textContent).not.toContain('+model "Hotel Group" {');
+    expect(store.dom.sourceInput.value).toBe(HOTEL_SOURCE);
+    expect(stub.calls).toEqual([]);
+    expect(runtime.calls).toEqual([]);
+  });
+
   it('shows the error of an envelope that refuses the edit', async () => {
     stub.answers.Edit = JSON.stringify({ error: 'an API key is required: set EMOD_AI_API_KEY or ANTHROPIC_API_KEY in the environment', usage: { input_tokens: 0, output_tokens: 0 } });
 

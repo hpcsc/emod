@@ -120,7 +120,7 @@ function mount(container, store, edit) {
 
   let calling = false;
   let callState = null;
-  let proposalView = null;
+  let shownProposal = null;
 
   instructionField.addEventListener('input', showWhetherSendIsOn);
   instructionField.addEventListener('keydown', function(event) {
@@ -190,24 +190,37 @@ function mount(container, store, edit) {
   }
 
   function showProposal(proposal) {
-    proposalView = element('div');
-    proposalView.appendChild(element('h3', { textContent: 'Notes' }));
-    const notes = proposal.notes.trim();
-    proposalView.appendChild(element('p', { className: 'ai-chat-notes', textContent: notes || 'The model gave no notes.' }));
-    proposalView.appendChild(element('h3', { textContent: 'Diff' }));
-    proposalView.appendChild(diffOf(proposal.diff));
-    chat.appendChild(proposalView);
+    shownProposal = proposalView(proposal, removeProposal);
+    chat.appendChild(shownProposal);
   }
 
   function removeProposal() {
-    if (proposalView) {
-      proposalView.remove();
-      proposalView = null;
+    if (shownProposal) {
+      shownProposal.remove();
+      shownProposal = null;
     }
   }
 }
 
-function diffOf(diff) {
+function proposalView(proposal, reject) {
+  const view = element('div');
+  view.appendChild(element('h3', { textContent: 'Notes' }));
+  const notes = proposal.notes.trim();
+  view.appendChild(element('p', { className: 'ai-chat-notes', textContent: notes || 'The model gave no notes.' }));
+
+  const decision = element('div', { className: 'ai-chat-actions' });
+  const rejectButton = element('button', { type: 'button', textContent: 'Reject' });
+  rejectButton.addEventListener('click', reject);
+  decision.appendChild(rejectButton);
+  view.appendChild(decision);
+
+  view.appendChild(element('h3', { textContent: 'Diff' }));
+  view.appendChild(diffView(proposal.diff));
+
+  return view;
+}
+
+function diffView(diff) {
   const lines = diff.split('\n');
   if (lines[lines.length - 1] === '') {
     lines.pop();
