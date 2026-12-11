@@ -36,6 +36,14 @@ function createStore(nodes) {
   };
 }
 
+function openFieldEditor(store, nodeId) {
+  store.dom.detailPanel = document.createElement('div');
+  store.dom.dpContent = document.createElement('div');
+  store.dom.detailPanel.appendChild(store.dom.dpContent);
+  document.body.appendChild(store.dom.detailPanel);
+  UI.showDetailPanel(store, store.nodeById.get(nodeId));
+}
+
 function commandNode(attrs = {}) {
   return Object.assign({ id: 'cmd1', type: 'command', label: 'Place Order' }, attrs);
 }
@@ -270,15 +278,25 @@ describe('tooltip on hovering the diagram', () => {
   it.each([
     ['its box', (store) => rectOf(store, 'cmd1')],
     ['the mark in its corner', (store) => markOnBlock(store, 'description', 'cmd1')],
-  ])('stays away over %s while that node\'s detail panel is already open', (_, find) => {
+  ])('stays away over %s while the field editor of that node is open', (_, find) => {
     const store = createStore([
       commandNode({ description: 'Places a customer order', fields: ORDER_FIELDS }),
     ]);
-    store.interaction.selectedNodeId = 'cmd1';
+    openFieldEditor(store, 'cmd1');
     UI.initDelegation(store);
 
     pointerOver(find(store));
 
     expect(shownTooltip(store).shown).toBe(false);
+  });
+
+  it('shows over a node that a click selected', () => {
+    const store = createStore([commandNode({ description: 'Places a customer order' })]);
+    UI.initDelegation(store);
+    rectOf(store, 'cmd1').dispatchEvent(new MouseEvent('click', { bubbles: true }));
+
+    hover(store, 'cmd1');
+
+    expect(shownTooltip(store)).toMatchObject({ shown: true, prose: ['Places a customer order'] });
   });
 });

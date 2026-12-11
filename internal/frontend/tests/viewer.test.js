@@ -237,6 +237,9 @@ function edgesAtFullStrength(selector) {
 
 const arrowsAtFullStrength = () => edgesAtFullStrength('path.arrow');
 
+const highlightedBlocks = () =>
+  [...document.querySelectorAll('.diagram-node.hl')].map((el) => el.dataset.nodeId).sort();
+
 // Every viewer adds its listeners to the one document, so without this a key
 // pressed in one test also reaches the viewers that earlier tests started.
 const documentListeners = [];
@@ -328,6 +331,41 @@ function billingWith(label) {
   const diagram = billingDiagram();
   diagram.nodes.push({ id: 'command-2', type: 'command', label: label, parentId: 'slice-1' });
   return diagram;
+}
+
+// One node of each kind that a selection takes, joined the way a model joins
+// them. ChasePayment wakes an hour after PaymentTaken, so its
+// trigger arrow carries a label.
+function everyKindDiagram() {
+  return {
+    model_name: 'Billing',
+    nodes: [
+      { id: 'context-1', type: 'context', label: 'Payments', parentId: null },
+      { id: 'aggregate-1', type: 'aggregate', label: 'Payment', parentId: 'context-1' },
+      { id: 'slice-1', type: 'slice', label: 'Take Payment', parentId: 'aggregate-1' },
+      { id: 'shows-1', type: 'shows', label: 'CheckoutForm', parentId: 'slice-1' },
+      { id: 'command-1', type: 'command', label: 'TakePayment', parentId: 'slice-1' },
+      { id: 'event-1', type: 'event', label: 'PaymentTaken', parentId: 'slice-1' },
+      { id: 'slice-2', type: 'slice', label: 'Review Payments', parentId: 'aggregate-1' },
+      { id: 'view-1', type: 'view', label: 'PaymentsView', parentId: 'slice-2' },
+      { id: 'slice-3', type: 'slice', label: 'Chase Payments', parentId: 'aggregate-1' },
+      { id: 'automation-1', type: 'automation', label: 'ChasePayment', parentId: 'slice-3', after: '1h' },
+      { id: 'command-2', type: 'command', label: 'RemindPayer', parentId: 'slice-3' },
+      { id: 'slice-4', type: 'slice', label: 'Import Payments', parentId: 'aggregate-1' },
+      { id: 'translation-1', type: 'translation', label: 'PaymentImport', parentId: 'slice-4' },
+      { id: 'command-3', type: 'command', label: 'ImportPayment', parentId: 'slice-4' },
+    ],
+    edges: [
+      { source: 'shows-1', target: 'command-1', type: 'shows_command' },
+      { source: 'command-1', target: 'event-1', type: 'flow' },
+      { source: 'event-1', target: 'view-1', type: 'subscription' },
+      { source: 'view-1', target: 'shows-1', type: 'reads' },
+      { source: 'event-1', target: 'automation-1', type: 'automation_trigger' },
+      { source: 'automation-1', target: 'command-2', type: 'automation_command' },
+      { source: 'view-1', target: 'translation-1', type: 'reads' },
+      { source: 'translation-1', target: 'command-3', type: 'translation_command' },
+    ],
+  };
 }
 
 const canvasMarkup = () => document.getElementById('diagram-canvas').innerHTML;
@@ -1017,9 +1055,6 @@ describe('the appearances of a screen', () => {
     await startViewer();
   }
 
-  const highlightedBlocks = () =>
-    [...document.querySelectorAll('.diagram-node.hl')].map((el) => el.dataset.nodeId);
-
   describe('selecting one', () => {
     it('highlights each appearance of its screen, the selected one included, and no other box', async () => {
       await showCheckoutDiagram();
@@ -1051,7 +1086,7 @@ describe('the appearances of a screen', () => {
 
       openFieldEditorFor('shows-1');
 
-      expect(highlightedBlocks()).toEqual(['shows-1', 'command-1', 'shows-3']);
+      expect(highlightedBlocks()).toEqual(['command-1', 'shows-1', 'shows-3']);
     });
 
     it('highlights the selection alone, and no appearance, when it is a node of another type that shares the name of a screen', async () => {
@@ -1068,7 +1103,7 @@ describe('the appearances of a screen', () => {
 
       openFieldEditorFor('command-1');
 
-      expect(highlightedBlocks()).toEqual(['shows-1', 'command-1']);
+      expect(highlightedBlocks()).toEqual(['command-1', 'shows-1']);
     });
   });
 
@@ -1313,41 +1348,6 @@ describe('the arrows around a node', () => {
   });
 
   describe('with the field editor of each kind of node open', () => {
-    // One node of each kind that a field editor opens on, joined the way a
-    // model joins them. ChasePayment wakes an hour after PaymentTaken, so its
-    // trigger arrow carries a label.
-    function everyKindDiagram() {
-      return {
-        model_name: 'Billing',
-        nodes: [
-          { id: 'context-1', type: 'context', label: 'Payments', parentId: null },
-          { id: 'aggregate-1', type: 'aggregate', label: 'Payment', parentId: 'context-1' },
-          { id: 'slice-1', type: 'slice', label: 'Take Payment', parentId: 'aggregate-1' },
-          { id: 'shows-1', type: 'shows', label: 'CheckoutForm', parentId: 'slice-1' },
-          { id: 'command-1', type: 'command', label: 'TakePayment', parentId: 'slice-1' },
-          { id: 'event-1', type: 'event', label: 'PaymentTaken', parentId: 'slice-1' },
-          { id: 'slice-2', type: 'slice', label: 'Review Payments', parentId: 'aggregate-1' },
-          { id: 'view-1', type: 'view', label: 'PaymentsView', parentId: 'slice-2' },
-          { id: 'slice-3', type: 'slice', label: 'Chase Payments', parentId: 'aggregate-1' },
-          { id: 'automation-1', type: 'automation', label: 'ChasePayment', parentId: 'slice-3', after: '1h' },
-          { id: 'command-2', type: 'command', label: 'RemindPayer', parentId: 'slice-3' },
-          { id: 'slice-4', type: 'slice', label: 'Import Payments', parentId: 'aggregate-1' },
-          { id: 'translation-1', type: 'translation', label: 'PaymentImport', parentId: 'slice-4' },
-          { id: 'command-3', type: 'command', label: 'ImportPayment', parentId: 'slice-4' },
-        ],
-        edges: [
-          { source: 'shows-1', target: 'command-1', type: 'shows_command' },
-          { source: 'command-1', target: 'event-1', type: 'flow' },
-          { source: 'event-1', target: 'view-1', type: 'subscription' },
-          { source: 'view-1', target: 'shows-1', type: 'reads' },
-          { source: 'event-1', target: 'automation-1', type: 'automation_trigger' },
-          { source: 'automation-1', target: 'command-2', type: 'automation_command' },
-          { source: 'view-1', target: 'translation-1', type: 'reads' },
-          { source: 'translation-1', target: 'command-3', type: 'translation_command' },
-        ],
-      };
-    }
-
     it.each([
       ['a shows box', 'shows-1', ['shows-1--command-1', 'view-1--shows-1'], []],
       ['a command', 'command-1', ['command-1--event-1', 'shows-1--command-1'], []],
@@ -1426,8 +1426,6 @@ describe('the nodes around a selection', () => {
     await startViewer();
   }
 
-  const highlightedBlocks = () =>
-    [...document.querySelectorAll('.diagram-node.hl')].map((el) => el.dataset.nodeId).sort();
   const dimsArrows = () => document.getElementById('diagram-canvas').classList.contains('dims-arrows');
 
   it('highlights the event, each copy of it and the node at the other end of each of their arrows, and no other node', async () => {
@@ -1510,6 +1508,160 @@ describe('the nodes around a selection', () => {
       applies: platform.applyDiagram.mock.calls.length,
       source: document.getElementById('source-input').value,
     }).toEqual({ highlighted: 8, applies: before, source: billingSource });
+  });
+});
+
+describe('selecting a node with a click', () => {
+  async function showEveryKind() {
+    globalThis.INITIAL_DATA = { diagram: everyKindDiagram() };
+    await startViewer();
+  }
+
+  // TakePayment and PaymentTaken each carry a field, and the model is open as
+  // a file, so a field edit is written back to the source.
+  async function openEveryKindWithFields() {
+    const diagram = everyKindDiagram();
+    diagram.nodes.find((n) => n.id === 'command-1').fields = [{ name: 'amount', type: 'int', modifier: 'required' }];
+    diagram.nodes.find((n) => n.id === 'event-1').fields = [{ name: 'amount', type: 'int', modifier: 'required' }];
+    globalThis.INITIAL_DATA = null;
+    parseResult = { diagnostics: [], diagram };
+    await startViewer();
+    deliverFile({ name: 'billing.emod', path: '/models/billing.emod', content: billingSource });
+    await flush();
+  }
+
+  const pressEscape = () => document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+  const shown = () => ({ arrows: arrowsAtFullStrength(), highlighted: highlightedBlocks() });
+  const dimsArrows = () => document.getElementById('diagram-canvas').classList.contains('dims-arrows');
+  const applies = () => platform.applyDiagram.mock.calls.length;
+  const sentFields = (nodeId) => platform.applyDiagram.mock.calls[applies() - 1][2].nodes
+    .find((n) => n.id === nodeId).fields.map((f) => f.name);
+
+  it.each([
+    ['a shows box', 'shows-1'],
+    ['a command', 'command-1'],
+    ['an event', 'event-1'],
+    ['a view', 'view-1'],
+    ['an automation', 'automation-1'],
+    ['a translation', 'translation-1'],
+  ])('gives %s the arrows at full strength and the highlight of its field editor, and leaves the field editor shut', async (_, nodeId) => {
+    await showEveryKind();
+    openFieldEditorFor(nodeId);
+    const byFieldEditor = shown();
+    pressEscape();
+
+    fireMouse(blockFor(nodeId), 'click');
+
+    expect({ ...shown(), open: fieldEditor().open }).toEqual({ ...byFieldEditor, open: false });
+  });
+
+  it('moves the dim and the highlight to a second block it clicks', async () => {
+    await showEveryKind();
+    fireMouse(blockFor('command-1'), 'click');
+
+    fireMouse(blockFor('translation-1'), 'click');
+
+    expect(shown()).toEqual({
+      arrows: ['translation-1--command-3', 'view-1--translation-1'],
+      highlighted: ['command-3', 'translation-1', 'view-1'],
+    });
+  });
+
+  it('closes the field editor of another block and selects the block it clicks', async () => {
+    await showEveryKind();
+    openFieldEditorFor('command-1');
+
+    fireMouse(blockFor('automation-1'), 'click');
+
+    expect({ open: fieldEditor().open, ...shown() }).toEqual({
+      open: false,
+      arrows: ['automation-1--command-2', 'event-1--automation-1'],
+      highlighted: ['automation-1', 'command-2', 'event-1'],
+    });
+  });
+
+  it('keeps the field editor open and its selection when the click lands on the block it edits', async () => {
+    await showEveryKind();
+    openFieldEditorFor('command-1');
+    const byFieldEditor = shown();
+
+    fireMouse(blockFor('command-1'), 'click');
+
+    expect({ open: fieldEditor().open, ...shown() }).toEqual({ open: true, ...byFieldEditor });
+  });
+
+  it.each([
+    ['Escape', pressEscape],
+    ['a click on the empty canvas', () => fireMouse(document.getElementById('diagram-canvas'), 'click')],
+  ])('leaves no arrow dim and no node highlighted after %s', async (_, clear) => {
+    await showEveryKind();
+    fireMouse(blockFor('event-1'), 'click');
+    const selected = { highlighted: highlightedBlocks().length > 0, dimsArrows: dimsArrows() };
+
+    clear();
+
+    expect({ selected, highlighted: highlightedBlocks(), dimsArrows: dimsArrows() })
+      .toEqual({ selected: { highlighted: true, dimsArrows: true }, highlighted: [], dimsArrows: false });
+  });
+
+  // jsdom sends no click after a mouseup, and a browser does.
+  function pressAndRelease(from, to) {
+    const canvas = document.getElementById('diagram-canvas');
+    fireMouseAt(canvas, 'mousedown', from.x, from.y);
+    fireMouseAt(document, 'mousemove', to.x, to.y);
+    fireMouseAt(document, 'mouseup', to.x, to.y);
+    fireMouseAt(canvas, 'click', to.x, to.y);
+  }
+
+  it('keeps the selection through a pan of the canvas as short as a drag, and clears it on a press and a release closer together', async () => {
+    await showEveryKind();
+    fireMouse(blockFor('event-1'), 'click');
+    const selected = shown();
+
+    pressAndRelease({ x: 100, y: 100 }, { x: 100 + DRAG_THRESHOLD, y: 100 });
+    const afterPan = shown();
+    pressAndRelease({ x: 100, y: 100 }, { x: 100 + DRAG_THRESHOLD - 1, y: 100 });
+
+    expect({ afterPan, afterClick: { highlighted: highlightedBlocks(), dimsArrows: dimsArrows() } })
+      .toEqual({ afterPan: selected, afterClick: { highlighted: [], dimsArrows: false } });
+  });
+
+  it.each([
+    ['a click on another block', () => fireMouse(blockFor('event-1'), 'click')],
+    ['a click on the empty canvas', () => fireMouse(document.getElementById('diagram-canvas'), 'click')],
+    ['Escape', pressEscape],
+  ])('changes nothing on %s while a field of the open field editor holds the focus, and writes the typed value to that node only', async (_, gesture) => {
+    await openEveryKindWithFields();
+    openFieldEditorFor('command-1');
+    const byFieldEditor = shown();
+    const field = document.querySelector('#dp-content .dp-field-name-input[data-idx="0"]');
+    field.focus();
+    field.value = 'total';
+
+    gesture();
+    const afterClick = { open: fieldEditor().open, header: document.querySelector('#dp-content .dp-header').textContent, ...shown() };
+    field.blur();
+    await flush();
+
+    expect({ afterClick, command: sentFields('command-1'), event: sentFields('event-1') }).toEqual({
+      afterClick: { open: true, header: 'TakePayment (command)', ...byFieldEditor },
+      command: ['total'],
+      event: ['amount'],
+    });
+  });
+
+  it('sends no edit and leaves the source panel as it is', async () => {
+    await openEveryKindWithFields();
+    const before = applies();
+
+    fireMouse(blockFor('event-1'), 'click');
+    await flush();
+
+    expect({
+      highlighted: highlightedBlocks().length > 0,
+      applies: applies(),
+      source: document.getElementById('source-input').value,
+    }).toEqual({ highlighted: true, applies: before, source: billingSource });
   });
 });
 
@@ -6647,6 +6799,20 @@ describe('Delete and Backspace with a diagram element selected', () => {
     press(document.body, key);
 
     expect(blockFor('command-1')).toBeNull();
+  });
+
+  it.each(['Backspace', 'Delete'])('delete nothing when %s is pressed after a click selected the element and left its field editor shut', async (key) => {
+    globalThis.INITIAL_DATA = null;
+    parseResult = { diagnostics: [], diagram: billingDiagram() };
+    await startViewer();
+    deliverFile({ name: 'billing.emod', path: '/models/billing.emod', content: billingSource });
+    await flush();
+    fireMouse(blockFor('command-1'), 'click');
+
+    const evt = press(document.body, key);
+
+    expect({ prevented: evt.defaultPrevented, block: blockFor('command-1') !== null, selected: blockFor('command-1').classList.contains('hl') })
+      .toEqual({ prevented: false, block: true, selected: true });
   });
 });
 

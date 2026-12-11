@@ -68,7 +68,7 @@
     },
     {
       "n": 3,
-      "done": false,
+      "done": true,
       "title": "Select a node with a click on its block",
       "language": "JavaScript",
       "testable": true,

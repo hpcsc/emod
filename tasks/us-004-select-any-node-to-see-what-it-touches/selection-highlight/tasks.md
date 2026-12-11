@@ -301,28 +301,28 @@ shut. A click on another block moves the selection, and closes a field editor th
 Escape and a click on the empty canvas clear the selection.
 
 **Acceptance Criteria:**
-- [ ] A click on a block of each of the six kinds gives the same arrows at full strength and the same
+- [x] A click on a block of each of the six kinds gives the same arrows at full strength and the same
   highlight as the field editor of that block, and the field editor stays shut. The leaf "stays shut when a
   block is left-clicked" and `e2e-viewer/tests/interaction.spec.js` "leaves the field editor closed when the
   node is clicked" pass unchanged.
-- [ ] A click on a second block moves the dim and the highlight to it. With the field editor of the first
+- [x] A click on a second block moves the dim and the highlight to it. With the field editor of the first
   block open, the editor closes. A click on the block whose field editor is open keeps the editor open.
-- [ ] After a click selection, Escape and a click on the empty canvas leave no arrow dim and no node
+- [x] After a click selection, Escape and a click on the empty canvas leave no arrow dim and no node
   highlighted.
-- [ ] While a field of the open field editor holds the focus, a click on another block changes nothing: the
+- [x] While a field of the open field editor holds the focus, a click on another block changes nothing: the
   editor stays open on its node, and the typed value goes to that node only.
-- [ ] After a click selection alone, Delete and Backspace with the focus outside any text field delete
+- [x] After a click selection alone, Delete and Backspace with the focus outside any text field delete
   nothing. With the field editor open, they delete its node, as the leaves of "Delete and Backspace with a
   diagram element selected" say.
-- [ ] The tooltip of a node selected by a click shows when the pointer is over it. The node whose field
+- [x] The tooltip of a node selected by a click shows when the pointer is over it. The node whose field
   editor is open shows none, as before.
-- [ ] A click selection sends no edit and leaves the source panel as it is.
-- [ ] In a real browser, on `examples/all_patterns.emod`, a click on `RoomReserved` gives the computed
+- [x] A click selection sends no edit and leaves the source panel as it is.
+- [x] In a real browser, on `examples/all_patterns.emod`, a click on `RoomReserved` gives the computed
   opacity and stroke of Task 2; a click on `ReserveRoom` then moves them; Escape then clears them. A drag
   that moves a block leaves no arrow dim after the drop.
-- [ ] No file under `internal/frontend/desktop/` changes. `task build:desktop` succeeds, and its copies of
+- [x] No file under `internal/frontend/desktop/` changes. `task build:desktop` succeeds, and its copies of
   the changed modules are the same bytes as `internal/frontend/static/`.
-- [ ] `site/content/docs/viewer.md` says that a click on a node keeps the arrows into and out of it, dims
+- [x] `site/content/docs/viewer.md` says that a click on a node keeps the arrows into and out of it, dims
   the other arrows, highlights the nodes at their other end, and that Escape or a click on the empty canvas
   clears the selection.
 

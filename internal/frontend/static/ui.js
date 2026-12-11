@@ -1,4 +1,4 @@
-import { PROSE_KINDS } from './config.js';
+import { PROSE_KINDS, DRAG_THRESHOLD } from './config.js';
 import { Severity } from './severity.js';
 import { Renderer } from './renderer.js';
 import { Layout } from './layout.js';
@@ -73,7 +73,7 @@ function hideTooltip(store) {
 function hoveredNode(store, target) {
   const nodeId = target.dataset.nodeId;
   const node = nodeId ? store.nodeById.get(nodeId) : null;
-  if (!node || nodeId === store.interaction.selectedNodeId) return null;
+  if (!node || node === fieldEditorNode(store)) return null;
   return node;
 }
 
@@ -144,6 +144,20 @@ function highlightSelection(store, node) {
     ids.push(arrow.getAttribute("data-source"), arrow.getAttribute("data-target"));
   });
   highlightElements(store, ids);
+}
+
+function selectNode(store, nodeId) {
+  const node = store.nodeById.get(nodeId);
+  if (!node) return;
+  const editing = fieldEditorNode(store);
+  if (!editing || editing.id !== node.id) hideDetailPanel(store);
+  showSelection(store, node);
+}
+
+function showSelection(store, node) {
+  store.interaction.selectedNodeId = node.id;
+  highlightSelection(store, node);
+  dimArrowsNotTouching(store, node.id);
 }
 
 function showOriginalOf(store, copy) {
@@ -477,9 +491,7 @@ function showDetailPanel(store, node) {
   const content = store.dom.dpContent;
   if (!el || !content) return;
 
-  store.interaction.selectedNodeId = node.id;
-  highlightSelection(store, node);
-  dimArrowsNotTouching(store, node.id);
+  showSelection(store, node);
 
   const deletable = isDeletableNodeType(node.type);
   let html = '<div class="dp-header">' + Renderer.esc(node.label) + ' <span class="dp-type">(' + node.type + ')</span></div>';
@@ -670,10 +682,21 @@ function showDetailPanel(store, node) {
   hideTooltip(store);
 }
 
-function readFieldEditor(store) {
+function fieldEditorNode(store) {
   const panel = store.dom.detailPanel;
-  const node = store.nodeById.get(store.interaction.selectedNodeId);
-  if (!panel || panel.style.display !== "block" || !node) return null;
+  if (!panel || panel.style.display !== "block") return null;
+  return store.nodeById.get(store.interaction.selectedNodeId) || null;
+}
+
+function fieldEditorHoldsFocus(store) {
+  const active = document.activeElement;
+  return Boolean(fieldEditorNode(store) && active && store.dom.dpContent.contains(active) &&
+    (active.tagName === "INPUT" || active.tagName === "SELECT"));
+}
+
+function readFieldEditor(store) {
+  const node = fieldEditorNode(store);
+  if (!node) return null;
 
   const rows = node.fields || [];
   const active = document.activeElement;
@@ -1070,8 +1093,16 @@ function initDelegation(store) {
     }
   });
 
+  let pressedAt = null;
+
+  svgEl.addEventListener("mousedown", function(evt) {
+    pressedAt = { x: evt.clientX, y: evt.clientY };
+  });
+
   svgEl.addEventListener("click", function(evt) {
-    if (store.interaction.pan) return;
+    const press = pressedAt;
+    pressedAt = null;
+    if (press && Math.hypot(evt.clientX - press.x, evt.clientY - press.y) >= DRAG_THRESHOLD) return;
 
     let target = evt.target;
     let interactive = false;
@@ -1128,23 +1159,15 @@ function initDelegation(store) {
       if (Model.isCopy(node)) {
         interactive = true;
         showOriginalOf(store, node);
+      } else if (block) {
+        interactive = true;
+        if (node && !fieldEditorHoldsFocus(store)) selectNode(store, node.id);
       }
     }
 
-    // A left click on a block does nothing — the field editor opens from the
-    // block's context menu now. The click is still counted as landing on
-    // something, so clicking a block does not dismiss a panel being edited.
-    if (!interactive && target.closest(".diagram-node")) interactive = true;
-
-    if (!interactive) {
-      const activeEl = document.activeElement;
-      const panelEl = store.dom.detailPanel;
-      const inputFocused = panelEl && panelEl.style.display !== "none" && activeEl &&
-        panelEl.contains(activeEl) && (activeEl.tagName === "INPUT" || activeEl.tagName === "SELECT");
-      if (!inputFocused) {
-        hideDetailPanel(store);
-        clearHighlights(store);
-      }
+    if (!interactive && !fieldEditorHoldsFocus(store)) {
+      hideDetailPanel(store);
+      clearHighlights(store);
     }
   });
 
@@ -1248,11 +1271,8 @@ function isTextField(el) {
 function initKeyboard(store) {
   document.addEventListener("keydown", function(evt) {
     if (evt.key === "Escape") {
-      const activeEl = document.activeElement;
-      const panelEl = store.dom.detailPanel;
-      if (panelEl && panelEl.style.display !== "none" && activeEl && panelEl.contains(activeEl) &&
-          (activeEl.tagName === "INPUT" || activeEl.tagName === "SELECT")) {
-        activeEl.blur();
+      if (fieldEditorHoldsFocus(store)) {
+        document.activeElement.blur();
         return;
       }
       if (store.interaction.inlineEdit) {
@@ -1271,11 +1291,11 @@ function initKeyboard(store) {
         store.interaction.selectedEdge = null;
         hideDetailPanel(store);
         bus.emit('diagram:edited', { store });
-      } else if (store.interaction.selectedNodeId) {
-        const delNode = store.nodeById.get( store.interaction.selectedNodeId);
-        if (delNode && isDeletableNodeType(delNode.type)) {
+      } else {
+        const editing = fieldEditorNode(store);
+        if (editing && isDeletableNodeType(editing.type)) {
           evt.preventDefault();
-          bus.emit('node:delete', { store, nodeId: store.interaction.selectedNodeId });
+          bus.emit('node:delete', { store, nodeId: editing.id });
         }
       }
     }
@@ -1297,6 +1317,7 @@ export const UI = {
   showConflict,
   hideConflict,
   updateStats,
+  selectNode,
   showDetailPanel,
   readFieldEditor,
   restoreFieldEditor,
