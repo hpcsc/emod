@@ -245,16 +245,16 @@ invariant, and its first finding is the finding of the invariant. An invariant w
 gets no gap.
 
 **Acceptance Criteria:**
-- [ ] For `test.InvariantLibraryLending`, `Gaps` answers five invariant gaps: `OneCopyPerLoan` and
+- [x] For `test.InvariantLibraryLending`, `Gaps` answers five invariant gaps: `OneCopyPerLoan` and
   `FiveCopiesPerMember` in "Borrow Copy" with the command `BorrowCopy`, and `OneReaderPerDesk`,
   `OneDeskPerReader` and `DeskFreeAtClosing` in "Claim Desk" with the command `ClaimDesk`, each with its finding.
-- [ ] In a scope whose first slice declares no command (a view slice first), the gap goes to the first slice that
+- [x] In a scope whose first slice declares no command (a view slice first), the gap goes to the first slice that
   declares one.
-- [ ] A slice that declares two commands gives the gap its first command.
-- [ ] An invariant whose scope declares no command gets no gap.
-- [ ] An invariant that a rejection entry with no spec names gets no invariant gap, and the rejection entry gap of
+- [x] A slice that declares two commands gives the gap its first command.
+- [x] An invariant whose scope declares no command gets no gap.
+- [x] An invariant that a rejection entry with no spec names gets no invariant gap, and the rejection entry gap of
   that entry names it.
-- [ ] Within a slice, the invariant gaps come after the rejection entry gaps, in the order of the declaration of
+- [x] Within a slice, the invariant gaps come after the rejection entry gaps, in the order of the declaration of
   their invariants.
 
 **Affected Files/Modules:**

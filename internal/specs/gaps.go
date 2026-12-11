@@ -10,7 +10,10 @@ import (
 // first.
 type Kind string
 
-const RejectionWithoutSpec Kind = "rejection-without-spec"
+const (
+	RejectionWithoutSpec    Kind = "rejection-without-spec"
+	InvariantNeverExercised Kind = "invariant-never-exercised"
+)
 
 // Gap is a spec that a model does not have, with the shape of the spec that
 // closes it: its when names Command, its then can name each of Invariants, and
@@ -25,9 +28,21 @@ type Gap struct {
 
 // Gaps answers the rejection gaps of model, slice by slice in source order.
 func Gaps(model *ast.Model) []Gap {
+	if model == nil {
+		return nil
+	}
+
 	var gaps []Gap
-	for _, ref := range model.SliceRefs() {
-		gaps = append(gaps, rejectionEntryGaps(ref)...)
+	for _, context := range model.Contexts {
+		invariantGapsPlaced := make(map[*ast.Aggregate]bool)
+		for _, ref := range context.SliceRefs() {
+			gaps = append(gaps, rejectionEntryGaps(ref)...)
+			command := firstCommand(ref.Slice)
+			if command != nil && !invariantGapsPlaced[ref.Aggregate] {
+				invariantGapsPlaced[ref.Aggregate] = true
+				gaps = append(gaps, invariantGaps(ref, command)...)
+			}
+		}
 	}
 
 	return gaps
@@ -55,6 +70,35 @@ func rejectionEntryGaps(ref ast.SliceRef) []Gap {
 	}
 
 	return gaps
+}
+
+func invariantGaps(ref ast.SliceRef, command *ast.Command) []Gap {
+	var gaps []Gap
+	for _, invariant := range scopeInvariants(ref) {
+		finding := linter.InvariantNeverExercised(ref.Context, ref.Aggregate, invariant)
+		if finding == nil {
+			continue
+		}
+		gaps = append(gaps, Gap{
+			Kind:       InvariantNeverExercised,
+			SliceRef:   ref,
+			Command:    command,
+			Invariants: []*ast.Invariant{invariant},
+			Findings:   []*diagnostic.Entry{finding},
+		})
+	}
+
+	return gaps
+}
+
+func firstCommand(slice *ast.Slice) *ast.Command {
+	for _, command := range slice.Commands {
+		if command.Name != "" {
+			return command
+		}
+	}
+
+	return nil
 }
 
 func declaredCommand(context *ast.Context, name string) *ast.Command {

@@ -62,7 +62,7 @@
     },
     {
       "n": 3,
-      "done": false,
+      "done": true,
       "title": "Find a gap for each invariant that no rejection in its scope names",
       "language": "Go",
       "testable": true,

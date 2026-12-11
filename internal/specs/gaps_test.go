@@ -284,6 +284,306 @@ context "Lending" {
 			}}, recordsOf(specs.Gaps(model)))
 		})
 	})
+
+	t.Run("invariants", func(t *testing.T) {
+		t.Run("each invariant that no rejection names gets a gap with the first command of its scope, in an aggregate and on a dcb context", func(t *testing.T) {
+			model := test.InvariantLibraryLendingModel(t)
+
+			require.Equal(t, []gapRecord{
+				{
+					Kind:       specs.InvariantNeverExercised,
+					Slice:      "Borrow Copy",
+					Command:    "BorrowCopy",
+					Invariants: []string{"OneCopyPerLoan"},
+					Findings: []string{
+						`invariants.emod:13: [spec/invariant-never-exercised] invariant "OneCopyPerLoan" in aggregate "Loan" is not referenced by any rejection`,
+					},
+				},
+				{
+					Kind:       specs.InvariantNeverExercised,
+					Slice:      "Borrow Copy",
+					Command:    "BorrowCopy",
+					Invariants: []string{"FiveCopiesPerMember"},
+					Findings: []string{
+						`invariants.emod:14: [spec/invariant-never-exercised] invariant "FiveCopiesPerMember" in aggregate "Loan" is not referenced by any rejection`,
+					},
+				},
+				{
+					Kind:       specs.InvariantNeverExercised,
+					Slice:      "Claim Desk",
+					Command:    "ClaimDesk",
+					Invariants: []string{"OneReaderPerDesk"},
+					Findings: []string{
+						`invariants.emod:64: [spec/invariant-never-exercised] invariant "OneReaderPerDesk" in context "Reading Room" is not referenced by any rejection`,
+					},
+				},
+				{
+					Kind:       specs.InvariantNeverExercised,
+					Slice:      "Claim Desk",
+					Command:    "ClaimDesk",
+					Invariants: []string{"OneDeskPerReader"},
+					Findings: []string{
+						`invariants.emod:65: [spec/invariant-never-exercised] invariant "OneDeskPerReader" in context "Reading Room" is not referenced by any rejection`,
+					},
+				},
+				{
+					Kind:       specs.InvariantNeverExercised,
+					Slice:      "Claim Desk",
+					Command:    "ClaimDesk",
+					Invariants: []string{"DeskFreeAtClosing"},
+					Findings: []string{
+						`invariants.emod:66: [spec/invariant-never-exercised] invariant "DeskFreeAtClosing" in context "Reading Room" is not referenced by any rejection`,
+					},
+				},
+			}, recordsOf(specs.Gaps(model)))
+		})
+
+		t.Run("the gap goes past a first slice that declares no command, to the first slice that declares one", func(t *testing.T) {
+			model := parsed(t, `emod = 1
+
+model "Library Lending" {
+}
+
+context "Lending" {
+  aggregate "Loan" {
+    invariants {
+      OneCopyPerLoan = "A copy is on loan to at most one member at one time"
+    }
+
+    slice "Review Loans" {
+      view "LoansView" {
+      }
+    }
+
+    slice "Borrow Copy" {
+      command "BorrowCopy" {
+      }
+    }
+
+    slice "Return Copy" {
+      command "ReturnCopy" {
+      }
+    }
+  }
+}
+`, "lending.emod")
+
+			require.Equal(t, []gapRecord{{
+				Kind:       specs.InvariantNeverExercised,
+				Slice:      "Borrow Copy",
+				Command:    "BorrowCopy",
+				Invariants: []string{"OneCopyPerLoan"},
+				Findings: []string{
+					`lending.emod:9: [spec/invariant-never-exercised] invariant "OneCopyPerLoan" in aggregate "Loan" is not referenced by any rejection`,
+				},
+			}}, recordsOf(specs.Gaps(model)))
+		})
+
+		t.Run("a slice that declares two commands gives the gap its first command", func(t *testing.T) {
+			model := parsed(t, `emod = 1
+
+model "Library Lending" {
+}
+
+context "Lending" {
+  aggregate "Loan" {
+    invariants {
+      OneCopyPerLoan = "A copy is on loan to at most one member at one time"
+    }
+
+    slice "Borrow Copy" {
+      command "BorrowCopy" {
+      }
+
+      command "RenewLoan" {
+      }
+    }
+  }
+}
+`, "lending.emod")
+
+			require.Equal(t, []gapRecord{{
+				Kind:       specs.InvariantNeverExercised,
+				Slice:      "Borrow Copy",
+				Command:    "BorrowCopy",
+				Invariants: []string{"OneCopyPerLoan"},
+				Findings: []string{
+					`lending.emod:9: [spec/invariant-never-exercised] invariant "OneCopyPerLoan" in aggregate "Loan" is not referenced by any rejection`,
+				},
+			}}, recordsOf(specs.Gaps(model)))
+		})
+
+		t.Run("a command with an empty name is passed over", func(t *testing.T) {
+			model := &ast.Model{Contexts: []*ast.Context{{
+				Name: "Lending",
+				Aggregates: []*ast.Aggregate{{
+					Name: "Loan",
+					Invariants: []*ast.Invariant{
+						{Name: "OneCopyPerLoan", NamePos: ast.Position{Filename: "lending.emod", Line: 5, Column: 7}},
+					},
+					Slices: []*ast.Slice{
+						{
+							Name:     "Draft Loan",
+							NamePos:  ast.Position{Filename: "lending.emod", Line: 8, Column: 5},
+							Commands: []*ast.Command{{Name: ""}},
+						},
+						{
+							Name:     "Borrow Copy",
+							NamePos:  ast.Position{Filename: "lending.emod", Line: 12, Column: 5},
+							Commands: []*ast.Command{{Name: ""}, {Name: "BorrowCopy"}},
+						},
+					},
+				}},
+			}}}
+
+			require.Equal(t, []gapRecord{{
+				Kind:       specs.InvariantNeverExercised,
+				Slice:      "Borrow Copy",
+				Command:    "BorrowCopy",
+				Invariants: []string{"OneCopyPerLoan"},
+				Findings: []string{
+					`lending.emod:5: [spec/invariant-never-exercised] invariant "OneCopyPerLoan" in aggregate "Loan" is not referenced by any rejection`,
+				},
+			}}, recordsOf(specs.Gaps(model)))
+		})
+
+		t.Run("an invariant whose scope declares no command gets no gap", func(t *testing.T) {
+			model := parsed(t, `emod = 1
+
+model "Library Lending" {
+}
+
+context "Lending" {
+  aggregate "Loan" {
+    invariants {
+      OneCopyPerLoan = "A copy is on loan to at most one member at one time"
+    }
+
+    slice "Review Loans" {
+      view "LoansView" {
+      }
+    }
+  }
+
+  aggregate "Reservation" {
+    invariants {
+      OneHoldPerCopy = "A copy is held for at most one member at one time"
+    }
+
+    slice "Hold Copy" {
+      command "HoldCopy" {
+      }
+    }
+  }
+}
+`, "lending.emod")
+
+			require.Equal(t, []gapRecord{{
+				Kind:       specs.InvariantNeverExercised,
+				Slice:      "Hold Copy",
+				Command:    "HoldCopy",
+				Invariants: []string{"OneHoldPerCopy"},
+				Findings: []string{
+					`lending.emod:20: [spec/invariant-never-exercised] invariant "OneHoldPerCopy" in aggregate "Reservation" is not referenced by any rejection`,
+				},
+			}}, recordsOf(specs.Gaps(model)))
+		})
+
+		t.Run("the gap of a context invariant goes to a slice of the context, not to an earlier slice of its aggregate", func(t *testing.T) {
+			model := parsed(t, `emod = 1
+
+model "Library Lending" {
+}
+
+context "Lending" {
+  mode = mixed
+
+  invariants {
+    DeskFreeAtClosing = "No desk stays claimed past the closing hour"
+  }
+
+  aggregate "Loan" {
+    slice "Borrow Copy" {
+      command "BorrowCopy" {
+      }
+    }
+  }
+
+  slice "Claim Desk" {
+    command "ClaimDesk" {
+    }
+  }
+}
+`, "lending.emod")
+
+			require.Equal(t, []gapRecord{{
+				Kind:       specs.InvariantNeverExercised,
+				Slice:      "Claim Desk",
+				Command:    "ClaimDesk",
+				Invariants: []string{"DeskFreeAtClosing"},
+				Findings: []string{
+					`lending.emod:10: [spec/invariant-never-exercised] invariant "DeskFreeAtClosing" in context "Lending" is not referenced by any rejection`,
+				},
+			}}, recordsOf(specs.Gaps(model)))
+		})
+
+		t.Run("an invariant that a rejection entry names has only the gap of the entry, and the gaps of the other invariants follow it in declaration order", func(t *testing.T) {
+			model := parsed(t, `emod = 1
+
+model "Library Lending" {
+}
+
+context "Lending" {
+  aggregate "Loan" {
+    invariants {
+      FiveCopiesPerMember = "A member holds at most five copies at one time"
+      OneCopyPerLoan      = "A copy is on loan to at most one member at one time"
+      OneRenewalPerLoan   = "A loan is renewed at most one time"
+    }
+
+    slice "Borrow Copy" {
+      command "BorrowCopy" {
+      }
+
+      flow = <<-FLOW
+        command -> rejected: BorrowCopy -> OneCopyPerLoan
+      FLOW
+    }
+  }
+}
+`, "lending.emod")
+
+			require.Equal(t, []gapRecord{
+				{
+					Kind:       specs.RejectionWithoutSpec,
+					Slice:      "Borrow Copy",
+					Command:    "BorrowCopy",
+					Invariants: []string{"OneCopyPerLoan"},
+					Findings: []string{
+						`lending.emod:19: [flow/rejection-without-spec] command "BorrowCopy" can be rejected by invariant "OneCopyPerLoan", but no spec on this slice exercises that rejection`,
+					},
+				},
+				{
+					Kind:       specs.InvariantNeverExercised,
+					Slice:      "Borrow Copy",
+					Command:    "BorrowCopy",
+					Invariants: []string{"FiveCopiesPerMember"},
+					Findings: []string{
+						`lending.emod:9: [spec/invariant-never-exercised] invariant "FiveCopiesPerMember" in aggregate "Loan" is not referenced by any rejection`,
+					},
+				},
+				{
+					Kind:       specs.InvariantNeverExercised,
+					Slice:      "Borrow Copy",
+					Command:    "BorrowCopy",
+					Invariants: []string{"OneRenewalPerLoan"},
+					Findings: []string{
+						`lending.emod:11: [spec/invariant-never-exercised] invariant "OneRenewalPerLoan" in aggregate "Loan" is not referenced by any rejection`,
+					},
+				},
+			}, recordsOf(specs.Gaps(model)))
+		})
+	})
 }
 
 type gapRecord struct {
