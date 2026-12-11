@@ -14,6 +14,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/hpcsc/emod/examples"
 	"github.com/hpcsc/emod/internal/ast"
 	"github.com/hpcsc/emod/internal/diagnostic"
 	"github.com/hpcsc/emod/internal/diagram"
@@ -3392,6 +3393,60 @@ func TestExport(t *testing.T) {
 			require.Equal(t, "test.cue", pos["filename"])
 			require.Equal(t, float64(5), pos["line"])
 			require.Equal(t, float64(1), pos["column"])
+		})
+
+		t.Run("mode of a context", func(t *testing.T) {
+			t.Run("the node of each context names the mode that the context declares, and no other node has a mode", func(t *testing.T) {
+				model := &ast.Model{
+					Name: "Shop",
+					Contexts: []*ast.Context{
+						{Name: "Orders", Mode: "dcb", Slices: []*ast.Slice{{Name: "Place Order"}}},
+						{Name: "Stock", Mode: "mixed", Aggregates: []*ast.Aggregate{{Name: "Item", Slices: []*ast.Slice{{Name: "Restock"}}}}},
+						{Name: "Billing", Mode: "aggregate", Aggregates: []*ast.Aggregate{{Name: "Invoice", Slices: []*ast.Slice{{Name: "Issue Invoice"}}}}},
+					},
+				}
+
+				require.Equal(t, map[string]any{
+					"context Orders":  "dcb",
+					"context Stock":   "mixed",
+					"context Billing": "aggregate",
+				}, diagramModesByNode(diagramDocOf(t, model)))
+			})
+
+			t.Run("a context that declares no mode gets no mode key", func(t *testing.T) {
+				model := &ast.Model{
+					Name: "Shop",
+					Contexts: []*ast.Context{
+						{Name: "Billing", Aggregates: []*ast.Aggregate{{Name: "Invoice", Slices: []*ast.Slice{{Name: "Issue Invoice"}}}}},
+						{Name: "Orders", Mode: "dcb"},
+					},
+				}
+
+				require.Equal(t, map[string]any{"context Orders": "dcb"}, diagramModesByNode(diagramDocOf(t, model)))
+			})
+
+			t.Run("no node of an example that declares no mode has a mode key", func(t *testing.T) {
+				var checked []string
+				for _, example := range examples.All() {
+					model, diagnostics := oracle.Parse(example.Source, example.Name+".emod")
+					require.Empty(t, diagnostics, example.Name)
+					if declaresMode(model) {
+						continue
+					}
+					checked = append(checked, example.Name)
+
+					require.Empty(t, diagramModesByNode(diagramDocOf(t, model)), example.Name)
+				}
+
+				require.NotEmpty(t, checked)
+			})
+
+			t.Run("in the document of the DCB example the context is the only node with a mode key", func(t *testing.T) {
+				model, diagnostics := oracle.Parse(exampleSource(t, "dcb_model"), "dcb_model.emod")
+				require.Empty(t, diagnostics)
+
+				require.Equal(t, map[string]any{"context Fulfillment": "dcb"}, diagramModesByNode(diagramDocOf(t, model)))
+			})
 		})
 
 		t.Run("includes position for aggregate node", func(t *testing.T) {
@@ -6850,6 +6905,37 @@ func diagramDocOf(t *testing.T, model *ast.Model) map[string]any {
 	require.NoError(t, json.Unmarshal(raw, &doc))
 
 	return doc
+}
+
+func diagramModesByNode(doc map[string]any) map[string]any {
+	modes := make(map[string]any)
+	for _, node := range objectsUnder(doc, "nodes") {
+		if mode, stated := node["mode"]; stated {
+			modes[fmt.Sprintf("%s %s", node["type"], node["label"])] = mode
+		}
+	}
+	return modes
+}
+
+func declaresMode(model *ast.Model) bool {
+	for _, context := range model.Contexts {
+		if context.Mode != "" {
+			return true
+		}
+	}
+	return false
+}
+
+func exampleSource(t *testing.T, name string) string {
+	t.Helper()
+
+	for _, example := range examples.All() {
+		if example.Name == name {
+			return example.Source
+		}
+	}
+	require.FailNow(t, "no example named "+name)
+	return ""
 }
 
 func modelDocOf(t *testing.T, model *ast.Model) map[string]any {

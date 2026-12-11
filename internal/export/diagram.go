@@ -68,6 +68,7 @@ type jsonDiagramNode struct {
 	ExternalName   string            `json:"external_name,omitempty"`
 	Event          *jsonDiagramEvent `json:"event,omitempty"`
 	CopyOf         string            `json:"copy_of,omitempty"`
+	Mode           string            `json:"mode,omitempty"`
 }
 
 type jsonDiagramEdge struct {
@@ -254,6 +255,7 @@ func (b *diagramBuilder) appendContext(c *ast.Context) {
 		ParentID:    nil,
 		Position:    convertPosition(c.NamePos),
 		Comments:    convertComments(c.Comments),
+		Mode:        c.Mode,
 	})
 
 	for _, agg := range c.Aggregates {

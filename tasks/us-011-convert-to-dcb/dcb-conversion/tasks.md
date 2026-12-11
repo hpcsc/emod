@@ -121,13 +121,13 @@ declares: `aggregate`, `dcb` or `mixed`. A context that declares no mode gets no
 that declares no mode keeps its bytes. No other node gets the key, and the importer does not read it.
 
 **Acceptance Criteria:**
-- [ ] A context with `mode = dcb` gives a node whose `mode` is `dcb`; `mode = mixed` gives `mixed`;
+- [x] A context with `mode = dcb` gives a node whose `mode` is `dcb`; `mode = mixed` gives `mixed`;
   `mode = aggregate` gives `aggregate`.
-- [ ] A context that declares no mode gives a node with no `mode` key.
-- [ ] For each model of `examples.All()` that declares no mode, no node of its diagram document has a `mode`
+- [x] A context that declares no mode gives a node with no `mode` key.
+- [x] For each model of `examples.All()` that declares no mode, no node of its diagram document has a `mode`
   key.
-- [ ] In the document of `examples/dcb_model.emod`, the node of the context is the only node with a `mode` key.
-- [ ] `go test -tags unit ./internal/importer/... ./internal/pipeline/...` passes.
+- [x] In the document of `examples/dcb_model.emod`, the node of the context is the only node with a `mode` key.
+- [x] `go test -tags unit ./internal/importer/... ./internal/pipeline/...` passes.
 
 **Affected Files/Modules:**
 - `internal/export/diagram.go` — `Mode` on `jsonDiagramNode`, written by `appendContext`
