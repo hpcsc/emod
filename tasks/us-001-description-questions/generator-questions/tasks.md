@@ -133,9 +133,9 @@ gives an empty list and no error. A call that fails, or that the caller cancels,
 of the call and no questions.
 
 **Acceptance Criteria:**
-- [ ] One call of `generate.Questions` sends one request, at `llm.EffortMedium`, with one message: a user
+- [x] One call of `generate.Questions` sends one request, at `llm.EffortMedium`, with one message: a user
   turn that holds the description.
-- [ ] The system prompt tells the model to ask only about a gap of the description that changes the
+- [x] The system prompt tells the model to ask only about a gap of the description that changes the
   structure of the model, for example an external event in place of a command or a slice that the draft
   leaves out, and to ask no question when the description has no such gap; to ask at most seven questions,
   each with up to four options; to give each question one of the seven topics; and to ask a `consistency`
@@ -143,14 +143,14 @@ of the call and no questions.
   holds at most five copies at one time". A test checks that the system prompt names each of the seven topics,
   written out in the test as the story lists them; the sentences of the instructions are read at review and
   pinned by no test.
-- [ ] The system prompt holds no text of `grounding.Text()`, and the description is not in it.
-- [ ] For an answer of three questions with three, four and two choices, the questionnaire holds the
+- [x] The system prompt holds no text of `grounding.Text()`, and the description is not in it.
+- [x] For an answer of three questions with three, four and two choices, the questionnaire holds the
   questions numbered 1, 2 and 3 in the order of the answer, each with its topic and its text, and its choices
   lettered from A in order, and the tokens of the call: one whole `require.Equal` of the questionnaire.
-- [ ] For an answer with no question, the questionnaire holds an empty list of questions (not a missing one)
+- [x] For an answer with no question, the questionnaire holds an empty list of questions (not a missing one)
   and the tokens of the call, with no error.
-- [ ] A model that fails gives its error (`require.ErrorIs`), the tokens of the call and no questions.
-- [ ] A call that the caller cancels while the model has not answered gives an error that is
+- [x] A model that fails gives its error (`require.ErrorIs`), the tokens of the call and no questions.
+- [x] A call that the caller cancels while the model has not answered gives an error that is
   `context.Canceled`, and no questions.
 
 **Affected Files/Modules:**
