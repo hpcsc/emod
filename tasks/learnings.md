@@ -2276,3 +2276,24 @@ in this repo; append only learnings that generalise beyond the task that surface
 - Observed: us-007-ask-service
 - Learning: Each task's clerk mutants compares with the commit before it, so a package that one task writes and a later task calls from another package (internal/ai/ask, then AIService.Ask in internal/desktop) shows no caller gap until the audit step runs clerk mutants --base <the base of the run>; it then listed five lines of internal/ai/ask that the tests of internal/desktop do not run. Close each one with clerk mutants accept <file>:<function> and a reason that names the leaf of the package's own tests that runs the line, when the caller passes the value through with no branch of its own.
 - Apply when: running clerk mutants --base <the base of the run> at the audit step of a run where an early task adds a package and a later task wires it into a caller in another package
+
+## WKWebView skips an a href on Tab, so a name that the desktop page must reach by Tab is a button that looks like a link
+- Type: constraint
+- Recorded: 2026-12-11
+- Observed: task 2 — us-007-ask-mode
+- Learning: The desktop app runs in WKWebView, where tabFocusesLinks is off by default and the repo does not turn it on, so Tab never moves to an <a href>; it reaches buttons and form controls when the macOS keyboard navigation setting is on. The ask mode of us-007 first made each answer name an <a href="#">, a jsdom leaf passed on tabIndex 0 (jsdom gives that to every a[href]), and audit round 2 raised it; a <button type="button"> styled as a link (inline, no border, background or padding, link colour, underline) is reached by the rule of Send, and the built app showed it in line with the text.
+- Apply when: adding a clickable name, a link or another control to internal/frontend/desktop or a panel of the desktop app that a keyboard user must reach with Tab, or writing a jsdom leaf that claims a control is in the tab order
+
+## A TestAIGuide row whose source text is a bare word can match an identifier and never fail
+- Type: recurring-finding
+- Recorded: 2026-12-11
+- Observed: task 5 — us-007-ask-mode
+- Learning: TestAIGuide checks a label with strings.Contains over the whole source file, so a row {inChat: "Cancel"} passes for ai-chat.js through the identifier focusCancelAfter even after the button text changes; audit round 1 of us-007-ask-mode found it in the gaps. Write the label as the source writes the string, with its quotes ("'Cancel'", "'Ask'"), and inject a rename of the label to see the row fail.
+- Apply when: adding a row to TestAIGuide in internal/desktop/ai_guide_test.go, or any guard that finds a UI label in a JS source file with strings.Contains
+
+## A built-app check of AIService.Ask answers with [[kind:Name]] citations and compares the fenced facts of the user turn with emod references
+- Type: pattern
+- Recorded: 2026-12-11
+- Observed: task 4 — us-007-ask-mode
+- Learning: The stand-in OpenAI server answers a question with text that cites elements as [[event:RoomHeld]], [[invariant:OneOutstandingHoldPerRoom]] and a name the model does not declare, so the chat shows links, a link that the diagram cannot select, and the mark (not in the model). The user turn holds each fact as compact JSON in a fenced block after a heading such as 'What references the event RoomHeld (emod references --kind event):'; parse that block and compare it with json.load of 'emod references <file> RoomHeld --format json', which is what proved the facts in us-007-ask-mode.
+- Apply when: checking AIService.Ask, or a later AI feature that sends the facts of emod references or emod trace, in the built desktop app with a probe module and a stand-in OpenAI server
