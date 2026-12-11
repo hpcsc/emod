@@ -2441,6 +2441,203 @@ describe('the chat of the AI panel', () => {
       });
     });
 
+    describe('a link', () => {
+      const AVAILABILITY_SHOWN = { id: 'node-shows-room-availability-2', type: 'shows', label: 'Room Availability' };
+
+      const AVAILABILITY_VIEW = { id: 'node-view-room-availability', type: 'view', label: 'Room Availability' };
+
+      const HOLD_ANSWER = {
+        parts: [
+          { text: 'A guest sees ', kind: '', name: '', in_model: false },
+          { text: 'Room Availability', kind: 'screen', name: 'Room Availability', in_model: true },
+          { text: ', and ', kind: '', name: '', in_model: false },
+          { text: 'HoldExtendedOnce', kind: 'invariant', name: 'HoldExtendedOnce', in_model: true },
+          { text: ' allows one ', kind: '', name: '', in_model: false },
+          { text: 'HoldExtended', kind: 'event', name: 'HoldExtended', in_model: true },
+          { text: ' after ', kind: '', name: '', in_model: false },
+          { text: 'RoomHeld', kind: 'event', name: 'RoomHeld', in_model: true },
+          { text: '.', kind: '', name: '', in_model: false },
+        ],
+        usage: { input_tokens: 2980, output_tokens: 180 },
+      };
+
+      function drawnHotelStore(drawn) {
+        const store = hotelStore();
+        (drawn || [ROOM_HELD, HOLD_ROOM, AVAILABILITY_SHOWN]).forEach((node) => store.nodeById.set(node.id, node));
+
+        return store;
+      }
+
+      function viewerStandIn() {
+        const selects = [];
+        const select = (event) => {
+          selects.push(event);
+          const type = event.kind === 'screen' ? 'shows' : event.kind;
+          const node = [...event.store.nodeById.values()].find((drawn) => drawn.type === type && drawn.label === event.name);
+          if (node) {
+            event.store.interaction.selectedNodeId = node.id;
+          }
+        };
+        bus.on('node:select', select);
+        onTestFinished(() => bus.off('node:select', select));
+
+        return selects;
+      }
+
+      function link(name) {
+        return [...chatIn().querySelectorAll('a[href]')].find((shown) => shown.textContent === name);
+      }
+
+      function cannotSelectLines() {
+        return chatLines().filter((line) => /cannot select/i.test(line));
+      }
+
+      function pressEnterOn(target) {
+        // jsdom has no default action for a key, and a browser clicks a focused link or button on Enter.
+        if (target.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true })) && target.matches('a[href], button')) {
+          target.click();
+        }
+      }
+
+      it('an element part in the model shows as a link with its name, and a text part shows as text', async () => {
+        await askFor(ROOM_HELD_ANSWER);
+
+        expect({ links: [...chatIn().querySelectorAll('a[href]')].map((shown) => shown.textContent), lines: chatLines() }).toEqual({
+          links: ['HoldRoom', 'RoomHeld'],
+          lines: [ROOM_HELD_ANSWER_TEXT],
+        });
+      });
+
+      it('a click on each link emits node:select once, with the store of the chat and the kind and the name of its element', async () => {
+        const store = drawnHotelStore();
+        const selects = viewerStandIn();
+        await askFor(ROOM_HELD_ANSWER, store);
+
+        link('RoomHeld').click();
+        link('HoldRoom').click();
+
+        expect(selects.map((event) => ({ storeOfTheChat: event.store === store, kind: event.kind, name: event.name }))).toEqual([
+          { storeOfTheChat: true, kind: 'event', name: 'RoomHeld' },
+          { storeOfTheChat: true, kind: 'command', name: 'HoldRoom' },
+        ]);
+      });
+
+      it.each([
+        ['an event', 'RoomHeld', ROOM_HELD.id],
+        ['a screen, whose selected node is an appearance with the screen name as its label', 'Room Availability', AVAILABILITY_SHOWN.id],
+      ])('when the viewer selects the node of %s, the chat shows no line about it', async (_, name, selectedNodeId) => {
+        const store = drawnHotelStore();
+        viewerStandIn();
+        await askFor(HOLD_ANSWER, store);
+
+        link(name).click();
+
+        expect({ selectedNodeId: store.interaction.selectedNodeId, lines: cannotSelectLines() }).toEqual({ selectedNodeId: selectedNodeId, lines: [] });
+      });
+
+      const AVAILABILITY_VIEW_ANSWER = {
+        parts: [
+          { text: 'Room Availability', kind: 'view', name: 'Room Availability', in_model: true },
+          { text: ' lists the rooms that no hold blocks.', kind: '', name: '', in_model: false },
+        ],
+        usage: { input_tokens: 2100, output_tokens: 60 },
+      };
+
+      it.each([
+        ['an invariant, which the diagram draws no node for', HOLD_ANSWER, [ROOM_HELD, HOLD_ROOM], HOLD_ROOM, 'HoldExtendedOnce', /invariant HoldExtendedOnce/],
+        ['an event that the diagram does not draw, with another event selected', HOLD_ANSWER, [ROOM_HELD, HOLD_ROOM], ROOM_HELD, 'HoldExtended', /event HoldExtended\b/],
+        ['a screen that the diagram does not draw, with a view of the same name selected', HOLD_ANSWER, [ROOM_HELD, AVAILABILITY_VIEW], AVAILABILITY_VIEW, 'Room Availability', /screen "Room Availability"/],
+        ['a view that the diagram does not draw, with an appearance of a screen of the same name selected', AVAILABILITY_VIEW_ANSWER, [ROOM_HELD, AVAILABILITY_SHOWN], AVAILABILITY_SHOWN, 'Room Availability', /view "Room Availability"/],
+      ])('when nothing selects a node of %s, the chat shows one line that names its kind and its name, and the selection stays as it was', async (_, answer, drawn, selectedBefore, name, line) => {
+        const store = drawnHotelStore(drawn);
+        store.interaction.selectedNodeId = selectedBefore.id;
+        viewerStandIn();
+        await askFor(answer, store);
+
+        link(name).click();
+
+        expect({ selectedNodeId: store.interaction.selectedNodeId, lines: cannotSelectLines() }).toEqual({
+          selectedNodeId: selectedBefore.id,
+          lines: [expect.stringMatching(line)],
+        });
+      });
+
+      it('a click with no listener of node:select shows the line', async () => {
+        await askFor(HOLD_ANSWER, drawnHotelStore());
+
+        link('RoomHeld').click();
+
+        expect(cannotSelectLines()).toEqual([expect.stringMatching(/event RoomHeld/)]);
+      });
+
+      it('a second click that does not select shows one line, not two, and a click that selects after it removes the line', async () => {
+        const store = drawnHotelStore();
+        viewerStandIn();
+        await askFor(HOLD_ANSWER, store);
+
+        link('HoldExtendedOnce').click();
+        link('HoldExtendedOnce').click();
+        const afterTwoClicks = cannotSelectLines();
+        link('RoomHeld').click();
+
+        expect({ afterTwoClicks: afterTwoClicks, afterSelect: cannotSelectLines() }).toEqual({
+          afterTwoClicks: [expect.stringMatching(/invariant HoldExtendedOnce/)],
+          afterSelect: [],
+        });
+      });
+
+      it('the next Send removes the line', async () => {
+        const store = drawnHotelStore();
+        viewerStandIn();
+        await askFor(HOLD_ANSWER, store);
+        link('HoldExtendedOnce').click();
+        const beforeSend = cannotSelectLines();
+
+        sendButton().click();
+        await flush();
+
+        expect({ beforeSend: beforeSend, afterSend: cannotSelectLines() }).toEqual({ beforeSend: [expect.stringMatching(/HoldExtendedOnce/)], afterSend: [] });
+      });
+
+      it('a click on a link emits no ai:apply, calls neither the edit nor the ask function, leaves the source panel as it was, and does not follow the link', async () => {
+        const store = drawnHotelStore();
+        viewerStandIn();
+        const edited = recordingEdit(hotelProposal());
+        const asked = recordingAsk(ROOM_HELD_ANSWER);
+        mountInAskMode(store, asked.ask, edited.edit);
+        typeQuestion(WHERE_IS_A_ROOM_HELD);
+        sendButton().click();
+        await flush();
+
+        const followed = link('RoomHeld').dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
+        link('HoldRoom').click();
+        await flush();
+
+        expect({ followed: followed, applies: applies, edits: edited.requests.length, questions: asked.requests.length, source: store.dom.sourceInput.value }).toEqual({
+          followed: false,
+          applies: [],
+          edits: 0,
+          questions: 1,
+          source: HOTEL_SOURCE,
+        });
+      });
+
+      it('a link is in the tab order, and Enter on it selects as a click does', async () => {
+        const store = drawnHotelStore();
+        const selects = viewerStandIn();
+        await askFor(ROOM_HELD_ANSWER, store);
+
+        const tabIndex = link('RoomHeld').tabIndex;
+        pressEnterOn(link('RoomHeld'));
+
+        expect({ tabIndex: tabIndex, selects: selects.map((event) => event.name), selectedNodeId: store.interaction.selectedNodeId }).toEqual({
+          tabIndex: 0,
+          selects: ['RoomHeld'],
+          selectedNodeId: ROOM_HELD.id,
+        });
+      });
+    });
+
     describe('Send off', () => {
       it('Send is off while a question runs, and a second Send, Cmd-Enter or Ctrl-Enter sends nothing', async () => {
         const held = await askHeld();

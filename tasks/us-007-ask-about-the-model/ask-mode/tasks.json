@@ -34,7 +34,7 @@
     },
     {
       "n": 2,
-      "done": false,
+      "done": true,
       "title": "Select the node of an element with a click on its name in an answer",
       "language": "JavaScript",
       "testable": true,

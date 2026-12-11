@@ -94,6 +94,11 @@ const STYLE = `
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
+.ai-chat-answer a {
+  color: #0b5cad;
+  text-decoration: underline;
+  cursor: pointer;
+}
 .ai-chat-changes {
   display: flex;
   flex-direction: column;
@@ -200,6 +205,8 @@ function mount(container, store, edit, setUndoAvailable, ask) {
     textContent: 'Out of date: the source panel no longer holds the text or the file that this proposal was made from.',
   });
   const runAgainButton = button('Run again on the current text', focusCancelAfter(sendAgain));
+  const notSelectedNotice = element('p', { className: 'ai-chat-notice' });
+  notSelectedNotice.setAttribute('role', 'status');
 
   let runningCall = null;
   let lastCallNumber = 0;
@@ -450,8 +457,24 @@ function mount(container, store, edit, setUndoAvailable, ask) {
   }
 
   function showAnswer(answer) {
-    shownAnswer = answerView(answer);
+    shownAnswer = answerView(answer, selectElement);
     chat.appendChild(shownAnswer);
+  }
+
+  function selectElement(part) {
+    bus.emit('node:select', { store: store, kind: part.kind, name: part.name });
+    if (selectedNodeIs(part)) {
+      notSelectedNotice.remove();
+      return;
+    }
+    notSelectedNotice.textContent = 'The diagram cannot select ' + part.kind + ' ' + shownName(part.name) + ' now.';
+    shownAnswer.appendChild(notSelectedNotice);
+  }
+
+  function selectedNodeIs(part) {
+    const node = store.nodeById.get(store.interaction.selectedNodeId);
+
+    return Boolean(node) && node.label === part.name && (node.type === part.kind || (node.type === 'shows' && part.kind === 'screen'));
   }
 
   function acceptProposal(proposal) {
@@ -612,7 +635,7 @@ function proposalView(proposal, focus, decisions) {
   return { view: view, decisionRow: decisionRow, acceptButton: acceptButton, tryAgainButton: tryAgainButton };
 }
 
-function answerView(answer) {
+function answerView(answer, selectElement) {
   const view = element('div');
   view.appendChild(element('h3', { textContent: 'Answer' }));
   if (answer.parts.every(function(part) { return part.text.trim() === ''; })) {
@@ -622,11 +645,25 @@ function answerView(answer) {
 
   const text = element('p', { className: 'ai-chat-answer' });
   answer.parts.forEach(function(part) {
-    text.appendChild(document.createTextNode(part.text));
+    text.appendChild(partView(part, selectElement));
   });
   view.appendChild(text);
 
   return view;
+}
+
+function partView(part, selectElement) {
+  if (!part.in_model) {
+    return document.createTextNode(part.text);
+  }
+
+  const link = element('a', { href: '#', textContent: part.name });
+  link.addEventListener('click', function(event) {
+    event.preventDefault();
+    selectElement(part);
+  });
+
+  return link;
 }
 
 function changesHeading(changes, focus) {

@@ -222,18 +222,18 @@ diagram cannot select it now, and the selection stays as it was. The line goes a
 selects, and at the next Send. A click changes no text and sends no request.
 
 **Acceptance Criteria:**
-- [ ] An element part in the model shows as a link with its name, and a text part shows as text.
-- [ ] A click on a link emits `node:select` once, with the store of the chat and the kind and the name of the
+- [x] An element part in the model shows as a link with its name, and a text part shows as text.
+- [x] A click on a link emits `node:select` once, with the store of the chat and the kind and the name of the
   element as the answer gives them.
-- [ ] When a listener of `node:select` selects the node of the element, the chat shows no line about it; for a
+- [x] When a listener of `node:select` selects the node of the element, the chat shows no line about it; for a
   screen, the selected node is an appearance of type `shows` with the screen name as its label.
-- [ ] When no listener selects a node of the element, the chat shows one line that names the kind and the name
+- [x] When no listener selects a node of the element, the chat shows one line that names the kind and the name
   of the element, and `store.interaction.selectedNodeId` is the one that it was before the click.
-- [ ] A click that selects after a click that did not removes the line, and a second click that does not select
+- [x] A click that selects after a click that did not removes the line, and a second click that does not select
   shows one line, not two.
-- [ ] A click on a link emits no `ai:apply`, calls neither the edit nor the ask function, and leaves the source
+- [x] A click on a link emits no `ai:apply`, calls neither the edit nor the ask function, and leaves the source
   panel as it was.
-- [ ] A link is reachable with the keyboard, and Enter on it selects as a click does.
+- [x] A link is reachable with the keyboard, and Enter on it selects as a click does.
 
 **Affected Files/Modules:**
 - `internal/frontend/desktop/ai-chat.js` — the links of an answer, and the line for a link that selects nothing
