@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/hpcsc/emod/internal/linter"
 	"github.com/stretchr/testify/require"
 )
 
@@ -73,6 +74,33 @@ func TestAIGuide(t *testing.T) {
 			"the AI guide must say that File ▸ Save writes the file and the AI never does")
 		require.True(t, strings.Contains(leaves, "change by instruction](#change-the-model-with-an-instruction) sends the model source, its JSON export"),
 			"the section on the data that leaves your machine must say what a change by instruction sends")
+	})
+
+	t.Run("quotes Convert to DCB in the section on a conversion, as the AI panel writes it", func(t *testing.T) {
+		section := sectionOf(t, wordsOf(t, "../../site/content/docs/ai.md"), "### Convert a context to DCB", "## Ask a question about the model")
+		panel := wordsOf(t, "../frontend/desktop/ai-panel.js")
+
+		require.True(t, strings.Contains(panel, "'Convert to DCB'"), "the AI panel no longer shows 'Convert to DCB', a label that the AI guide quotes")
+		require.True(t, strings.Contains(section, "**Convert to DCB**"), "the section on a conversion does not quote **Convert to DCB**, a label that the AI panel shows")
+	})
+
+	t.Run("names in the section on a conversion the mode rules of the check, as the linter names them", func(t *testing.T) {
+		section := sectionOf(t, wordsOf(t, "../../site/content/docs/ai.md"), "### Convert a context to DCB", "## Ask a question about the model")
+
+		for _, rule := range []string{"dcb-in-aggregate-mode", "aggregate-in-dcb-mode"} {
+			_, err := linter.RuleDescription(rule)
+			require.NoError(t, err, "the linter no longer has the rule %s, which the AI guide names", rule)
+			require.True(t, strings.Contains(section, "`"+rule+"`"), "the section on a conversion does not name the rule %s", rule)
+		}
+	})
+
+	t.Run("says what a conversion to DCB sends to the host", func(t *testing.T) {
+		_, leaves, found := strings.Cut(wordsOf(t, "../../site/content/docs/ai.md"), "## Data that leaves your machine")
+		require.True(t, found, "the AI guide must have the section on the data that leaves your machine")
+
+		require.True(t, strings.Contains(leaves, "A [conversion to DCB](#convert-a-context-to-dcb) sends what a change by instruction sends, "+
+			"and its prompt also holds the DCB brief and the rules of the DCB check"),
+			"the section on the data that leaves your machine must say what a conversion to DCB sends")
 	})
 
 	t.Run("quotes each label of a question in the section on a question, as the chat writes it", func(t *testing.T) {

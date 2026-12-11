@@ -294,6 +294,9 @@ When the detail panel of a node is open at the Send, that node is the focus of t
 reads the instruction as one about that element, and the result names the focus, for example
 `Focus: event PaymentTaken`.
 
+When the model has a context in mode `dcb` or `mixed`, the prompt of the change also holds a brief on DCB
+modelling, with the rules of the DCB check and the source of each such context.
+
 While the model works, the panel shows a line for each attempt of the repair loop. A line gives the number
 of the attempt, the limit, and the number of findings that the attempt adds, with each finding. Or it says
 that the attempt passes the check:
@@ -366,6 +369,41 @@ A Save, the first save of pasted source and a Save As keep Undo AI Change on. A 
 not come back: Undo AI Change has no redo, and the next Accept goes on top of the accepted changes that
 remain. Undo never writes the file: **File ▸ Save** writes it.
 
+### Convert a context to DCB
+
+**Convert to DCB** asks the model to convert one context from aggregate mode to mode `dcb`. A context is in
+aggregate mode when it declares no `mode`, or `mode = aggregate`.
+
+In the desktop app, right-click the band or the label of a context in aggregate mode, or the row or the
+label of one of its aggregates. The menu shows **Convert to DCB** after **Add Slice**. These show no
+Convert to DCB:
+
+- A context in mode `dcb` or `mixed`. A context in mode `mixed` already accepts tags and `decides_on`.
+- The web viewer.
+- The desktop app with no AI configured.
+
+A click on **Convert to DCB** opens the AI panel and sends one change, with that context as the focus. The
+instruction is, for example, `Convert context "Reservations" to mode dcb.` The panel switches to
+**Change**, and the text that you typed in the field stays. The change shows the attempt lines, and
+**Cancel** and Escape stop it, as they stop a change that you send. Its tokens count in the tokens of the
+session. While a call runs, or while the diagram holds an edit that the source panel does not hold, the
+click opens the panel and sends nothing.
+
+The result is a proposal, as for each change: the focus, for example `Focus: context Reservations`, the
+notes, the changes, the check and the diff, with Accept or Try Again, and Reject. Read the tags and the
+`decides_on` clauses in the diff, then accept or reject the conversion as one change. An element that moves
+from an aggregate to its context shows in the changes as removed and added. **AI ▸ Undo AI Change** takes
+back an accepted conversion, as it takes back each accepted change.
+
+The prompt of a conversion holds the DCB brief: how to write tags and `decides_on` clauses, how to choose
+the boundary of a command, and how to convert a context. The prompt also names the rules of the DCB check:
+the rules whose names start with `dcb/`, the mode rules `dcb-in-aggregate-mode` and
+`aggregate-in-dcb-mode`, and `spec/given-outside-boundary`. The check of the result applies these rules,
+so an `aggregate` block that stays in the converted context is a finding of `aggregate-in-dcb-mode`.
+
+**Try Again** and **Run again on the current text** send the conversion again, with the same context as the
+focus, also when another node is selected.
+
 ## Ask a question about the model
 
 In the AI panel, choose **Ask** above the field. The panel keeps the mode until you choose **Change** again.
@@ -427,6 +465,10 @@ A [change by instruction](#change-the-model-with-an-instruction) sends the model
 with the diagnostics of the checks, the instruction and the focus to the host that the header of the AI
 panel names. It sends them with the API key for that host. When an attempt adds findings, the request of
 the next attempt also sends each earlier answer and its findings.
+
+A [conversion to DCB](#convert-a-context-to-dcb) sends what a change by instruction sends, and its prompt
+also holds the DCB brief and the rules of the DCB check. The brief and the rules are fixed text. The prompt
+also prints the source of the context again, which is part of the model source.
 
 A [question](#ask-a-question-about-the-model) sends the model source, its JSON export with the diagnostics
 of the checks, the facts of the exact queries for each name that the question holds, and the question to

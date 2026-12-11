@@ -339,13 +339,13 @@ a change says that the prompt of a change to a model with a context in mode `dcb
 on DCB modelling. "Data that leaves your machine" says what a conversion sends.
 
 **Acceptance Criteria:**
-- [ ] `TestAIGuide` fails when the section on a conversion or `ai-panel.js` stops quoting `Convert to DCB`; the row
+- [x] `TestAIGuide` fails when the section on a conversion or `ai-panel.js` stops quoting `Convert to DCB`; the row
   writes the label as `ai-panel.js` writes the string, with its quotes, and reads the guide with `sectionOf`.
-- [ ] `TestAIGuide` fails when the section on a conversion stops naming `dcb-in-aggregate-mode` and
+- [x] `TestAIGuide` fails when the section on a conversion stops naming `dcb-in-aggregate-mode` and
   `aggregate-in-dcb-mode`.
-- [ ] `TestAIGuide` fails when "Data that leaves your machine" stops saying that a conversion sends what a change
+- [x] `TestAIGuide` fails when "Data that leaves your machine" stops saying that a conversion sends what a change
   by instruction sends, with the DCB brief.
-- [ ] No existing `sectionOf` range of `TestAIGuide` holds the new section.
+- [x] No existing `sectionOf` range of `TestAIGuide` holds the new section.
 
 **Affected Files/Modules:**
 - `site/content/docs/ai.md` — the section on a conversion, a sentence in the section on a change, and a
