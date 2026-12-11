@@ -41,7 +41,7 @@ func contextsToPrint(model *ast.Model, contextName string) []*ast.Context {
 	var contexts []*ast.Context
 	for _, context := range model.Contexts {
 		if contextName == "" {
-			if context.Mode == "dcb" || context.Mode == "mixed" {
+			if context.AllowsDCB() {
 				contexts = append(contexts, context)
 			}
 		} else if context.Name == contextName {

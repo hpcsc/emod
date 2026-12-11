@@ -110,6 +110,10 @@ func (c *Context) SliceRefs() []SliceRef {
 	return refs
 }
 
+func (c *Context) AllowsDCB() bool {
+	return c.Mode == "dcb" || c.Mode == "mixed"
+}
+
 // AllSlices returns every slice the context declares — directly or via its
 // aggregates — in source order.
 func (c *Context) AllSlices() []*Slice {

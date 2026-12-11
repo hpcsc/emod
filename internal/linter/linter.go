@@ -120,22 +120,22 @@ func Lint(model *ast.Model) []*diagnostic.Entry {
 		// Mixed mode: no extra mode warnings
 
 		// DCB and mixed modes require tags on all events
-		if isDCBMode(ctx.Mode) || isMixedMode(ctx.Mode) {
+		if ctx.AllowsDCB() {
 			diags = append(diags, checkUntaggedEvents(ctx)...)
 		}
 
 		// DCB and mixed modes: check for broad queries on decides_on
-		if isDCBMode(ctx.Mode) || isMixedMode(ctx.Mode) {
+		if ctx.AllowsDCB() {
 			diags = append(diags, checkQueryTooBroad(ctx)...)
 		}
 
 		// DCB and mixed modes: check for single tag key across all decides_on predicates
-		if isDCBMode(ctx.Mode) || isMixedMode(ctx.Mode) {
+		if ctx.AllowsDCB() {
 			diags = append(diags, checkSingleTagEverywhere(ctx)...)
 		}
 
 		// DCB and mixed modes: check for orphan tag keys (declared on events but never referenced in predicates)
-		if isDCBMode(ctx.Mode) || isMixedMode(ctx.Mode) {
+		if ctx.AllowsDCB() {
 			diags = append(diags, checkOrphanTagKeys(ctx)...)
 		}
 
@@ -273,10 +273,6 @@ func isAggregateMode(mode string) bool {
 
 func isDCBMode(mode string) bool {
 	return mode == "dcb"
-}
-
-func isMixedMode(mode string) bool {
-	return mode == "mixed"
 }
 
 // checkDCBInAggregateMode warns about DCB constructs found in an aggregate-mode context.
