@@ -19,13 +19,15 @@ const (
 )
 
 // Gap is a spec that a model does not have, with the shape of the spec that
-// closes it: its when names Command, its then can name each of Invariants, and
-// Findings are the lint findings that it closes, its own first.
+// closes it: its given can name each of Boundary, its when names Command, its
+// then can name each of Invariants, and Findings are the lint findings that it
+// closes, its own first.
 type Gap struct {
 	ast.SliceRef
 	Kind       Kind
 	Command    *ast.Command
 	Invariants []*ast.Invariant
+	Boundary   []*ast.Event
 	Findings   []*diagnostic.Entry
 }
 
@@ -53,6 +55,7 @@ func Gaps(model *ast.Model) []Gap {
 				SliceRef:   ref,
 				Command:    command,
 				Invariants: slices.Clone(invariants),
+				Boundary:   boundary(ref, command),
 				Findings:   []*diagnostic.Entry{finding},
 			})
 		}
@@ -119,6 +122,7 @@ func rejectionEntryGaps(ref ast.SliceRef) []Gap {
 			SliceRef:   ref,
 			Command:    command,
 			Invariants: []*ast.Invariant{invariant},
+			Boundary:   boundary(ref, command),
 			Findings:   []*diagnostic.Entry{finding},
 		})
 	}
@@ -138,11 +142,54 @@ func invariantGaps(ref ast.SliceRef, command *ast.Command) []Gap {
 			SliceRef:   ref,
 			Command:    command,
 			Invariants: []*ast.Invariant{invariant},
+			Boundary:   boundary(ref, command),
 			Findings:   []*diagnostic.Entry{finding},
 		})
 	}
 
 	return gaps
+}
+
+func boundary(ref ast.SliceRef, command *ast.Command) []*ast.Event {
+	if ref.Aggregate != nil {
+		return eventsOf(ref.Aggregate.Slices)
+	}
+
+	declared := eventsOf(ref.Context.AllSlices())
+	if command.DecidesOn == nil {
+		return declared
+	}
+
+	var events []*ast.Event
+	for _, name := range command.DecidesOn.Events {
+		index := slices.IndexFunc(declared, func(event *ast.Event) bool { return event.Name == name })
+		if index >= 0 {
+			events = append(events, declared[index])
+		}
+	}
+
+	return events
+}
+
+func eventsOf(scopeSlices []*ast.Slice) []*ast.Event {
+	var events []*ast.Event
+	for _, slice := range scopeSlices {
+		for _, event := range slice.Events {
+			if event.Name != "" {
+				events = append(events, event)
+			}
+		}
+		for _, translation := range slice.Translations {
+			if translation.Event != nil && translation.Event.Name != "" {
+				events = append(events, translation.Event)
+			}
+		}
+	}
+	slices.SortStableFunc(events, func(a, b *ast.Event) int {
+		return a.NamePos.Compare(b.NamePos)
+	})
+
+	return events
 }
 
 func firstCommand(slice *ast.Slice) *ast.Command {

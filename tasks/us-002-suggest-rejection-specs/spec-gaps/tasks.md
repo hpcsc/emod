@@ -330,17 +330,17 @@ command of the gap, resolved in that context; for a command with no `decides_on`
 declares.
 
 **Acceptance Criteria:**
-- [ ] For `test.SpecGapLibraryLending`, the boundary of each gap of "Borrow a Copy" is each event of the
+- [x] For `test.SpecGapLibraryLending`, the boundary of each gap of "Borrow a Copy" is each event of the
   aggregate `Loan`, `CopyReserved` among them, in declaration order.
-- [ ] For `test.WithoutSpecs` of `test.RejectionLibraryLending`, the gap of `ClaimDesk`, a DCB command with no
+- [x] For `test.WithoutSpecs` of `test.RejectionLibraryLending`, the gap of `ClaimDesk`, a DCB command with no
   `decides_on`, has the events `DeskClaimed` and `DeskReleased`, and the gap of `BorrowCopy` has the events of
   the aggregate `Loan` and no event of "Reading Room".
-- [ ] A rejection entry of a DCB command whose `decides_on` lists one event of two that the context declares has
+- [x] A rejection entry of a DCB command whose `decides_on` lists one event of two that the context declares has
   that one event as its boundary.
-- [ ] An event that another context declares with the same name is not in the boundary, and the boundary holds
+- [x] An event that another context declares with the same name is not in the boundary, and the boundary holds
   the event of its own context.
-- [ ] An event that a translation of a slice of the aggregate declares is in the boundary.
-- [ ] For each gap of `test.SpecGapLibraryLending`, of `test.WithoutSpecs` of `test.RejectionLibraryLending` and
+- [x] An event that a translation of a slice of the aggregate declares is in the boundary.
+- [x] For each gap of `test.SpecGapLibraryLending`, of `test.WithoutSpecs` of `test.RejectionLibraryLending` and
   of the DCB model of the test, a spec added to the slice of the gap, whose `given` names each event of the
   boundary and whose `when` names the command of the gap, adds no finding of `spec/given-outside-boundary` to
   `oracle.Check`.

@@ -9,6 +9,7 @@ import (
 
 	"github.com/hpcsc/emod/internal/ast"
 	"github.com/hpcsc/emod/internal/diagnostic"
+	"github.com/hpcsc/emod/internal/formatter"
 	"github.com/hpcsc/emod/internal/linter"
 	"github.com/hpcsc/emod/internal/oracle"
 	"github.com/hpcsc/emod/internal/specs"
@@ -1029,6 +1030,396 @@ context "Lending" {
 			}, recordsOf(specs.Gaps(model)))
 		})
 	})
+
+	t.Run("boundary", func(t *testing.T) {
+		t.Run("each gap of the worked example has each event of its aggregate, an event of another slice among them, in declaration order", func(t *testing.T) {
+			model := parsed(t, test.SpecGapLibraryLending, "spec-gaps.emod")
+
+			require.Equal(t, [][]string{
+				{"CopyBorrowed", "ReservationCollected", "CopyReserved"},
+				{"CopyBorrowed", "ReservationCollected", "CopyReserved"},
+			}, boundariesOf(specs.Gaps(model)))
+		})
+
+		t.Run("a gap in an aggregate has the events of its aggregate only, and the gap of a dcb command with no decides_on has each event of its context", func(t *testing.T) {
+			model := test.WithoutSpecs(test.RejectionLibraryLendingModel(t))
+
+			require.Equal(t, [][]string{
+				{"CopyBorrowed", "CopyReturned"},
+				{"CopyBorrowed", "CopyReturned"},
+				{"DeskClaimed", "DeskReleased"},
+			}, boundariesOf(specs.Gaps(model)))
+		})
+
+		t.Run("the gap of a dcb command whose decides_on lists one of two events of its context has that one event", func(t *testing.T) {
+			model := parsed(t, deskClaims, "reading.emod")
+
+			require.Equal(t, [][]string{{"DeskReleased"}}, boundariesOf(specs.Gaps(model)))
+		})
+
+		t.Run("a gap in an aggregate has no event of a sibling aggregate", func(t *testing.T) {
+			model := parsed(t, `emod = 1
+
+model "Library" {
+}
+
+context "Lending" {
+  aggregate "Loan" {
+    invariants {
+      OneCopyPerLoan = "A copy is on loan to at most one member at one time"
+    }
+
+    slice "Borrow Copy" {
+      command "BorrowCopy" {
+      }
+
+      event "CopyBorrowed" {
+      }
+
+      flow = <<-FLOW
+        command -> rejected: BorrowCopy -> OneCopyPerLoan
+      FLOW
+    }
+  }
+
+  aggregate "Reservation" {
+    slice "Reserve Copy" {
+      event "CopyReserved" {
+      }
+    }
+  }
+}
+`, "lending.emod")
+
+			require.Equal(t, [][]string{{"CopyBorrowed"}}, boundariesOf(specs.Gaps(model)))
+		})
+
+		t.Run("an invariant gap and a command gap on a dcb context have the events of the decides_on of their own command", func(t *testing.T) {
+			model := parsed(t, `emod = 1
+
+model "Library" {
+}
+
+context "Reading Room" {
+  mode = dcb
+
+  invariants {
+    OneReaderPerDesk = "A desk seats at most one reader at any moment"
+  }
+
+  slice "Claim Desk" {
+    command "ClaimDesk" {
+      decides_on {
+        events = [DeskReleased]
+      }
+    }
+
+    command "MoveDesk" {
+      decides_on {
+        events = [DeskClaimed]
+      }
+    }
+
+    event "DeskClaimed" {
+    }
+
+    event "DeskReleased" {
+    }
+
+    spec "moves a reader to a free desk" {
+      when = MoveDesk
+      then = [DeskClaimed]
+    }
+  }
+}
+`, "reading.emod")
+			gaps := specs.Gaps(model)
+
+			require.Equal(t, []specs.Kind{specs.InvariantNeverExercised, specs.NoRejectionPath}, []specs.Kind{gaps[0].Kind, gaps[1].Kind})
+			require.Equal(t, [][]string{{"DeskReleased"}, {"DeskClaimed"}}, boundariesOf(gaps))
+		})
+
+		t.Run("the boundary holds the event of its own context, not an event of another context with the same name", func(t *testing.T) {
+			model := parsed(t, `emod = 1
+
+model "Library" {
+}
+
+context "Archive" {
+  aggregate "Desk" {
+    slice "Log Desk Claim" {
+      event "DeskClaimed" {
+      }
+    }
+  }
+}
+
+context "Reading Room" {
+  mode = dcb
+
+  invariants {
+    OneReaderPerDesk = "A desk seats at most one reader at any moment"
+  }
+
+  slice "Claim Desk" {
+    command "ClaimDesk" {
+      decides_on {
+        events = [DeskClaimed]
+      }
+    }
+
+    event "DeskClaimed" {
+    }
+
+    flow = <<-FLOW
+      command -> rejected: ClaimDesk -> OneReaderPerDesk
+    FLOW
+  }
+}
+`, "reading.emod")
+			readingRoomDeskClaimed := model.Contexts[1].Slices[0].Events[0]
+
+			gaps := specs.Gaps(model)
+
+			require.Len(t, gaps, 1)
+			require.Len(t, gaps[0].Boundary, 1)
+			require.Same(t, readingRoomDeskClaimed, gaps[0].Boundary[0])
+		})
+
+		t.Run("each event that a translation of a slice of the aggregate declares is in the boundary, in source order", func(t *testing.T) {
+			model := parsed(t, `emod = 1
+
+model "Library" {
+}
+
+context "Lending" {
+  aggregate "Loan" {
+    invariants {
+      OneCopyPerLoan = "A copy is on loan to at most one member at one time"
+    }
+
+    slice "Import Loan" {
+      translation "PartnerLoanImport" {
+        external_system = "Partner Library API"
+        command         = ImportLoan
+
+        event "LoanImported" {
+        }
+      }
+
+      command "ImportLoan" {
+      }
+
+      event "LoanRecorded" {
+      }
+
+      translation "BranchLoanImport" {
+        external_system = "Branch Library API"
+        command         = ImportLoan
+
+        event "LoanTransferred" {
+        }
+      }
+
+      flow = <<-FLOW
+        command -> rejected: ImportLoan -> OneCopyPerLoan
+      FLOW
+    }
+  }
+}
+`, "lending.emod")
+
+			require.Equal(t, [][]string{{"LoanImported", "LoanRecorded", "LoanTransferred"}}, boundariesOf(specs.Gaps(model)))
+		})
+
+		t.Run("an event with an empty name and a translation with no event add nothing to the boundary, in an aggregate and on a dcb context", func(t *testing.T) {
+			entry := func(command, invariant string) *ast.Rejection {
+				return &ast.Rejection{CommandName: command, InvariantName: invariant}
+			}
+			model := &ast.Model{Contexts: []*ast.Context{
+				{
+					Name: "Lending",
+					Aggregates: []*ast.Aggregate{{
+						Name:       "Loan",
+						Invariants: []*ast.Invariant{{Name: "OneCopyPerLoan"}},
+						Slices: []*ast.Slice{{
+							Name:     "Borrow Copy",
+							Commands: []*ast.Command{{Name: "BorrowCopy"}},
+							Events:   []*ast.Event{{Name: ""}, {Name: "CopyBorrowed"}},
+							Translations: []*ast.Translation{
+								{Name: "CatalogueSync"},
+								{Name: "PartnerLoanImport", Event: &ast.Event{Name: ""}},
+							},
+							Rejections: []*ast.Rejection{entry("BorrowCopy", "OneCopyPerLoan")},
+						}},
+					}},
+				},
+				{
+					Name:       "Reading Room",
+					Mode:       "dcb",
+					Invariants: []*ast.Invariant{{Name: "OneReaderPerDesk"}},
+					Slices: []*ast.Slice{{
+						Name: "Claim Desk",
+						Commands: []*ast.Command{{
+							Name:      "ClaimDesk",
+							DecidesOn: &ast.DecidesOnClause{Events: []string{"", "DeskClaimed"}},
+						}},
+						Events:     []*ast.Event{{Name: ""}, {Name: "DeskClaimed"}},
+						Rejections: []*ast.Rejection{entry("ClaimDesk", "OneReaderPerDesk")},
+					}},
+				},
+			}}
+
+			require.Equal(t, [][]string{{"CopyBorrowed"}, {"DeskClaimed"}}, boundariesOf(specs.Gaps(model)))
+		})
+
+		t.Run("a spec whose given names each event of the boundary adds no finding of spec/given-outside-boundary", func(t *testing.T) {
+			for name, model := range map[string]func(t *testing.T) *ast.Model{
+				"the worked example": func(t *testing.T) *ast.Model {
+					return parsed(t, test.SpecGapLibraryLending, "spec-gaps.emod")
+				},
+				"a lending model with no spec": func(t *testing.T) *ast.Model {
+					return test.WithoutSpecs(test.RejectionLibraryLendingModel(t))
+				},
+				"a dcb model whose command decides on one of two events": func(t *testing.T) *ast.Model {
+					return parsed(t, deskClaims, "reading.emod")
+				},
+			} {
+				t.Run(name, func(t *testing.T) {
+					count := len(specs.Gaps(model(t)))
+					require.Positive(t, count)
+
+					for i := range count {
+						closing := model(t)
+						gap := specs.Gaps(closing)[i]
+						addSpec(gap, boundaryNames(gap))
+
+						require.Empty(t, givenOutsideBoundary(closing), "gap %d of %s", i, gap.Command.Name)
+					}
+				})
+			}
+		})
+
+		t.Run("a spec whose given names an event outside the boundary adds a finding of spec/given-outside-boundary", func(t *testing.T) {
+			model := parsed(t, deskClaims, "reading.emod")
+			gap := specs.Gaps(model)[0]
+			addSpec(gap, []string{"DeskClaimed"})
+
+			require.Equal(t, []string{
+				`closed.emod:41: [spec/given-outside-boundary] given event "DeskClaimed" names an event command "ClaimDesk"'s decides_on does not list`,
+			}, givenOutsideBoundary(model))
+		})
+	})
+}
+
+const deskClaims = `emod = 1
+
+model "Library" {
+}
+
+context "Reading Room" {
+  mode = dcb
+
+  invariants {
+    OneReaderPerDesk = "A desk seats at most one reader at any moment"
+  }
+
+  slice "Claim Desk" {
+    command "ClaimDesk" {
+      fields {
+        deskId = required(string)
+      }
+
+      decides_on {
+        events = [DeskReleased]
+        where  = tag(desk, deskId)
+      }
+    }
+
+    event "DeskClaimed" {
+      tags {
+        desk = deskId
+      }
+
+      fields {
+        deskId = required(string)
+      }
+    }
+
+    flow = <<-FLOW
+      command -> event:    ClaimDesk -> DeskClaimed
+      command -> rejected: ClaimDesk -> OneReaderPerDesk
+    FLOW
+  }
+
+  slice "Release Desk" {
+    command "ReleaseDesk" {
+      fields {
+        deskId = required(string)
+      }
+
+      decides_on {
+        events = [DeskClaimed]
+        where  = tag(desk, deskId)
+      }
+    }
+
+    event "DeskReleased" {
+      tags {
+        desk = deskId
+      }
+
+      fields {
+        deskId = required(string)
+      }
+    }
+
+    flow = <<-FLOW
+      command -> event:    ReleaseDesk -> DeskReleased
+    FLOW
+  }
+}
+`
+
+func boundariesOf(gaps []specs.Gap) [][]string {
+	var boundaries [][]string
+	for _, gap := range gaps {
+		boundaries = append(boundaries, boundaryNames(gap))
+	}
+
+	return boundaries
+}
+
+func boundaryNames(gap specs.Gap) []string {
+	var names []string
+	for _, event := range gap.Boundary {
+		names = append(names, event.Name)
+	}
+
+	return names
+}
+
+func addSpec(gap specs.Gap, given []string) {
+	spec := &ast.Spec{
+		Name: "closes the gap",
+		When: &ast.SpecElement{Name: gap.Command.Name},
+		Then: &ast.ThenRejected{InvariantName: gap.Invariants[0].Name},
+	}
+	for _, name := range given {
+		spec.Given = append(spec.Given, &ast.SpecElement{Name: name})
+	}
+	gap.Slice.Specs = append(gap.Slice.Specs, spec)
+}
+
+func givenOutsideBoundary(model *ast.Model) []string {
+	var lines []string
+	for _, d := range oracle.Check(formatter.Format(model), "closed.emod") {
+		if d.RuleName == "spec/given-outside-boundary" {
+			lines = append(lines, d.String())
+		}
+	}
+
+	return lines
 }
 
 func linesOf(diagnostics []*diagnostic.Entry) []string {
