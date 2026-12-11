@@ -195,19 +195,19 @@ choice. The check refuses the whole answer; it never keeps the first seven quest
 choices.
 
 **Acceptance Criteria:**
-- [ ] An answer of eight questions gives an error that names eight questions and the limit of seven, the
+- [x] An answer of eight questions gives an error that names eight questions and the limit of seven, the
   tokens of the call and no questions.
-- [ ] An answer with a question of five choices gives an error that names the number of that question, five
+- [x] An answer with a question of five choices gives an error that names the number of that question, five
   choices and the limit of four, and no questions.
-- [ ] An answer with a topic outside the list gives an error that names that topic and the number of its
+- [x] An answer with a topic outside the list gives an error that names that topic and the number of its
   question, and no questions.
-- [ ] An answer with a blank text on a question, or on a choice, gives an error that names the question, and
+- [x] An answer with a blank text on a question, or on a choice, gives an error that names the question, and
   no questions.
-- [ ] An answer that is not JSON, that has no key `questions`, or that has a key that the form does not
+- [x] An answer that is not JSON, that has no key `questions`, or that has a key that the form does not
   have, gives an error, and no questions.
-- [ ] An answer of exactly seven questions, one of them with exactly four choices, and a question with no
+- [x] An answer of exactly seven questions, one of them with exactly four choices, and a question with no
   choice, are in the form and give their questions.
-- [ ] Each error of the form carries the tokens of the call.
+- [x] Each error of the form carries the tokens of the call.
 
 **Affected Files/Modules:**
 - `internal/ai/generate/questions.go` — the check of the form after the answer is read

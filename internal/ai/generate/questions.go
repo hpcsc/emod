@@ -3,7 +3,9 @@ package generate
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/hpcsc/emod/internal/llm"
@@ -49,23 +51,73 @@ type Choice struct {
 }
 
 type questionsOutput struct {
-	Questions []struct {
-		Topic   string   `json:"topic"`
-		Text    string   `json:"text"`
-		Choices []string `json:"choices"`
+	Questions *[]struct {
+		Topic   string    `json:"topic"`
+		Text    string    `json:"text"`
+		Choices *[]string `json:"choices"`
 	} `json:"questions"`
 }
 
+func questionsOutputIn(text string) (questionsOutput, error) {
+	if !json.Valid([]byte(text)) {
+		return questionsOutput{}, errors.New("the answer is not one JSON value")
+	}
+	var output questionsOutput
+	decoder := json.NewDecoder(strings.NewReader(text))
+	decoder.DisallowUnknownFields()
+	if err := decoder.Decode(&output); err != nil {
+		return questionsOutput{}, err
+	}
+	if err := output.check(); err != nil {
+		return questionsOutput{}, err
+	}
+	return output, nil
+}
+
+func (o questionsOutput) check() error {
+	if o.Questions == nil {
+		return errors.New("the answer has no list of questions")
+	}
+	if len(*o.Questions) > maxQuestions {
+		return fmt.Errorf("the model asked %d questions, and the limit is %d", len(*o.Questions), maxQuestions)
+	}
+	for i, asked := range *o.Questions {
+		number := i + 1
+		if !slices.Contains(topicNames(), asked.Topic) {
+			return fmt.Errorf("question %d has the topic %q, which is not one of %s", number, asked.Topic, strings.Join(topicNames(), ", "))
+		}
+		if strings.TrimSpace(asked.Text) == "" {
+			return fmt.Errorf("question %d has no text", number)
+		}
+		if asked.Choices == nil {
+			return fmt.Errorf("question %d has no list of choices", number)
+		}
+		if len(*asked.Choices) > maxChoices {
+			return fmt.Errorf("question %d has %d choices, and the limit is %d", number, len(*asked.Choices), maxChoices)
+		}
+		for place, text := range *asked.Choices {
+			if strings.TrimSpace(text) == "" {
+				return fmt.Errorf("choice %s of question %d has no text", o.letter(place), number)
+			}
+		}
+	}
+	return nil
+}
+
 func (o questionsOutput) questions() []Question {
-	questions := make([]Question, len(o.Questions))
-	for i, asked := range o.Questions {
-		choices := make([]Choice, len(asked.Choices))
-		for j, text := range asked.Choices {
-			choices[j] = Choice{Letter: string(rune('A' + j)), Text: text}
+	questions := make([]Question, len(*o.Questions))
+	for i, asked := range *o.Questions {
+		choices := make([]Choice, len(*asked.Choices))
+		for place, text := range *asked.Choices {
+			choices[place] = Choice{Letter: o.letter(place), Text: text}
 		}
 		questions[i] = Question{Number: i + 1, Topic: asked.Topic, Text: asked.Text, Choices: choices}
 	}
 	return questions
+}
+
+func (o questionsOutput) letter(place int) string {
+	return string(rune('A' + place))
 }
 
 func Questions(ctx context.Context, model llm.Model, description string) (Questionnaire, error) {
@@ -77,9 +129,9 @@ func Questions(ctx context.Context, model llm.Model, description string) (Questi
 	if err != nil {
 		return Questionnaire{Usage: response.Usage}, err
 	}
-	var output questionsOutput
-	if err := json.Unmarshal([]byte(response.Text), &output); err != nil {
-		return Questionnaire{Usage: response.Usage}, fmt.Errorf("the answer of the model is not JSON of the questions: %w", err)
+	output, err := questionsOutputIn(response.Text)
+	if err != nil {
+		return Questionnaire{Usage: response.Usage}, fmt.Errorf("the answer of the model does not fit the form of the questions: %w", err)
 	}
 	return Questionnaire{Questions: output.questions(), Usage: response.Usage}, nil
 }
@@ -97,4 +149,12 @@ Give each question one topic from this list:
 
 %s
 Ask a consistency question only when the description names a rule that spans two or more entities, for example "a member holds at most five copies at one time". A rule inside one entity is not a consistency question.`, maxQuestions, maxChoices, topicList.String())
+}
+
+func topicNames() []string {
+	names := make([]string, len(topics))
+	for i, topic := range topics {
+		names[i] = topic.name
+	}
+	return names
 }

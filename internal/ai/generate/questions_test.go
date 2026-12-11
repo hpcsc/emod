@@ -98,15 +98,161 @@ func TestQuestions(t *testing.T) {
 		})
 	})
 
-	t.Run("failures", func(t *testing.T) {
-		t.Run("a model that fails gives its error, the tokens of the call and no questions", func(t *testing.T) {
-			unavailable := errors.New("the provider is unavailable")
-			model := llm.NewBroken().WithError(unavailable).WithUsage(llm.Usage{InputTokens: 300, OutputTokens: 5})
+	t.Run("form", func(t *testing.T) {
+		t.Run("an answer of exactly seven questions, one with four choices and one with no choice, gives its questions", func(t *testing.T) {
+			model := llm.NewFake(answer(`{"questions": [
+				{"topic": "actors", "text": "Who classifies an email?", "choices": ["An agent", "The system"]},
+				{"topic": "outcomes", "text": "What does a classification record?", "choices": ["A category", "A category and a priority", "A category and a reason", "A category, a priority and a reason"]},
+				{"topic": "boundaries", "text": "Who works a support case after it opens?", "choices": ["The support team", "This model"]},
+				{"topic": "order", "text": "Does a person check a classification first?", "choices": ["Yes", "No"]},
+				{"topic": "failures", "text": "What happens to an email that has no category?", "choices": []},
+				{"topic": "external-systems", "text": "How does an email reach the system?", "choices": ["The mail provider sends it", "A person forwards it"]},
+				{"topic": "consistency", "text": "Can an agent hold more than five open cases at one time?", "choices": ["No, at most five", "Yes, with no limit"]}
+			]}`, 1500, 600))
+
+			got, err := generate.Questions(context.Background(), model, description)
+			require.NoError(t, err)
+
+			require.Equal(t, generate.Questionnaire{
+				Questions: []generate.Question{
+					{Number: 1, Topic: "actors", Text: "Who classifies an email?", Choices: []generate.Choice{
+						{Letter: "A", Text: "An agent"},
+						{Letter: "B", Text: "The system"},
+					}},
+					{Number: 2, Topic: "outcomes", Text: "What does a classification record?", Choices: []generate.Choice{
+						{Letter: "A", Text: "A category"},
+						{Letter: "B", Text: "A category and a priority"},
+						{Letter: "C", Text: "A category and a reason"},
+						{Letter: "D", Text: "A category, a priority and a reason"},
+					}},
+					{Number: 3, Topic: "boundaries", Text: "Who works a support case after it opens?", Choices: []generate.Choice{
+						{Letter: "A", Text: "The support team"},
+						{Letter: "B", Text: "This model"},
+					}},
+					{Number: 4, Topic: "order", Text: "Does a person check a classification first?", Choices: []generate.Choice{
+						{Letter: "A", Text: "Yes"},
+						{Letter: "B", Text: "No"},
+					}},
+					{Number: 5, Topic: "failures", Text: "What happens to an email that has no category?", Choices: []generate.Choice{}},
+					{Number: 6, Topic: "external-systems", Text: "How does an email reach the system?", Choices: []generate.Choice{
+						{Letter: "A", Text: "The mail provider sends it"},
+						{Letter: "B", Text: "A person forwards it"},
+					}},
+					{Number: 7, Topic: "consistency", Text: "Can an agent hold more than five open cases at one time?", Choices: []generate.Choice{
+						{Letter: "A", Text: "No, at most five"},
+						{Letter: "B", Text: "Yes, with no limit"},
+					}},
+				},
+				Usage: llm.Usage{InputTokens: 1500, OutputTokens: 600},
+			}, got)
+		})
+
+		t.Run("an answer of eight questions gives an error that names the eight questions and the limit of seven, the tokens of the call and no questions", func(t *testing.T) {
+			model := llm.NewFake(answer(`{"questions": [
+				{"topic": "actors", "text": "Question one?", "choices": []},
+				{"topic": "actors", "text": "Question two?", "choices": []},
+				{"topic": "actors", "text": "Question three?", "choices": []},
+				{"topic": "actors", "text": "Question four?", "choices": []},
+				{"topic": "actors", "text": "Question five?", "choices": []},
+				{"topic": "actors", "text": "Question six?", "choices": []},
+				{"topic": "actors", "text": "Question seven?", "choices": []},
+				{"topic": "actors", "text": "Question eight?", "choices": []}
+			]}`, 800, 90))
 
 			got, err := generate.Questions(context.Background(), model, description)
 
-			require.ErrorIs(t, err, unavailable)
-			require.Equal(t, generate.Questionnaire{Usage: llm.Usage{InputTokens: 300, OutputTokens: 5}}, got)
+			require.ErrorContains(t, err, "8 questions")
+			require.Regexp(t, `\b7\b`, err.Error())
+			require.Equal(t, generate.Questionnaire{Usage: llm.Usage{InputTokens: 800, OutputTokens: 90}}, got)
+		})
+
+		t.Run("an answer with a question of five choices gives an error that names the question, the five choices and the limit of four, and no questions", func(t *testing.T) {
+			model := llm.NewFake(answer(`{"questions": [
+				{"topic": "actors", "text": "Who classifies an email?", "choices": ["An agent", "The system"]},
+				{"topic": "outcomes", "text": "What does a classification record?", "choices": ["A category", "A priority", "A reason", "A tag", "A note"]}
+			]}`, 800, 90))
+
+			got, err := generate.Questions(context.Background(), model, description)
+
+			require.ErrorContains(t, err, "question 2")
+			require.ErrorContains(t, err, "5 choices")
+			require.Regexp(t, `\b4\b`, err.Error())
+			require.Equal(t, generate.Questionnaire{Usage: llm.Usage{InputTokens: 800, OutputTokens: 90}}, got)
+		})
+
+		t.Run("an answer with a topic outside the list gives an error that names the topic and its question, and no questions", func(t *testing.T) {
+			model := llm.NewFake(answer(`{"questions": [
+				{"topic": "actors", "text": "Who classifies an email?", "choices": []},
+				{"topic": "order", "text": "Does a person check a classification first?", "choices": []},
+				{"topic": "pricing", "text": "Does a support case cost money?", "choices": []}
+			]}`, 800, 90))
+
+			got, err := generate.Questions(context.Background(), model, description)
+
+			require.ErrorContains(t, err, `"pricing"`)
+			require.ErrorContains(t, err, "question 3")
+			require.Equal(t, generate.Questionnaire{Usage: llm.Usage{InputTokens: 800, OutputTokens: 90}}, got)
+		})
+
+		t.Run("an answer with a blank text on a question gives an error that names the question, and no questions", func(t *testing.T) {
+			model := llm.NewFake(answer(`{"questions": [
+				{"topic": "actors", "text": "Who classifies an email?", "choices": []},
+				{"topic": "order", "text": "  ", "choices": []}
+			]}`, 800, 90))
+
+			got, err := generate.Questions(context.Background(), model, description)
+
+			require.ErrorContains(t, err, "question 2")
+			require.Equal(t, generate.Questionnaire{Usage: llm.Usage{InputTokens: 800, OutputTokens: 90}}, got)
+		})
+
+		t.Run("an answer with a blank text on a choice gives an error that names the question, and no questions", func(t *testing.T) {
+			model := llm.NewFake(answer(`{"questions": [
+				{"topic": "actors", "text": "Who classifies an email?", "choices": ["An agent", "The system"]},
+				{"topic": "order", "text": "Does a person check a classification first?", "choices": ["Yes", "  "]}
+			]}`, 800, 90))
+
+			got, err := generate.Questions(context.Background(), model, description)
+
+			require.ErrorContains(t, err, "question 2")
+			require.Equal(t, generate.Questionnaire{Usage: llm.Usage{InputTokens: 800, OutputTokens: 90}}, got)
+		})
+
+		t.Run("an answer with no list of questions gives an error that says so, and no questions", func(t *testing.T) {
+			for _, text := range []string{`{}`, `{"questions": null}`} {
+				model := llm.NewFake(answer(text, 800, 90))
+
+				got, err := generate.Questions(context.Background(), model, description)
+
+				require.ErrorContains(t, err, "no list of questions", text)
+				require.Equal(t, generate.Questionnaire{Usage: llm.Usage{InputTokens: 800, OutputTokens: 90}}, got, text)
+			}
+		})
+
+		t.Run("an answer with a key that the form does not have gives an error that names the key, and no questions", func(t *testing.T) {
+			for key, text := range map[string]string{
+				"notes": `{"questions": [], "notes": "The description is clear."}`,
+				"why":   `{"questions": [{"topic": "actors", "text": "Who classifies an email?", "choices": [], "why": "The description names no role."}]}`,
+			} {
+				model := llm.NewFake(answer(text, 800, 90))
+
+				got, err := generate.Questions(context.Background(), model, description)
+
+				require.ErrorContains(t, err, `"`+key+`"`)
+				require.Equal(t, generate.Questionnaire{Usage: llm.Usage{InputTokens: 800, OutputTokens: 90}}, got, key)
+			}
+		})
+
+		t.Run("an answer with a question that has no list of choices gives an error that names the question, and no questions", func(t *testing.T) {
+			model := llm.NewFake(answer(`{"questions": [
+				{"topic": "actors", "text": "Who classifies an email?", "choices": []},
+				{"topic": "order", "text": "Does a person check a classification first?"}
+			]}`, 800, 90))
+
+			got, err := generate.Questions(context.Background(), model, description)
+
+			require.ErrorContains(t, err, "question 2")
+			require.Equal(t, generate.Questionnaire{Usage: llm.Usage{InputTokens: 800, OutputTokens: 90}}, got)
 		})
 
 		t.Run("an answer that is not JSON gives an error, the tokens of the call and no questions", func(t *testing.T) {
@@ -116,6 +262,27 @@ func TestQuestions(t *testing.T) {
 
 			require.Error(t, err)
 			require.Equal(t, generate.Questionnaire{Usage: llm.Usage{InputTokens: 700, OutputTokens: 20}}, got)
+		})
+
+		t.Run("an answer with text after its JSON gives an error, and no questions", func(t *testing.T) {
+			model := llm.NewFake(answer(`{"questions": []} {"questions": []}`, 800, 90))
+
+			got, err := generate.Questions(context.Background(), model, description)
+
+			require.Error(t, err)
+			require.Equal(t, generate.Questionnaire{Usage: llm.Usage{InputTokens: 800, OutputTokens: 90}}, got)
+		})
+	})
+
+	t.Run("failures", func(t *testing.T) {
+		t.Run("a model that fails gives its error, the tokens of the call and no questions", func(t *testing.T) {
+			unavailable := errors.New("the provider is unavailable")
+			model := llm.NewBroken().WithError(unavailable).WithUsage(llm.Usage{InputTokens: 300, OutputTokens: 5})
+
+			got, err := generate.Questions(context.Background(), model, description)
+
+			require.ErrorIs(t, err, unavailable)
+			require.Equal(t, generate.Questionnaire{Usage: llm.Usage{InputTokens: 300, OutputTokens: 5}}, got)
 		})
 
 		t.Run("a call that the caller cancels before the model answers gives the cancel and no questions", func(t *testing.T) {

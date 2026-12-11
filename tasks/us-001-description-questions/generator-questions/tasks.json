@@ -30,7 +30,7 @@
     },
     {
       "n": 2,
-      "done": false,
+      "done": true,
       "title": "Refuse an answer that breaks the form of the questions",
       "language": "Go",
       "testable": true,
