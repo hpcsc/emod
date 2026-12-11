@@ -946,6 +946,98 @@ context "Reading Room" {
 }
 `
 
+// SpecGapLibraryLending is a lending model whose slice "Borrow a Copy" lacks the
+// rejection specs of its two rejection entries and the spec of its second
+// outcome. Its slice "Reserve a Copy" reports nothing, and declares
+// CopyReserved, an event that a given of "Borrow a Copy" can name.
+const SpecGapLibraryLending = `emod = 1
+
+# Lending a library's copies, with the rejection specs that a slice lacks
+model "Library Lending" {
+}
+
+context "Lending" {
+  aggregate "Loan" {
+    invariants {
+      OneLoanPerCopy     = "A copy is on loan to at most one member at one time"
+      FiveLoansPerMember = "A member holds at most five copies at one time"
+    }
+
+    slice "Borrow a Copy" {
+      command "BorrowCopy" {
+        fields {
+          memberId = required(string)
+          copyId   = required(string)
+          dueOn    = required(date)
+        }
+      }
+
+      event "CopyBorrowed" {
+        fields {
+          memberId = required(string)
+          copyId   = required(string)
+          dueOn    = required(date)
+        }
+      }
+
+      event "ReservationCollected" {
+        fields {
+          reservationId = required(uuid)
+          memberId      = required(string)
+          copyId        = required(string)
+        }
+      }
+
+      flow = <<-FLOW
+        command -> event:    BorrowCopy -> CopyBorrowed
+        command -> event:    BorrowCopy -> ReservationCollected
+        command -> rejected: BorrowCopy -> OneLoanPerCopy
+        command -> rejected: BorrowCopy -> FiveLoansPerMember
+      FLOW
+
+      spec "borrows a copy no one holds" {
+        when = BorrowCopy({ memberId = "M-1042", copyId = "C-93204", dueOn = "2026-12-04" })
+        then = [CopyBorrowed({ memberId = "M-1042", copyId = "C-93204", dueOn = "2026-12-04" })]
+      }
+    }
+
+    slice "Reserve a Copy" {
+      command "ReserveCopy" {
+        fields {
+          memberId = required(string)
+          copyId   = required(string)
+        }
+      }
+
+      event "CopyReserved" {
+        fields {
+          reservationId = required(uuid)
+          memberId      = required(string)
+          copyId        = required(string)
+        }
+      }
+
+      flow = <<-FLOW
+        command -> event:    ReserveCopy -> CopyReserved
+        command -> rejected: ReserveCopy -> FiveLoansPerMember
+      FLOW
+
+      spec "reserves a copy on loan to another member" {
+        given = [CopyBorrowed]
+        when  = ReserveCopy
+        then  = [CopyReserved]
+      }
+
+      spec "refuses a reservation to a member who holds five copies" {
+        given = [CopyBorrowed, CopyBorrowed, CopyBorrowed, CopyBorrowed, CopyBorrowed]
+        when  = ReserveCopy
+        then  = rejected(FiveLoansPerMember)
+      }
+    }
+  }
+}
+`
+
 // SlicePatternLibraryLending states a spec for each slice pattern in both homes
 // a slice has — nested in an aggregate, and declared directly on a DCB-mode
 // context — and with every outcome a spec's then accepts, so packages that walk

@@ -185,23 +185,23 @@ names, the invariant that the entry names as its one invariant, and the finding 
 finding. `test.SpecGapLibraryLending` holds the library model of the worked example of the proposal.
 
 **Acceptance Criteria:**
-- [ ] `oracle.Check` of `test.SpecGapLibraryLending` reports exactly three lines: `spec/no-rejection-path` for
+- [x] `oracle.Check` of `test.SpecGapLibraryLending` reports exactly three lines: `spec/no-rejection-path` for
   `BorrowCopy`, and `flow/rejection-without-spec` for `OneLoanPerCopy` and for `FiveLoansPerMember`, with the
   messages of the worked example; the leaf compares whole lines.
-- [ ] Its slice "Borrow a Copy" declares `BorrowCopy`, `CopyBorrowed` and `ReservationCollected`, the four flow
+- [x] Its slice "Borrow a Copy" declares `BorrowCopy`, `CopyBorrowed` and `ReservationCollected`, the four flow
   entries of the worked example and its one spec "borrows a copy no one holds"; its slice "Reserve a Copy"
   declares `CopyReserved` with a field `reservationId` of type `uuid`. `formatter.Format` of the parsed fixture
   gives the fixture back byte for byte, so a diff against it holds only what a change adds.
-- [ ] For `test.SpecGapLibraryLending`, `Gaps` answers two gaps of "Borrow a Copy", in the order of the flow: each
+- [x] For `test.SpecGapLibraryLending`, `Gaps` answers two gaps of "Borrow a Copy", in the order of the flow: each
   of kind `specs.RejectionWithoutSpec`, with the command `BorrowCopy` and the invariant `OneLoanPerCopy`, then
   `FiveLoansPerMember`, and each with the finding of its entry first.
-- [ ] For `test.WithoutSpecs` of `test.RejectionLibraryLending`, `Gaps` answers a rejection entry gap for each of
+- [x] For `test.WithoutSpecs` of `test.RejectionLibraryLending`, `Gaps` answers a rejection entry gap for each of
   its three rejection entries, in the aggregate `Loan` and in the DCB context "Reading Room".
-- [ ] A rejection entry that a spec of its own slice exercises gets no gap; a rejection spec in another slice
+- [x] A rejection entry that a spec of its own slice exercises gets no gap; a rejection spec in another slice
   does not stop the gap.
-- [ ] A rejection entry with an empty name, or whose command or invariant the model does not declare, gets no
+- [x] A rejection entry with an empty name, or whose command or invariant the model does not declare, gets no
   gap; a nil model and a model with no rejection entry answer no gap.
-- [ ] The leaves compare a plain record of each gap (kind, slice name, command name, invariant names, finding
+- [x] The leaves compare a plain record of each gap (kind, slice name, command name, invariant names, finding
   lines) with values written in the test, in one `require.Equal`.
 
 **Affected Files/Modules:**
