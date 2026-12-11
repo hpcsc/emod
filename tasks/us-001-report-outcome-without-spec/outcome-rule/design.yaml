@@ -1,0 +1,26 @@
+design: planned
+# Time: nothing waits, and nothing reads the clock. The rule is a calculation over the AST.
+# The story adds no type. It adds one exported function on purpose: the gap list of internal/specs calls it to
+# give a gap for each finding of the rule, as it calls linter.RejectionWithoutSpec for flow/rejection-without-spec.
+functions:
+  - linter.OutcomeWithoutSpec(slice *ast.Slice, flow *ast.Flow) *diagnostic.Entry   # internal/linter/linter.go; new; the finding of spec/outcome-without-spec for one event entry of the slice, at info, at the event name of the entry; nil when no spec of the slice names the command of the entry in when, when a spec of the slice whose when names that command lists the event in its then, or when the entry has an empty command or event name; it reads only its slice
+  - linter.Lint(model *ast.Model) []*diagnostic.Entry   # internal/linter/linter.go; changed; reports spec/outcome-without-spec only through OutcomeWithoutSpec, for each event entry of each slice of both homes
+# The message of the finding: command "<command>" can produce event "<event>", but no spec on this slice states
+# that outcome. It names the command and the event as the message of flow/rejection-without-spec names the command
+# and the invariant.
+words:
+  - concept: a `command -> event:` line of a flow block, ast.Flow
+    word: event entry
+    not: [flow, happy flow, outcome edge]   # flow is the whole block; the rejection entry is the other kind of line
+  - concept: an event that a command can produce, as an event entry of its slice states it
+    word: outcome
+    not: [branch, result, effect]
+  - concept: a spec whose when names a command
+    word: exercises   # a spec exercises a command, as in exercisedCommands and exercisesRejection
+    not: [covers, tests, hits]
+  - concept: a diagnostic of one lint rule
+    word: finding
+    not: [warning, issue, lint error]
+dependencies:
+  - internal/linter -> internal/ast
+  - internal/linter -> internal/diagnostic

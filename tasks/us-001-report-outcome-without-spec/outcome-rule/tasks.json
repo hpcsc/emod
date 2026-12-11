@@ -1,0 +1,108 @@
+{
+  "story": "`emod lint` reports each outcome of an exercised command that no spec of its slice names",
+  "story_id": "spec-suggestions/US-001",
+  "tasks_file": "tasks/us-001-report-outcome-without-spec/outcome-rule/tasks.md",
+  "tasks": [
+    {
+      "n": 1,
+      "done": false,
+      "title": "State each outcome of an exercised command in the models that the repository checks",
+      "language": "Go",
+      "testable": false,
+      "certainty": "high",
+      "blast_radius": "low",
+      "patterns_to_follow": [
+        "tasks/completed/us-008-flag-automations-with-no-todo-list.md:211-333",
+        "internal/test/fixtures.go:2719-2743",
+        "internal/cli/fmt_test.go:1870-1874",
+        "internal/ai/dcb/prompt_test.go:125-166",
+        "internal/ai/edit/edit_test.go:634-676",
+        "tasks/learnings.md:428-431",
+        "tasks/learnings.md:443-446",
+        "tasks/learnings.md:660-663",
+        "tasks/learnings.md:2315-2320"
+      ],
+      "depends_on": [],
+      "affected_files": [
+        "internal/test/fixtures.go",
+        "internal/cli/fmt_test.go",
+        "internal/cli/lint_test.go",
+        "internal/ai/edit/edit_test.go",
+        "internal/ai/dcb/brief.md",
+        "internal/linter/linter_test.go"
+      ]
+    },
+    {
+      "n": 2,
+      "done": false,
+      "title": "Report each event entry whose command a spec of its slice exercises and whose event no `then` of those specs names",
+      "language": "Go",
+      "testable": true,
+      "certainty": "high",
+      "blast_radius": "high",
+      "patterns_to_follow": [
+        "internal/linter/linter.go:169-229",
+        "internal/linter/linter.go:231-262",
+        "internal/linter/descriptions.go:32-62",
+        "internal/linter/descriptions_test.go:47-56",
+        "internal/linter/linter_test.go:4234-4423",
+        "internal/linter/linter_test.go:7333-7355",
+        "internal/oracle/oracle_test.go:188-198",
+        "internal/cli/lint_test.go:1064-1182",
+        "internal/cli/lint_test.go:1600-1635",
+        "internal/cli/lint_test.go:1903-2060",
+        "cmd/emod/main_test.go:536-555",
+        "tasks/learnings.md:6-9",
+        "tasks/learnings.md:146-149",
+        "tasks/learnings.md:151-154",
+        "tasks/learnings.md:433-436",
+        "tasks/learnings.md:438-441",
+        "tasks/learnings.md:1499-1504",
+        "tasks/learnings.md:1772-1777",
+        "tasks/learnings.md:1779-1784",
+        "tasks/learnings.md:1800-1805",
+        "tasks/learnings.md:2301-2306",
+        "tasks/learnings.md:2329-2334",
+        "tasks/learnings.md:2350-2355",
+        "task:1"
+      ],
+      "depends_on": [
+        1
+      ],
+      "affected_files": [
+        "internal/linter/linter.go",
+        "internal/linter/descriptions.go",
+        "internal/linter/linter_test.go",
+        "internal/oracle/oracle_test.go",
+        "internal/cli/lint_test.go",
+        "cmd/emod/main_test.go"
+      ]
+    },
+    {
+      "n": 3,
+      "done": false,
+      "title": "State the rule in the section on flows of the DSL reference",
+      "language": "Go",
+      "testable": true,
+      "certainty": "high",
+      "blast_radius": "low",
+      "patterns_to_follow": [
+        "docs/dsl-reference.md:629-652",
+        "docs/dsl-reference.md:440",
+        "docs/dsl_reference_test.go:38-44",
+        "tasks/learnings.md:31-34",
+        "tasks/learnings.md:654-658",
+        "tasks/learnings.md:1827-1832",
+        "task:2"
+      ],
+      "depends_on": [
+        2
+      ],
+      "affected_files": [
+        "docs/dsl-reference.md",
+        "docs/dsl_reference_test.go"
+      ]
+    }
+  ],
+  "design_file": "tasks/us-001-report-outcome-without-spec/outcome-rule/design.yaml"
+}
