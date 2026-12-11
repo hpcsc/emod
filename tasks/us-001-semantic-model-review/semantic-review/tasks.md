@@ -256,21 +256,21 @@ declaration that a block of that name holds through another block. Exactly one d
 none or two give false.
 
 **Acceptance Criteria:**
-- [ ] In a model that declares an element of each of the ten kinds, each element with no scope gives the line
+- [x] In a model that declares an element of each of the ten kinds, each element with no scope gives the line
   and the column of its name, written in the test from the source. The model holds a slice of an aggregate and a
   slice directly under a context in mode `mixed` or `dcb`, an event of a slice and an event of a translation,
   and an invariant of a context and one of an aggregate, and each of them is found.
-- [ ] An element whose name the model declares only as another kind is not found: the kind `command` with the
+- [x] An element whose name the model declares only as another kind is not found: the kind `command` with the
   name of an event, and the kind `screen` with the name of a declared screen.
-- [ ] An element with an empty name is not found, also in a model whose parse keeps an unlabelled command block
+- [x] An element with an empty name is not found, also in a model whose parse keeps an unlabelled command block
   with an empty name.
-- [ ] A spec name that two slices share, with no scope, is not found; with the name of one slice as the scope,
+- [x] A spec name that two slices share, with no scope, is not found; with the name of one slice as the scope,
   the spec of that slice is found; with the name of a slice that holds neither spec, nothing is found.
-- [ ] An invariant name that a context and one of its aggregates both declare, with no scope, is not found;
+- [x] An invariant name that a context and one of its aggregates both declare, with no scope, is not found;
   with the aggregate as the scope, the invariant of the aggregate is found; with the context as the scope, the
   invariant of the context is found, because the context declares it itself.
-- [ ] A command name that two contexts declare is found in the context that the scope names.
-- [ ] A scope that names no block that holds the element finds nothing, also when the name alone is unique;
+- [x] A command name that two contexts declare is found in the context that the scope names.
+- [x] A scope that names no block that holds the element finds nothing, also when the name alone is unique;
   a context with any scope finds nothing.
 
 **Affected Files/Modules:**

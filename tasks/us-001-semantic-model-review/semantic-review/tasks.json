@@ -35,7 +35,7 @@
     },
     {
       "n": 2,
-      "done": false,
+      "done": true,
       "title": "Find the declaration of an element by its kind, its name and its scope",
       "language": "Go",
       "testable": true,

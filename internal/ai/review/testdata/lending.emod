@@ -1,0 +1,159 @@
+emod = 1
+
+model "Lending" {
+}
+
+screen "LendingDesk" {
+}
+
+context "Catalogue" {
+  aggregate "Title" {
+    slice "Add Title" {
+      command "AddTitle" {
+        fields {
+          titleId = required(string)
+        }
+      }
+
+      event "TitleAdded" {
+        fields {
+          titleId = required(string)
+        }
+      }
+
+      flow = <<-FLOW
+        command -> event: AddTitle -> TitleAdded
+      FLOW
+    }
+  }
+}
+
+context "Lending" {
+  mode = mixed
+
+  invariants {
+    OneDeskPerReader = "A reader holds at most one desk"
+    OneReaderPerDesk = "A desk seats at most one reader"
+  }
+
+  aggregate "Member" {
+    slice "Join Library" {
+      command "JoinLibrary" {
+        fields {
+          memberId = required(string)
+        }
+      }
+    }
+  }
+
+  aggregate "Loan" {
+    invariants {
+      FiveCopiesPerMember = "A member holds at most five copies"
+      OneLoanPerCopy      = "A copy is on one loan at a time"
+    }
+
+    slice "Borrow Copy" {
+      command "BorrowCopy" {
+        fields {
+          copyId = required(string)
+        }
+      }
+
+      command "RenewLoan" {
+        fields {
+          copyId = required(string)
+        }
+      }
+
+      event "CopyBorrowed" {
+        fields {
+          copyId = required(string)
+        }
+      }
+
+      event "LoanRenewed" {
+        fields {
+          copyId = required(string)
+        }
+      }
+
+      flow = <<-FLOW
+        command -> event: BorrowCopy -> CopyBorrowed
+        command -> event: RenewLoan -> LoanRenewed
+      FLOW
+
+      spec "borrows a free copy" {
+        when = BorrowCopy
+        then = [CopyBorrowed]
+      }
+
+      spec "renews a loan" {
+        given = [CopyBorrowed]
+        when  = RenewLoan
+        then  = [LoanRenewed]
+      }
+    }
+
+    slice "Show Loans" {
+      view "LoansView" {
+        subscribes = [CopyBorrowed]
+      }
+
+      view "OverdueLoansView" {
+        subscribes = [CopyBorrowed, LoanRenewed]
+      }
+    }
+  }
+
+  slice "Recall Copy" {
+    command "RecallCopy" {
+      fields {
+        copyId = required(string)
+      }
+    }
+
+    automation "OverdueRecaller" {
+      on      = CopyBorrowed
+      reads   = OverdueLoansView
+      command = RecallCopy
+    }
+
+    automation "NightlyRecaller" {
+      every   = "24h"
+      reads   = OverdueLoansView
+      command = RecallCopy
+    }
+  }
+
+  slice "Import Copies" {
+    command "ImportCopy" {
+      fields {
+        copyId = required(string)
+      }
+    }
+
+    translation "SupplierFeed" {
+      external_system = "Supplier"
+      reads           = LoansView
+      command         = ImportCopy
+
+      event "CopyDelivered" {
+        fields {
+          copyId = required(string)
+        }
+      }
+    }
+
+    translation "DonationFeed" {
+      external_system = "Donations"
+      reads           = LoansView
+      command         = ImportCopy
+
+      event "CopyDonated" {
+        fields {
+          copyId = required(string)
+        }
+      }
+    }
+  }
+}
