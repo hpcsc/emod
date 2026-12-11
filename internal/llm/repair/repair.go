@@ -40,6 +40,7 @@ type options struct {
 	progress func(Attempt)
 	failing  func(checked []*diagnostic.Entry) []*diagnostic.Entry
 	feedback func(failing []*diagnostic.Entry) string
+	assemble func(answer string) (string, error)
 }
 
 func WithProgress(report func(Attempt)) Option {
@@ -57,6 +58,12 @@ func WithBaseline(baseline []*diagnostic.Entry) Option {
 	}
 }
 
+func WithAssemble(assemble func(answer string) (string, error)) Option {
+	return func(o *options) {
+		o.assemble = assemble
+	}
+}
+
 // On an error, the outcome still carries the usage of every call, the failed one included.
 func Generate(ctx context.Context, model llm.Model, request llm.GenerateRequest, maxAttempts int, opts ...Option) (Outcome, error) {
 	if maxAttempts < 1 {
@@ -71,6 +78,9 @@ func Generate(ctx context.Context, model llm.Model, request llm.GenerateRequest,
 	for _, opt := range opts {
 		opt(&settings)
 	}
+	if settings.assemble != nil {
+		settings.feedback = answerFeedback
+	}
 
 	request.Messages = slices.Clip(request.Messages)
 
@@ -84,8 +94,7 @@ func Generate(ctx context.Context, model llm.Model, request llm.GenerateRequest,
 
 		outcome.Attempts++
 		outcome.answer = response.Text
-		outcome.Source = sourceOf(response.Text)
-		outcome.Diagnostics = settings.failing(check(outcome.Source))
+		outcome.Source, outcome.Diagnostics = settings.checkAnswer(response.Text)
 		settings.progress(Attempt{Number: outcome.Attempts, MaxAttempts: maxAttempts, Diagnostics: outcome.Diagnostics, Usage: response.Usage})
 		if len(outcome.Diagnostics) == 0 {
 			outcome.Converged = true
@@ -99,6 +108,24 @@ func Generate(ctx context.Context, model llm.Model, request llm.GenerateRequest,
 	}
 
 	return outcome, nil
+}
+
+func (o options) checkAnswer(answer string) (source string, failing []*diagnostic.Entry) {
+	if o.assemble == nil {
+		source = sourceOf(answer)
+		return source, o.failing(check(source))
+	}
+
+	source, err := o.assemble(answer)
+	if err != nil {
+		return "", []*diagnostic.Entry{{
+			Filename: sourceFilename,
+			Line:     1,
+			Message:  err.Error(),
+			Severity: diagnostic.Error,
+		}}
+	}
+	return source, o.failing(check(source))
 }
 
 func check(source string) []*diagnostic.Entry {
@@ -151,5 +178,16 @@ func baselineFeedback(added []*diagnostic.Entry) string {
 		builder.WriteString("\n")
 	}
 	builder.WriteString("Correct them, and return the whole corrected emod source in one fenced code block.")
+	return builder.String()
+}
+
+func answerFeedback(failing []*diagnostic.Entry) string {
+	var builder strings.Builder
+	builder.WriteString("Your answer does not pass the checks. They report:\n")
+	for _, entry := range failing {
+		builder.WriteString(entry.String())
+		builder.WriteString("\n")
+	}
+	builder.WriteString("Correct them, and return the whole corrected answer in the form that the request asks for.")
 	return builder.String()
 }

@@ -155,17 +155,17 @@ failed attempt holds each failing diagnostic and asks for a corrected answer in 
 either order of the two options.
 
 **Acceptance Criteria:**
-- [ ] An answer whose assembled source passes the check converges at attempt 1, and `Outcome.Source` is the
+- [x] An answer whose assembled source passes the check converges at attempt 1, and `Outcome.Source` is the
   assembled source and not the text of the answer.
-- [ ] An answer whose assembled source adds a diagnostic to the baseline goes back to the model with that
+- [x] An answer whose assembled source adds a diagnostic to the baseline goes back to the model with that
   diagnostic, and a second answer whose assembled source adds none converges at attempt 2.
-- [ ] Answers whose assembled sources each add a diagnostic do not converge within the bound, and
+- [x] Answers whose assembled sources each add a diagnostic do not converge within the bound, and
   `Outcome.Diagnostics` holds what the last assembled source adds.
-- [ ] `assemble` gets the text of each answer as the model answers it, with a fence or without one.
-- [ ] The feedback holds each failing diagnostic as `diagnostic.String` writes it, and the next request holds the
+- [x] `assemble` gets the text of each answer as the model answers it, with a fence or without one.
+- [x] The feedback holds each failing diagnostic as `diagnostic.String` writes it, and the next request holds the
   same feedback with `WithAssemble` before `WithBaseline` and after it.
-- [ ] The schema and the effort of the request are on each request of the loop.
-- [ ] Without `WithAssemble`, each leaf of `TestGenerate` passes with no change to its expected values.
+- [x] The schema and the effort of the request are on each request of the loop.
+- [x] Without `WithAssemble`, each leaf of `TestGenerate` passes with no change to its expected values.
 
 **Affected Files/Modules:**
 - `internal/llm/repair/repair.go` — `WithAssemble`, and the assembled source in the check, the outcome and the

@@ -5,7 +5,7 @@
   "tasks": [
     {
       "n": 1,
-      "done": false,
+      "done": true,
       "title": "Check the file that a structured answer assembles into",
       "language": "Go",
       "testable": true,

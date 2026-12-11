@@ -4,6 +4,7 @@ package repair_test
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"strconv"
 	"strings"
@@ -45,6 +46,12 @@ func withRule(entries []*diagnostic.Entry, rule string) []*diagnostic.Entry {
 		}
 	}
 	return matching
+}
+
+func assembleFrom(sources map[string]string) func(string) (string, error) {
+	return func(text string) (string, error) {
+		return sources[text], nil
+	}
 }
 
 func notesOf(t *testing.T, text string) string {
@@ -415,6 +422,152 @@ func TestGenerate(t *testing.T) {
 
 			require.False(t, outcome.Converged)
 			require.Equal(t, added, outcome.Diagnostics)
+		})
+	})
+
+	t.Run("assemble", func(t *testing.T) {
+		t.Run("an answer whose assembled source passes the check converges at attempt 1 with that source", func(t *testing.T) {
+			model := llm.NewFake(answer(`{"specs": []}`))
+
+			outcome, err := repair.Generate(context.Background(), model, newRequest(), 3,
+				repair.WithAssemble(assembleFrom(map[string]string{`{"specs": []}`: cleanSource})))
+			require.NoError(t, err)
+
+			require.True(t, outcome.Converged)
+			require.Equal(t, 1, outcome.Attempts)
+			require.Equal(t, cleanSource, outcome.Source)
+			require.Len(t, model.Requests(), 1)
+		})
+
+		t.Run("sends an answer whose assembled source adds a diagnostic to the baseline back with that diagnostic", func(t *testing.T) {
+			baseline := oracle.Check(warnedSource, "billing.emod")
+			added := withRule(oracle.Check(twiceWarnedSource, "generated.emod"), "command-past-tense")
+			require.Len(t, added, 1)
+			model := llm.NewFake(answer(`{"try": 1}`), answer(`{"try": 2}`))
+
+			outcome, err := repair.Generate(context.Background(), model, newRequest(), 3,
+				repair.WithBaseline(baseline),
+				repair.WithAssemble(assembleFrom(map[string]string{`{"try": 1}`: twiceWarnedSource, `{"try": 2}`: warnedSource})))
+			require.NoError(t, err)
+
+			require.True(t, outcome.Converged)
+			require.Equal(t, 2, outcome.Attempts)
+			require.Equal(t, warnedSource, outcome.Source)
+			messages := model.Requests()[1].Messages
+			require.Equal(t, llm.Message{Role: "assistant", Content: `{"try": 1}`}, messages[1])
+			require.Equal(t, "user", messages[2].Role)
+			require.Contains(t, messages[2].Content, added[0].String())
+			for _, entry := range baseline {
+				require.NotContains(t, messages[2].Content, entry.Message)
+			}
+		})
+
+		t.Run("reports what the last assembled source adds to the baseline when no answer converges", func(t *testing.T) {
+			added := withRule(oracle.Check(twiceWarnedSource, "generated.emod"), "command-past-tense")
+			model := llm.NewFake(answer(`{"try": 1}`), answer(`{"try": 2}`))
+
+			outcome, err := repair.Generate(context.Background(), model, newRequest(), 2,
+				repair.WithBaseline(oracle.Check(warnedSource, "billing.emod")),
+				repair.WithAssemble(assembleFrom(map[string]string{`{"try": 1}`: invalidSource, `{"try": 2}`: twiceWarnedSource})))
+			require.NoError(t, err)
+
+			require.False(t, outcome.Converged)
+			require.Equal(t, 2, outcome.Attempts)
+			require.Equal(t, twiceWarnedSource, outcome.Source)
+			require.Equal(t, added, outcome.Diagnostics)
+		})
+
+		t.Run("gives assemble the text of each answer as the model answers it, with a fence or without one", func(t *testing.T) {
+			fenced := "Here are the specs.\n```json\n{\"try\": 1}\n```\n"
+			bare := `{"try": 2}`
+			var texts []string
+			model := llm.NewFake(answer(fenced), answer(bare))
+
+			_, err := repair.Generate(context.Background(), model, newRequest(), 3,
+				repair.WithAssemble(func(text string) (string, error) {
+					texts = append(texts, text)
+					return map[string]string{fenced: unparseableSource, bare: cleanSource}[text], nil
+				}))
+			require.NoError(t, err)
+
+			require.Equal(t, []string{fenced, bare}, texts)
+		})
+
+		t.Run("sends the same feedback with each added diagnostic, and asks for no emod source, whatever the order of the options", func(t *testing.T) {
+			added := oracle.Check(twiceWarnedSource, "generated.emod")
+			require.Len(t, added, 2)
+			assemble := repair.WithAssemble(assembleFrom(map[string]string{`{"try": 1}`: twiceWarnedSource, `{"try": 2}`: cleanSource}))
+			baseline := repair.WithBaseline(oracle.Check(cleanSource, "billing.emod"))
+			assembleFirst := llm.NewFake(answer(`{"try": 1}`), answer(`{"try": 2}`))
+			baselineFirst := llm.NewFake(answer(`{"try": 1}`), answer(`{"try": 2}`))
+
+			_, err := repair.Generate(context.Background(), assembleFirst, newRequest(), 3, assemble, baseline)
+			require.NoError(t, err)
+			_, err = repair.Generate(context.Background(), baselineFirst, newRequest(), 3, baseline, assemble)
+			require.NoError(t, err)
+
+			feedback := assembleFirst.Requests()[1].Messages[2].Content
+			require.Equal(t, feedback, baselineFirst.Requests()[1].Messages[2].Content)
+			for _, entry := range added {
+				require.Contains(t, feedback, entry.String())
+			}
+			require.NotContains(t, feedback, "emod source")
+		})
+
+		t.Run("keeps the schema and the effort of the request on every attempt", func(t *testing.T) {
+			request := newRequest()
+			request.Schema = json.RawMessage(`{"type": "object"}`)
+			request.Effort = llm.EffortHigh
+			model := llm.NewFake(answer(`{"try": 1}`), answer(`{"try": 2}`))
+
+			_, err := repair.Generate(context.Background(), model, request, 3,
+				repair.WithAssemble(assembleFrom(map[string]string{`{"try": 1}`: unparseableSource, `{"try": 2}`: cleanSource})))
+			require.NoError(t, err)
+
+			require.Len(t, model.Requests(), 2)
+			for _, sent := range model.Requests() {
+				require.JSONEq(t, `{"type": "object"}`, string(sent.Schema))
+				require.Equal(t, llm.EffortHigh, sent.Effort)
+			}
+		})
+
+		t.Run("fails an answer that assemble refuses with one diagnostic that holds the reason", func(t *testing.T) {
+			reason := `spec "refuses a sixth copy" names ReserveCopy in when, which is not the command of its gap`
+			model := llm.NewFake(answer(`{"try": 1}`), answer(`{"try": 2}`))
+			var attempts []repair.Attempt
+
+			outcome, err := repair.Generate(context.Background(), model, newRequest(), 3,
+				repair.WithAssemble(func(text string) (string, error) {
+					if text == `{"try": 1}` {
+						return "", errors.New(reason)
+					}
+					return cleanSource, nil
+				}),
+				repair.WithProgress(func(attempt repair.Attempt) { attempts = append(attempts, attempt) }))
+			require.NoError(t, err)
+
+			require.True(t, outcome.Converged)
+			require.Equal(t, 2, outcome.Attempts)
+			refusal := &diagnostic.Entry{Filename: "generated.emod", Line: 1, Message: reason, Severity: diagnostic.Error}
+			require.Equal(t, []*diagnostic.Entry{refusal}, attempts[0].Diagnostics)
+			require.Contains(t, model.Requests()[1].Messages[2].Content, refusal.String())
+		})
+
+		t.Run("reports the reason of the last refused answer when no answer converges", func(t *testing.T) {
+			model := llm.NewFake(answer(`{"try": 1}`), answer(`{"try": 2}`))
+
+			outcome, err := repair.Generate(context.Background(), model, newRequest(), 2,
+				repair.WithBaseline(oracle.Check(cleanSource, "billing.emod")),
+				repair.WithAssemble(func(text string) (string, error) {
+					return "", errors.New("spec 1 refused for " + text)
+				}))
+			require.NoError(t, err)
+
+			require.False(t, outcome.Converged)
+			require.Empty(t, outcome.Source)
+			require.Equal(t, []*diagnostic.Entry{
+				{Filename: "generated.emod", Line: 1, Message: `spec 1 refused for {"try": 2}`, Severity: diagnostic.Error},
+			}, outcome.Diagnostics)
 		})
 	})
 
