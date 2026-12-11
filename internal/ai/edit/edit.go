@@ -5,7 +5,9 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/hpcsc/emod/internal/ai/dcb"
 	"github.com/hpcsc/emod/internal/ai/grounding"
+	"github.com/hpcsc/emod/internal/ast"
 	"github.com/hpcsc/emod/internal/diagnostic"
 	"github.com/hpcsc/emod/internal/llm"
 	"github.com/hpcsc/emod/internal/llm/repair"
@@ -21,10 +23,11 @@ const editPrompt = `The user gives you an emod model and an instruction. Make th
 Answer with the whole changed emod source in one fenced code block. Outside that block, write the assumptions that you made and the questions that the instruction leaves open, in short sentences. Do this in each answer, also in an answer to a report of the checks. When you have no assumption and no question, write nothing outside the block.`
 
 type Request struct {
-	Instruction string
-	Source      string
-	Filename    string
-	Focus       *Focus
+	Instruction  string
+	Source       string
+	Filename     string
+	Focus        *Focus
+	ConvertToDCB string
 }
 
 type Proposal struct {
@@ -65,7 +68,7 @@ func Propose(ctx context.Context, model llm.Model, effort llm.Effort, request Re
 
 	sent, baseline := oracle.Run(request.Source, request.Filename)
 	outcome, err := repair.Generate(ctx, model, llm.GenerateRequest{
-		System:   grounding.Text() + "\n" + editPrompt,
+		System:   systemPrompt(sent, request),
 		Messages: []llm.Message{{Role: "user", Content: userTurn(request)}},
 		Effort:   effort,
 	}, maxAttempts, repair.WithBaseline(baseline), repair.WithProgress(func(attempt repair.Attempt) {
@@ -92,6 +95,14 @@ func Propose(ctx context.Context, model llm.Model, effort llm.Effort, request Re
 		Notes:     outcome.Notes(),
 		Usage:     outcome.Usage,
 	}, nil
+}
+
+func systemPrompt(model *ast.Model, request Request) string {
+	system := grounding.Text() + "\n"
+	if dcbPrompt := dcb.SystemPrompt(model, request.ConvertToDCB); dcbPrompt != "" {
+		system += dcbPrompt + "\n"
+	}
+	return system + editPrompt
 }
 
 func userTurn(request Request) string {

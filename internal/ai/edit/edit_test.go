@@ -8,6 +8,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/hpcsc/emod/examples"
+	"github.com/hpcsc/emod/internal/ai/dcb"
 	"github.com/hpcsc/emod/internal/ai/edit"
 	"github.com/hpcsc/emod/internal/ai/grounding"
 	"github.com/hpcsc/emod/internal/diagnostic"
@@ -107,6 +109,156 @@ func lines(diff, prefix string) []string {
 	for _, line := range strings.Split(diff, "\n") {
 		if strings.HasPrefix(line, prefix) {
 			matching = append(matching, line)
+		}
+	}
+	return matching
+}
+
+const lendingFilename = "library.emod"
+
+const lendingInAggregateMode = `context "Lending" {
+  aggregate "Loan" {
+    invariants {
+      OneLoanPerCopy   = "A copy is on at most one loan at a time"
+      OneLoanPerMember = "A member holds at most one loan at a time"
+    }
+
+    slice "Borrow a Copy" {
+      command "BorrowCopy" {
+        fields {
+          copyId   = required(string)
+          memberId = required(string)
+        }
+      }
+
+      event "CopyBorrowed" {
+        fields {
+          loanId   = required(string)
+          copyId   = required(string)
+          memberId = required(string)
+        }
+      }
+
+      flow = <<-FLOW
+        command -> event:    BorrowCopy -> CopyBorrowed
+      FLOW
+
+      spec "refuses a copy on loan" {
+        given = [CopyBorrowed({ copyId = "C-1" })]
+        when  = BorrowCopy({ copyId = "C-1" })
+        then  = rejected(OneLoanPerCopy)
+      }
+
+      spec "refuses a member with a loan" {
+        given = [CopyBorrowed({ memberId = "M-7" })]
+        when  = BorrowCopy({ memberId = "M-7" })
+        then  = rejected(OneLoanPerMember)
+      }
+    }
+  }
+}
+`
+
+const lendingInDCBMode = `context "Lending" {
+  mode = dcb
+
+  invariants {
+    OneLoanPerCopy   = "A copy is on at most one loan at a time"
+    OneLoanPerMember = "A member holds at most one loan at a time"
+  }
+
+  slice "Borrow a Copy" {
+    command "BorrowCopy" {
+      fields {
+        copyId   = required(string)
+        memberId = required(string)
+      }
+
+      decides_on {
+        events = [CopyBorrowed]
+        where  = tag(copy, copyId) || tag(member, memberId)
+      }
+    }
+
+    event "CopyBorrowed" {
+      tags {
+        copy   = copyId
+        member = memberId
+      }
+
+      fields {
+        loanId   = required(string)
+        copyId   = required(string)
+        memberId = required(string)
+      }
+    }
+
+    flow = <<-FLOW
+      command -> event:    BorrowCopy -> CopyBorrowed
+    FLOW
+
+    spec "refuses a copy on loan" {
+      given = [CopyBorrowed({ copyId = "C-1" })]
+      when  = BorrowCopy({ copyId = "C-1" })
+      then  = rejected(OneLoanPerCopy)
+    }
+
+    spec "refuses a member with a loan" {
+      given = [CopyBorrowed({ memberId = "M-7" })]
+      when  = BorrowCopy({ memberId = "M-7" })
+      then  = rejected(OneLoanPerMember)
+    }
+  }
+}
+`
+
+func library(contexts ...string) string {
+	return "emod = 1\n\nmodel \"Library\" {\n}\n\n" + strings.Join(contexts, "\n")
+}
+
+func convertLending(source string) edit.Request {
+	return edit.Request{
+		Instruction:  "Convert the context Lending to mode dcb.",
+		Source:       source,
+		Filename:     lendingFilename,
+		Focus:        &edit.Focus{Kind: "context", Name: "Lending"},
+		ConvertToDCB: "Lending",
+	}
+}
+
+func dcbExample(t *testing.T) string {
+	t.Helper()
+	for _, example := range examples.All() {
+		if example.Name == "dcb_model" {
+			return example.Source
+		}
+	}
+	require.FailNow(t, "the example dcb_model is missing")
+	return ""
+}
+
+func linesOnlyIn(text string, others ...string) []string {
+	known := map[string]bool{}
+	for _, other := range others {
+		for _, line := range strings.Split(other, "\n") {
+			known[line] = true
+		}
+	}
+
+	var only []string
+	for _, line := range strings.Split(text, "\n") {
+		if !known[line] {
+			only = append(only, line)
+		}
+	}
+	return only
+}
+
+func withRule(diagnostics []*diagnostic.Entry, rule string) []*diagnostic.Entry {
+	var matching []*diagnostic.Entry
+	for _, entry := range diagnostics {
+		if entry.RuleName == rule {
+			matching = append(matching, entry)
 		}
 	}
 	return matching
@@ -409,6 +561,116 @@ func TestPropose(t *testing.T) {
 			for _, request := range model.Requests() {
 				require.Equal(t, llm.EffortHigh, request.Effort)
 			}
+		})
+	})
+
+	t.Run("dcb prompt", func(t *testing.T) {
+		t.Run("a conversion of the context Reservations sends the grounding and the DCB system prompt of that context in each request", func(t *testing.T) {
+			pastTense := strings.ReplaceAll(hotel(t), "HoldRoom", "HoldRequested")
+			require.NotEmpty(t, oracle.Check(pastTense, "hotel.emod"))
+			model := llm.NewFake(answer(fenced(pastTense), 1, 1), answer(fenced(hotel(t)), 1, 1))
+
+			_, err := edit.Propose(context.Background(), model, llm.EffortMedium, edit.Request{
+				Instruction:  "Convert the context Reservations to mode dcb.",
+				Source:       hotel(t),
+				Filename:     "hotel.emod",
+				Focus:        &edit.Focus{Kind: "context", Name: "Reservations"},
+				ConvertToDCB: "Reservations",
+			})
+			require.NoError(t, err)
+
+			require.Len(t, model.Requests(), 2)
+			for _, request := range model.Requests() {
+				require.Contains(t, request.System, grounding.Text())
+				require.Contains(t, request.System, dcb.SystemPrompt(parsed(t, hotel(t)), "Reservations"))
+			}
+		})
+
+		t.Run("a conversion of a context that the source does not declare sends the DCB system prompt of that name", func(t *testing.T) {
+			expected := dcb.SystemPrompt(parsed(t, hotel(t)), "Archive")
+			require.NotEmpty(t, expected)
+			model := llm.NewFake(answer(fenced(hotel(t)), 1, 1))
+
+			_, err := edit.Propose(context.Background(), model, llm.EffortMedium, edit.Request{
+				Instruction:  "Convert the context Archive to mode dcb.",
+				Source:       hotel(t),
+				Filename:     "hotel.emod",
+				ConvertToDCB: "Archive",
+			})
+			require.NoError(t, err)
+
+			require.Contains(t, model.Requests()[0].System, expected)
+		})
+
+		t.Run("a change to the DCB example that is not a conversion sends the DCB system prompt of its DCB contexts, with or without a focus", func(t *testing.T) {
+			expected := dcb.SystemPrompt(parsed(t, dcbExample(t)), "")
+			require.NotEmpty(t, expected)
+
+			for _, focus := range []*edit.Focus{nil, {Kind: "event", Name: "OrderPlaced"}} {
+				model := llm.NewFake(answer(fenced(dcbExample(t)), 1, 1))
+
+				_, err := edit.Propose(context.Background(), model, llm.EffortMedium,
+					edit.Request{Instruction: "Add the currency of an order.", Source: dcbExample(t), Filename: "dcb_model.emod", Focus: focus})
+				require.NoError(t, err)
+
+				require.Contains(t, model.Requests()[0].System, expected)
+			}
+		})
+
+		t.Run("a change to a model with no DCB context that is not a conversion sends no line of the brief", func(t *testing.T) {
+			briefLines := linesOnlyIn(dcb.SystemPrompt(parsed(t, dcbExample(t)), "Fulfillment"), grounding.Text())
+			require.NotEmpty(t, briefLines)
+			model := llm.NewFake(answer(fenced(hotel(t)), 1, 1))
+
+			_, err := edit.Propose(context.Background(), model, llm.EffortMedium, extendHold(t, &edit.Focus{Kind: "context", Name: "Reservations"}))
+			require.NoError(t, err)
+
+			system := model.Requests()[0].System
+			require.Contains(t, system, grounding.Text())
+			require.Equal(t, briefLines, linesOnlyIn(strings.Join(briefLines, "\n"), system))
+		})
+	})
+
+	t.Run("conversion", func(t *testing.T) {
+		t.Run("answers that each keep the aggregate in a context in mode dcb do not converge, and answer aggregate-in-dcb-mode as added", func(t *testing.T) {
+			keptAggregate := library(replaced(t, lendingInAggregateMode, "context \"Lending\" {\n", "context \"Lending\" {\n  mode = dcb\n\n"))
+			added := oracle.Check(keptAggregate, lendingFilename)
+			require.NotEmpty(t, withRule(added, "aggregate-in-dcb-mode"))
+			model := llm.NewFake(answer(fenced(keptAggregate), 1, 1), answer(fenced(keptAggregate), 1, 1), answer(fenced(keptAggregate), 1, 1), answer(fenced(keptAggregate), 1, 1))
+
+			proposal, err := edit.Propose(context.Background(), model, llm.EffortMedium, convertLending(library(lendingInAggregateMode)))
+			require.NoError(t, err)
+
+			require.False(t, proposal.Converged)
+			require.Equal(t, added, proposal.Added)
+		})
+
+		t.Run("answers that each leave an event of the converted context with no tags answer dcb/untagged-event as an added error", func(t *testing.T) {
+			untagged := library(replaced(t, lendingInDCBMode, "      tags {\n        copy   = copyId\n        member = memberId\n      }\n\n", ""))
+			added := oracle.Check(untagged, lendingFilename)
+			untaggedEvents := withRule(added, "dcb/untagged-event")
+			require.Len(t, untaggedEvents, 1)
+			require.Equal(t, diagnostic.Error, untaggedEvents[0].Severity)
+			model := llm.NewFake(answer(fenced(untagged), 1, 1), answer(fenced(untagged), 1, 1), answer(fenced(untagged), 1, 1), answer(fenced(untagged), 1, 1))
+
+			proposal, err := edit.Propose(context.Background(), model, llm.EffortMedium, convertLending(library(lendingInAggregateMode)))
+			require.NoError(t, err)
+
+			require.False(t, proposal.Converged)
+			require.Equal(t, added, proposal.Added)
+		})
+
+		t.Run("answers that each tag an event but keep the context in aggregate mode answer dcb-in-aggregate-mode as added", func(t *testing.T) {
+			tagged := library(replaced(t, lendingInAggregateMode, "      event \"CopyBorrowed\" {\n", "      event \"CopyBorrowed\" {\n        tags {\n          copy = copyId\n        }\n\n"))
+			added := oracle.Check(tagged, lendingFilename)
+			require.NotEmpty(t, withRule(added, "dcb-in-aggregate-mode"))
+			model := llm.NewFake(answer(fenced(tagged), 1, 1), answer(fenced(tagged), 1, 1), answer(fenced(tagged), 1, 1), answer(fenced(tagged), 1, 1))
+
+			proposal, err := edit.Propose(context.Background(), model, llm.EffortMedium, convertLending(library(lendingInAggregateMode)))
+			require.NoError(t, err)
+
+			require.False(t, proposal.Converged)
+			require.Equal(t, added, proposal.Added)
 		})
 	})
 

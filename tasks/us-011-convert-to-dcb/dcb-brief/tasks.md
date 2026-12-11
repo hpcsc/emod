@@ -247,21 +247,21 @@ check of each attempt does not change, so the added diagnostics of a conversion 
 that its result breaks.
 
 **Acceptance Criteria:**
-- [ ] A conversion of the context `Reservations` of `examples/specs_hotel.emod` sends a system prompt that holds
+- [x] A conversion of the context `Reservations` of `examples/specs_hotel.emod` sends a system prompt that holds
   the grounding and `dcb.SystemPrompt` of that model and that context, in each request of the loop.
-- [ ] A change to `examples/dcb_model.emod` that is not a conversion sends a system prompt that holds
+- [x] A change to `examples/dcb_model.emod` that is not a conversion sends a system prompt that holds
   `dcb.SystemPrompt(model, "")`, with or without a focus.
-- [ ] A change to a model with no DCB context that is not a conversion sends a system prompt that holds no line
+- [x] A change to a model with no DCB context that is not a conversion sends a system prompt that holds no line
   of the brief.
-- [ ] A conversion whose answers each keep an aggregate block in the context that they put in mode `dcb`
+- [x] A conversion whose answers each keep an aggregate block in the context that they put in mode `dcb`
   answers a proposal that did not converge, whose added diagnostics name `aggregate-in-dcb-mode`.
-- [ ] A conversion whose answers each leave an event of the converted context with no tags answers
+- [x] A conversion whose answers each leave an event of the converted context with no tags answers
   `dcb/untagged-event` as an added error.
-- [ ] A conversion whose answers each add tags to an event but keep the context in aggregate mode answers
+- [x] A conversion whose answers each add tags to an event but keep the context in aggregate mode answers
   `dcb-in-aggregate-mode` as added.
-- [ ] A `dcb/*` finding that another context of the source already had is not added.
-- [ ] A conversion whose answer the check passes against the baseline converges at attempt 1.
-- [ ] The leaves compare the added diagnostics as whole entries, and assert the system prompt by what it holds,
+- [x] A `dcb/*` finding that another context of the source already had is not added.
+- [x] A conversion whose answer the check passes against the baseline converges at attempt 1.
+- [x] The leaves compare the added diagnostics as whole entries, and assert the system prompt by what it holds,
   not by its wording.
 
 **Affected Files/Modules:**
