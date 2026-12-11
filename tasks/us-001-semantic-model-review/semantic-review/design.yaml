@@ -1,0 +1,132 @@
+design: planned
+# Time: nothing waits. review.Review makes one model call and reads no clock. A cancel of the call reaches
+# the caller as the error of the model, as a failure of the model does, so the design names no clock and no
+# leaf waits on a real one.
+types:
+  - name: Report
+    package: internal/ai/review   # review.go
+    change: new
+    does: holds the findings of one review of a model, with the tokens of the model call
+    owns:
+      - its findings are in the order of their position in the source; two findings at one position keep the order of the answer
+      - an answer with no finding, or with no finding that stays, gives an empty list of findings, not a missing one
+      - a model call that fails and an answer that is not a list of findings give no findings and the tokens of the call
+      - a source that does not parse and a source whose JSON export fails give no findings and no tokens, because no call is made
+    fields: [Findings, Usage]
+  - name: Finding
+    package: internal/ai/review   # review.go
+    change: new
+    does: one problem of meaning that the review reports on an element of the model, as a diagnostic entry with the fields that an entry does not have
+    owns:
+      - its Entry is a diagnostic.Entry with the file name of the review, the line and the column of the name of its element in the parsed model, the message of the answer, the severity and the rule ID as the rule name, so String() gives the text of a lint finding
+      - its position never comes from the answer of the model; the form of a finding has no position
+      - its rule ID is one of the eleven review rule IDs, and never a DCB review rule
+      - its severity is info or warning; a finding that the answer marks error has the severity warning
+      - its confidence is from 0.0 to 1.0, both ends included
+    fields: [Entry, Element, Confidence, Direction, Evidence]   # Entry is diagnostic.Entry, embedded
+  - name: Element
+    package: internal/ai/review   # element.go
+    change: new
+    does: names the declaration that a finding is about, by its kind, its name and, when the name alone is ambiguous, its scope
+    owns:
+      - its kind is one of context, aggregate, slice, command, event, view, automation, translation, invariant and spec; a screen and the model are no kind of the review
+      - its fields carry the JSON keys kind, name and scope of the finding schema
+      - PositionIn finds exactly one declaration or none; an empty name, a kind outside the ten and a scope that picks nothing find none
+      - a scope is the name of a slice, an aggregate or a context; it picks the declaration that a block of that name declares itself, and only when no block of that name declares one, the declaration that a block of that name holds through another block
+      - the slices of an aggregate and the slices directly under a context, the events of a slice and the events of its translations, and the invariants of a context and of an aggregate are all declarations
+    fields: [Kind, Name, Scope]
+    methods: [PositionIn]
+  - name: ParseError
+    package: internal/ai/review   # review.go
+    change: new
+    does: refuses the review of a source that does not parse, with the diagnostics of the parse
+    owns:
+      - its diagnostics are those of oracle.Parse, not those of oracle.Run, which adds validator and lint findings of the recovered model
+      - its text is the text of each diagnostic, one on each line, as emod prints a parse error
+    fields: [Diagnostics]
+    methods: [Error]
+  - name: findingsOutput
+    package: internal/ai/review   # review.go
+    change: new
+    does: holds the answer of the model in the form that the finding schema states, before the check of each value
+    owns:
+      - it has the one key findings, a list
+      - each finding has the keys rule_id, message, element, severity, confidence, direction and evidence and no other key; the element has the keys kind, name and scope and no other key
+      - an answer that the finding schema refuses is not a list of findings; the schema checks the form, and the values of a rule ID, a kind, a severity and a confidence are checked for each finding
+    fields: [Findings]
+  - name: outputFinding
+    package: internal/ai/review   # review.go
+    change: new
+    does: one finding of the answer as the model wrote it, before its element is found in the model
+    owns:
+      - it holds no position
+    fields: [RuleID, Message, Element, Severity, Confidence, Direction, Evidence]
+  - name: declaration
+    package: internal/ai/review   # element.go
+    change: new
+    does: one element that the parsed model declares, with the names of the blocks that hold it
+    owns:
+      - its position is the position of its name, the opening quote, as the parser stores it, lint reports it and the JSON export writes it
+      - declaredIn is the name of the slice, aggregate or context that declares it; heldIn is the names of the aggregate and the context that hold that block; a context has neither
+      - an empty name is never a declaration
+    fields: [kind, name, position, declaredIn, heldIn]
+functions:
+  - review.Review(ctx context.Context, model llm.Model, source string, filename string) (review.Report, error)   # internal/ai/review/review.go; new; refuses a source that does not parse with *ParseError and a source whose JSON export fails, before any call; makes one call at llm.EffortHigh with the system prompt, the user turn and the finding schema; reads the answer through the finding schema; drops each finding outside the values of the review or on an element that PositionIn does not find; caps the severity; orders the findings by position
+  - (e review.Element) PositionIn(model *ast.Model) (ast.Position, bool)   # internal/ai/review/element.go; new; the position of the name of the one declaration that the element names, or false
+  - (e *review.ParseError) Error() string   # internal/ai/review/review.go; new
+# Unexported, in prompt.go: the eleven review rules as one list of rule ID and meaning, the ten kinds as one
+# list, and the concepts as one list of term and meaning (anonymous struct lists, as the topics of
+# internal/ai/generate, so no named type). The system prompt, the check of each finding and the tests read the
+# same lists. systemPrompt() takes no argument, so the prompt is the same for every model; userTurn holds the
+# source with line numbers, the JSON export and the diagnostics; findingsSchema() is the one schema document that
+# the request sends and that the answer is checked against.
+# Unexported, in element.go: declarations(model) walks the model as edit.elements does
+# (internal/ai/edit/changes.go:118-176), with no screen.
+words:
+  - concept: one problem of meaning that the review reports on an element, with its rule ID, confidence, direction and evidence
+    word: finding
+    not: [issue, problem, diagnostic, comment]   # diagnostic is diagnostic.Entry, which a finding embeds; a lint finding is a diagnostic of a lint rule
+  - concept: the whole result of one review, the findings and the tokens of the call
+    word: report
+    not: [result, review, answer, outcome]   # answer is the text of the model; outcome is repair.Outcome; review is the package and the function
+  - concept: the construct of the model that a finding is about, named by kind, name and scope
+    word: element
+    not: [node, construct, target, subject]   # node is a node of the diagram, which a surface marks
+  - concept: the name of the slice, aggregate or context that picks one element when its name alone is ambiguous
+    word: scope
+    not: [container, parent, owner, holder]   # the word of the proposal and the story; query.ScopeName is the name of an invariant scope, "Context > Aggregate"
+  - concept: one of the eleven ai/ rules of the review, with its meaning
+    word: review rule
+    not: [check, category, taxonomy entry]
+  - concept: the ai/ name of a review rule that a finding carries, which the diagnostic entry holds as its rule name
+    word: rule ID
+    not: [rule name, code, type]   # RuleName is the field of diagnostic.Entry that holds it
+  - concept: a lint rule as the prompt gives it to the model, with its description, as something not to report
+    word: concern
+    not: [exclusion, lint hint, skip rule]
+  - concept: the number from 0.0 to 1.0 that the model gives a finding for how sure it is
+    word: confidence
+    not: [score, probability, certainty]   # certainty is the assessment of a task in tasks.json
+  - concept: the way to fix a finding, in words, not a change of the source
+    word: direction
+    not: [fix, suggestion, remedy, hint]   # a suggestion is dcb.Suggestion and the specs of internal/ai/specs; a fix writes the source
+  - concept: what in the model led to a finding
+    word: evidence
+    not: [reason, rationale, fact]   # rationale is the reason of a DCB suggestion; fact is an answer of internal/query in internal/ai/ask
+  - concept: one term of the emod language with its meaning, in the short list that the system prompt holds (the "glossary of the emod concepts" of the story)
+    word: concept
+    not: [glossary entry, term, grounding, brief]   # internal/glossary is the glossary of the terms that a model defines, so the code names the list concepts; grounding is internal/ai/grounding; brief is the DCB brief of internal/ai/dcb
+  - concept: the JSON Schema that GenerateRequest.Schema carries and that the answer is checked against
+    word: finding schema
+    not: [format, shape, contract]
+  - concept: the place of a declaration in the parsed model, its line and column
+    word: position
+    not: [location, anchor, span]
+dependencies:
+  - internal/ai/review -> internal/llm
+  - internal/ai/review -> internal/llm/schema
+  - internal/ai/review -> internal/oracle
+  - internal/ai/review -> internal/export
+  - internal/ai/review -> internal/linter
+  - internal/ai/review -> internal/diagnostic
+  - internal/ai/review -> internal/ast

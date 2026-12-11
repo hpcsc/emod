@@ -1,0 +1,148 @@
+{
+  "story": "The review reports each problem of meaning that lint cannot see on an element of the model",
+  "story_id": "semantic-model-review/US-001",
+  "tasks_file": "tasks/us-001-semantic-model-review/semantic-review/tasks.md",
+  "tasks": [
+    {
+      "n": 1,
+      "done": false,
+      "title": "Send the whole model to one review call at effort high",
+      "language": "Go",
+      "testable": true,
+      "certainty": "high",
+      "blast_radius": "low",
+      "patterns_to_follow": [
+        "internal/ai/generate/questions.go:123-138",
+        "internal/ai/generate/questions.go:19-27",
+        "internal/ai/generate/questions.go:140-153",
+        "internal/ai/ask/ask.go:75-94",
+        "internal/linter/descriptions.go:24-30",
+        "internal/oracle/oracle.go:24-48",
+        "internal/ai/ask/ask_test.go:237-282",
+        "internal/ai/generate/questions_test.go:20-81",
+        "internal/ai/generate/questions_test.go:373-383",
+        "tasks/learnings.md:1415-1420",
+        "tasks/learnings.md:2301-2306",
+        "tasks/learnings.md:2322-2327"
+      ],
+      "depends_on": [],
+      "affected_files": [
+        "internal/ai/review/review.go",
+        "internal/ai/review/prompt.go",
+        "internal/ai/review/review_test.go",
+        "internal/ai/review/testdata/billing.emod"
+      ]
+    },
+    {
+      "n": 2,
+      "done": false,
+      "title": "Find the declaration of an element by its kind, its name and its scope",
+      "language": "Go",
+      "testable": true,
+      "certainty": "medium",
+      "blast_radius": "low",
+      "patterns_to_follow": [
+        "internal/ai/edit/changes.go:118-176",
+        "internal/ai/edit/changes_test.go:381-453",
+        "tasks/learnings.md:151-155",
+        "tasks/learnings.md:606-610",
+        "tasks/learnings.md:1800-1805",
+        "tasks/learnings.md:1744-1749"
+      ],
+      "depends_on": [],
+      "affected_files": [
+        "internal/ai/review/element.go",
+        "internal/ai/review/element_test.go"
+      ]
+    },
+    {
+      "n": 3,
+      "done": false,
+      "title": "Give each finding of the answer at the declaration of its element",
+      "language": "Go",
+      "testable": true,
+      "certainty": "high",
+      "blast_radius": "low",
+      "patterns_to_follow": [
+        "internal/ai/generate/questions.go:53-75",
+        "internal/ai/generate/questions.go:107-117",
+        "internal/query/names.go:163-171",
+        "internal/diagnostic/entry.go:24-38",
+        "task:2",
+        "tasks/learnings.md:161-165",
+        "tasks/learnings.md:2126-2131"
+      ],
+      "depends_on": [1, 2],
+      "affected_files": [
+        "internal/ai/review/review.go",
+        "internal/ai/review/review_test.go"
+      ]
+    },
+    {
+      "n": 4,
+      "done": false,
+      "title": "Drop a finding whose rule, kind, confidence or severity is outside the review",
+      "language": "Go",
+      "testable": true,
+      "certainty": "high",
+      "blast_radius": "low",
+      "patterns_to_follow": [
+        "internal/ai/generate/questions.go:77-105",
+        "task:1",
+        "task:3"
+      ],
+      "depends_on": [3],
+      "affected_files": [
+        "internal/ai/review/review.go",
+        "internal/ai/review/review_test.go"
+      ]
+    },
+    {
+      "n": 5,
+      "done": false,
+      "title": "Send the finding schema with the request, and refuse an answer outside it",
+      "language": "Go",
+      "testable": true,
+      "certainty": "medium",
+      "blast_radius": "low",
+      "patterns_to_follow": [
+        "internal/ai/generate/questions.go:155-173",
+        "internal/ai/generate/questions_test.go:83-152",
+        "internal/llm/schema/output.go:16-52",
+        "internal/llm/anthropic/adapter.go:107-131",
+        "internal/llm/openai/adapter.go:88-139",
+        "tasks/learnings.md:1436-1441"
+      ],
+      "depends_on": [3],
+      "affected_files": [
+        "internal/ai/review/prompt.go",
+        "internal/ai/review/review.go",
+        "internal/ai/review/review_test.go"
+      ]
+    },
+    {
+      "n": 6,
+      "done": false,
+      "title": "Refuse a source that does not parse, with no model call",
+      "language": "Go",
+      "testable": true,
+      "certainty": "high",
+      "blast_radius": "low",
+      "patterns_to_follow": [
+        "internal/cli/parse.go:33-45",
+        "internal/query/trace.go:50-62",
+        "internal/ai/ask/ask_test.go:251-264",
+        "internal/linter/descriptions_test.go:81-95",
+        "tasks/learnings.md:1520-1525",
+        "tasks/learnings.md:1527-1532",
+        "tasks/learnings.md:1499-1504"
+      ],
+      "depends_on": [1],
+      "affected_files": [
+        "internal/ai/review/review.go",
+        "internal/ai/review/review_test.go"
+      ]
+    }
+  ],
+  "design_file": "tasks/us-001-semantic-model-review/semantic-review/design.yaml"
+}
