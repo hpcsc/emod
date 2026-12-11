@@ -99,6 +99,7 @@ func systemPrompt() string {
 	}
 
 	fmt.Fprintf(&builder, "\nName the element of each finding by its kind and by its name as the model declares it. The kind is one of %s. A screen and the model are not elements of a finding.\n", strings.Join(kinds, ", "))
+	builder.WriteString("\nGive the element an empty scope when its name alone picks it from the elements of its kind. When two elements of the kind have the name, give as the scope the name of the slice, the aggregate or the context that declares the one that the finding is about.\n")
 
 	builder.WriteString("\nGive each finding one of these severities, never error:\n\n")
 	for _, severity := range severities {

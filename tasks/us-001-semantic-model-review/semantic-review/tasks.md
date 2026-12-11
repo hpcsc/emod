@@ -410,14 +410,14 @@ and no findings. The system prompt tells the model to give an empty scope when t
 element.
 
 **Acceptance Criteria:**
-- [ ] The request carries a `Schema` that `schema.Parse` accepts.
-- [ ] The answer of the three findings of the worked example passes the schema.
-- [ ] An answer with one finding of the rule ID `ai/dcb-boundary-mismatch`, the kind `screen`, the severity
+- [x] The request carries a `Schema` that `schema.Parse` accepts.
+- [x] The answer of the three findings of the worked example passes the schema.
+- [x] An answer with one finding of the rule ID `ai/dcb-boundary-mismatch`, the kind `screen`, the severity
   `critical` and the confidence 1.5 passes the schema.
-- [ ] Each object of the schema (the answer, a finding, an element) allows no other property and requires each
+- [x] Each object of the schema (the answer, a finding, an element) allows no other property and requires each
   property that it lists.
-- [ ] The schema holds no `enum`, no length keyword and no numeric bound.
-- [ ] Each of these answers gives an error that says the answer is not a list of findings, a report with the
+- [x] The schema holds no `enum`, no length keyword and no numeric bound.
+- [x] Each of these answers gives an error that says the answer is not a list of findings, a report with the
   tokens of the call and no findings: an answer that is not JSON, JSON followed by text, `{}`, a `findings`
   value that is not a list, a finding with no `evidence`, a finding with a key outside the form, an element with
   no `scope`, and a confidence that is not a number.

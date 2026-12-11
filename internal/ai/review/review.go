@@ -5,12 +5,14 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"maps"
 	"slices"
 
 	"github.com/hpcsc/emod/internal/ast"
 	"github.com/hpcsc/emod/internal/diagnostic"
 	"github.com/hpcsc/emod/internal/export"
 	"github.com/hpcsc/emod/internal/llm"
+	"github.com/hpcsc/emod/internal/llm/schema"
 	"github.com/hpcsc/emod/internal/oracle"
 )
 
@@ -29,6 +31,21 @@ type Finding struct {
 
 type findingsOutput struct {
 	Findings []outputFinding `json:"findings"`
+}
+
+func findingsOutputIn(text string) (findingsOutput, error) {
+	form, err := schema.Parse(findingsSchema())
+	if err != nil {
+		return findingsOutput{}, err
+	}
+	if err := form.Check(text); err != nil {
+		return findingsOutput{}, err
+	}
+	var output findingsOutput
+	if err := json.Unmarshal([]byte(text), &output); err != nil {
+		return findingsOutput{}, err
+	}
+	return output, nil
 }
 
 func (o findingsOutput) findingsIn(model *ast.Model, filename string) []Finding {
@@ -108,14 +125,39 @@ func Review(ctx context.Context, model llm.Model, source string, filename string
 	response, err := model.Generate(ctx, llm.GenerateRequest{
 		System:   systemPrompt(),
 		Messages: []llm.Message{{Role: "user", Content: userTurn(source, string(exported), oracle.Check(source, filename))}},
+		Schema:   findingsSchema(),
 		Effort:   llm.EffortHigh,
 	})
 	if err != nil {
 		return Report{Usage: response.Usage}, err
 	}
-	var output findingsOutput
-	if err := json.Unmarshal([]byte(response.Text), &output); err != nil {
+	output, err := findingsOutputIn(response.Text)
+	if err != nil {
 		return Report{Usage: response.Usage}, fmt.Errorf("the answer of the model is not a list of findings: %w", err)
 	}
 	return Report{Findings: output.findingsIn(parsed, filename), Usage: response.Usage}, nil
+}
+
+func findingsSchema() json.RawMessage {
+	object := func(properties map[string]any) map[string]any {
+		return map[string]any{
+			"type":                 "object",
+			"properties":           properties,
+			"required":             slices.Sorted(maps.Keys(properties)),
+			"additionalProperties": false,
+		}
+	}
+	text := map[string]any{"type": "string"}
+	element := object(map[string]any{"kind": text, "name": text, "scope": text})
+	finding := object(map[string]any{
+		"rule_id":    text,
+		"message":    text,
+		"element":    element,
+		"severity":   text,
+		"confidence": map[string]any{"type": "number"},
+		"direction":  text,
+		"evidence":   text,
+	})
+	document, _ := json.Marshal(object(map[string]any{"findings": map[string]any{"type": "array", "items": finding}}))
+	return document
 }

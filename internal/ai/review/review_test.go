@@ -20,12 +20,19 @@ import (
 	"github.com/hpcsc/emod/internal/export"
 	"github.com/hpcsc/emod/internal/linter"
 	"github.com/hpcsc/emod/internal/llm"
+	"github.com/hpcsc/emod/internal/llm/schema"
 	"github.com/hpcsc/emod/internal/oracle"
 	"github.com/hpcsc/emod/internal/test"
 	"github.com/stretchr/testify/require"
 )
 
 const billingFile = "billing.emod"
+
+const workedExampleAnswer = `{"findings": [
+		{"rule_id": "ai/spec-history-gap", "message": "spec \"charges the plan price\" has an empty given, so it charges a subscription that never started", "element": {"kind": "spec", "name": "charges the plan price", "scope": ""}, "severity": "info", "confidence": 0.81, "direction": "add SubscriptionStarted to the given of the spec", "evidence": "the spec has no given, but only a started subscription is charged"},
+		{"rule_id": "ai/missing-event", "message": "command \"ChargeSubscription\" has only the success event \"SubscriptionCharged\", but a payment provider can decline a charge", "element": {"kind": "command", "name": "ChargeSubscription", "scope": ""}, "severity": "warning", "confidence": 0.86, "direction": "add an event such as SubscriptionChargeDeclined, and a slice that reacts to it for a retry or for dunning", "evidence": "a charge against a card can fail, but SubscriptionCharged is the only event of the command, and no slice reacts to a failed charge"},
+		{"rule_id": "ai/unstated-invariant", "message": "slice \"Pause Subscription\" states two rules, \"up to three months\" and \"at most twice a year\", that no invariant declares", "element": {"kind": "slice", "name": "Pause Subscription", "scope": ""}, "severity": "warning", "confidence": 0.88, "direction": "declare invariants such as PauseAtMostThreeMonths and TwoPausesPerYear on the aggregate \"Subscription\", and add a rejection spec for each", "evidence": "the description of the slice states the two rules, and no invariant of the aggregate \"Subscription\" declares either"}
+	]}`
 
 func billing(t *testing.T) string {
 	t.Helper()
@@ -191,11 +198,7 @@ func TestReview(t *testing.T) {
 
 	t.Run("findings", func(t *testing.T) {
 		t.Run("the three findings of the worked example are at the names of their elements, in the order of the source, with the tokens of the call", func(t *testing.T) {
-			model := llm.NewFake(answer(`{"findings": [
-				{"rule_id": "ai/spec-history-gap", "message": "spec \"charges the plan price\" has an empty given, so it charges a subscription that never started", "element": {"kind": "spec", "name": "charges the plan price", "scope": ""}, "severity": "info", "confidence": 0.81, "direction": "add SubscriptionStarted to the given of the spec", "evidence": "the spec has no given, but only a started subscription is charged"},
-				{"rule_id": "ai/missing-event", "message": "command \"ChargeSubscription\" has only the success event \"SubscriptionCharged\", but a payment provider can decline a charge", "element": {"kind": "command", "name": "ChargeSubscription", "scope": ""}, "severity": "warning", "confidence": 0.86, "direction": "add an event such as SubscriptionChargeDeclined, and a slice that reacts to it for a retry or for dunning", "evidence": "a charge against a card can fail, but SubscriptionCharged is the only event of the command, and no slice reacts to a failed charge"},
-				{"rule_id": "ai/unstated-invariant", "message": "slice \"Pause Subscription\" states two rules, \"up to three months\" and \"at most twice a year\", that no invariant declares", "element": {"kind": "slice", "name": "Pause Subscription", "scope": ""}, "severity": "warning", "confidence": 0.88, "direction": "declare invariants such as PauseAtMostThreeMonths and TwoPausesPerYear on the aggregate \"Subscription\", and add a rejection spec for each", "evidence": "the description of the slice states the two rules, and no invariant of the aggregate \"Subscription\" declares either"}
-			]}`, 5200, 640))
+			model := llm.NewFake(answer(workedExampleAnswer, 5200, 640))
 
 			got, err := review.Review(context.Background(), model, billing(t), billingFile)
 			require.NoError(t, err)
@@ -332,6 +335,78 @@ func TestReview(t *testing.T) {
 
 			require.Equal(t, review.Report{Findings: []review.Finding{}, Usage: llm.Usage{InputTokens: 5200, OutputTokens: 14}}, got)
 		})
+	})
+
+	t.Run("schema", func(t *testing.T) {
+		t.Run("an answer with one finding whose values are outside the review passes the schema", func(t *testing.T) {
+			err := schemaOf(t).Check(`{"findings": [{"rule_id": "ai/dcb-boundary-mismatch", "message": "a message", "element": {"kind": "screen", "name": "BillingPage", "scope": ""}, "severity": "critical", "confidence": 1.5, "direction": "a direction", "evidence": "an evidence"}]}`)
+
+			require.NoError(t, err)
+		})
+
+		t.Run("an answer whose text key holds another JSON type fails the schema", func(t *testing.T) {
+			for name, text := range map[string]string{
+				"a message that is a number": `{"findings": [{"rule_id": "ai/missing-event", "message": 83, "element": {"kind": "command", "name": "ChargeSubscription", "scope": ""}, "severity": "warning", "confidence": 0.86, "direction": "a direction", "evidence": "an evidence"}]}`,
+				"a kind that is a list":      `{"findings": [{"rule_id": "ai/missing-event", "message": "a message", "element": {"kind": ["command"], "name": "ChargeSubscription", "scope": ""}, "severity": "warning", "confidence": 0.86, "direction": "a direction", "evidence": "an evidence"}]}`,
+			} {
+				require.Error(t, schemaOf(t).Check(text), name)
+			}
+		})
+
+		t.Run("each object of the schema allows no other property and requires each property that it lists", func(t *testing.T) {
+			var objects []map[string]any
+			for _, node := range nodesOf(schemaOf(t).Document()) {
+				if node["type"] == "object" {
+					objects = append(objects, node)
+				}
+			}
+
+			require.Len(t, objects, 3)
+			for _, object := range objects {
+				properties, ok := object["properties"].(map[string]any)
+				require.True(t, ok, "the object %v lists no properties", object)
+				names := make([]any, 0, len(properties))
+				for name := range properties {
+					names = append(names, name)
+				}
+				require.Equal(t, false, object["additionalProperties"])
+				require.ElementsMatch(t, names, object["required"])
+			}
+		})
+
+		t.Run("the schema holds no enum, no length keyword and no numeric bound", func(t *testing.T) {
+			nodes := nodesOf(schemaOf(t).Document())
+
+			require.True(t, slices.ContainsFunc(nodes, func(node map[string]any) bool { return node["type"] == "number" }), "the walk does not reach the confidence of a finding")
+			for _, node := range nodes {
+				for _, keyword := range []string{"enum", "const", "maxItems", "minItems", "maxLength", "minLength", "pattern", "minimum", "maximum", "exclusiveMinimum", "exclusiveMaximum", "multipleOf"} {
+					require.NotContains(t, node, keyword)
+				}
+			}
+		})
+	})
+
+	t.Run("form", func(t *testing.T) {
+		for name, text := range map[string]string{
+			"an answer that is not JSON":            "The model has no problem of meaning.",
+			"JSON followed by text":                 `{"findings": []} and no more`,
+			"an answer with no list of findings":    `{}`,
+			"a findings value that is not a list":   `{"findings": {"rule_id": "ai/missing-event"}}`,
+			"a finding with no evidence":            `{"findings": [{"rule_id": "ai/missing-event", "message": "a message", "element": {"kind": "command", "name": "ChargeSubscription", "scope": ""}, "severity": "warning", "confidence": 0.86, "direction": "a direction"}]}`,
+			"a finding with a key outside the form": `{"findings": [{"rule_id": "ai/missing-event", "message": "a message", "element": {"kind": "command", "name": "ChargeSubscription", "scope": ""}, "severity": "warning", "confidence": 0.86, "direction": "a direction", "evidence": "an evidence", "line": 83}]}`,
+			"an element with no scope":              `{"findings": [{"rule_id": "ai/missing-event", "message": "a message", "element": {"kind": "command", "name": "ChargeSubscription"}, "severity": "warning", "confidence": 0.86, "direction": "a direction", "evidence": "an evidence"}]}`,
+			"a message that is not a string":        `{"findings": [{"rule_id": "ai/missing-event", "message": 83, "element": {"kind": "command", "name": "ChargeSubscription", "scope": ""}, "severity": "warning", "confidence": 0.86, "direction": "a direction", "evidence": "an evidence"}]}`,
+			"a confidence that is not a number":     `{"findings": [{"rule_id": "ai/missing-event", "message": "a message", "element": {"kind": "command", "name": "ChargeSubscription", "scope": ""}, "severity": "warning", "confidence": "high", "direction": "a direction", "evidence": "an evidence"}]}`,
+		} {
+			t.Run(name+" gives an error that says the answer is not a list of findings, the tokens of the call and no findings", func(t *testing.T) {
+				model := llm.NewFake(answer(text, 5200, 30))
+
+				got, err := review.Review(context.Background(), model, billing(t), billingFile)
+
+				require.ErrorContains(t, err, "not a list of findings")
+				require.Equal(t, review.Report{Usage: llm.Usage{InputTokens: 5200, OutputTokens: 30}}, got)
+			})
+		}
 	})
 
 	t.Run("values", func(t *testing.T) {
@@ -477,15 +552,6 @@ func TestReview(t *testing.T) {
 			require.Empty(t, model.Requests())
 		})
 
-		t.Run("an answer that is not JSON gives an error, the tokens of the call and no findings", func(t *testing.T) {
-			model := llm.NewFake(answer("The model has no problem of meaning.", 5200, 30))
-
-			got, err := review.Review(context.Background(), model, billing(t), billingFile)
-
-			require.ErrorContains(t, err, "not a list of findings")
-			require.Equal(t, review.Report{Usage: llm.Usage{InputTokens: 5200, OutputTokens: 30}}, got)
-		})
-
 		t.Run("a model that fails gives its error, the tokens of the call and no findings", func(t *testing.T) {
 			unavailable := errors.New("the provider is unavailable")
 			model := llm.NewBroken().WithError(unavailable).WithUsage(llm.Usage{InputTokens: 300, OutputTokens: 5})
@@ -519,6 +585,29 @@ func TestReview(t *testing.T) {
 			})
 		})
 	})
+}
+
+func schemaOf(t *testing.T) *schema.Output {
+	t.Helper()
+	output, err := schema.Parse(requestFor(t, billing(t), billingFile).Schema)
+	require.NoError(t, err)
+	return output
+}
+
+func nodesOf(node any) []map[string]any {
+	var nodes []map[string]any
+	switch value := node.(type) {
+	case map[string]any:
+		nodes = append(nodes, value)
+		for _, child := range value {
+			nodes = append(nodes, nodesOf(child)...)
+		}
+	case []any:
+		for _, child := range value {
+			nodes = append(nodes, nodesOf(child)...)
+		}
+	}
+	return nodes
 }
 
 func findingText(ruleID, kind, name, severity, confidence string) string {

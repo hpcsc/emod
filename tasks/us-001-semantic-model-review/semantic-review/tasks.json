@@ -104,7 +104,7 @@
     },
     {
       "n": 5,
-      "done": false,
+      "done": true,
       "title": "Send the finding schema with the request, and refuse an answer outside it",
       "language": "Go",
       "testable": true,
