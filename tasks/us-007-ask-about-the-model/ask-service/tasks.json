@@ -26,7 +26,7 @@
     },
     {
       "n": 2,
-      "done": false,
+      "done": true,
       "title": "Answer a question from the exact facts of each name that it holds",
       "language": "Go",
       "testable": true,

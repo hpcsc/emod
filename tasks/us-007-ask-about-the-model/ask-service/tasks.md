@@ -195,24 +195,24 @@ diagnostics, the model source and the question. The answer holds the text of the
 the tokens of the call.
 
 **Acceptance Criteria:**
-- [ ] For a question that holds the name of an event of `examples/specs_hotel.emod`, the user turn holds the
+- [x] For a question that holds the name of an event of `examples/specs_hotel.emod`, the user turn holds the
   JSON of `query.References` for that name and the JSON of `query.Trace` for it, downstream and upstream, each
   as `json.Marshal` writes it.
-- [ ] For a question that holds the name of an automation, the user turn holds the JSON of both trees of
+- [x] For a question that holds the name of an automation, the user turn holds the JSON of both trees of
   that name, and no answer of `query.References` for it.
-- [ ] For a question that holds two names, the user turn holds the facts of each, so the tree of what
+- [x] For a question that holds two names, the user turn holds the facts of each, so the tree of what
   follows from the first and the tree of what leads to the second.
-- [ ] A question that holds a name only inside a longer word, or in another case, gets no facts for it: each
+- [x] A question that holds a name only inside a longer word, or in another case, gets no facts for it: each
   line of its user turn is also a line of the user turn of the same question with no name of the model.
-- [ ] A name that the question holds twice gets its facts once.
-- [ ] When a query answers an error for a name, the user turn holds the message of that error as the fact.
-- [ ] The user turn holds the JSON export of the model with its diagnostics, the source and the question;
+- [x] A name that the question holds twice gets its facts once.
+- [x] When a query answers an error for a name, the user turn holds the message of that error as the fact.
+- [x] The user turn holds the JSON export of the model with its diagnostics, the source and the question;
   when the export fails, it holds the source and the question.
-- [ ] One request goes to the model, with the effort given, and its system prompt does not hold the grounding
+- [x] One request goes to the model, with the effort given, and its system prompt does not hold the grounding
   text of a change by instruction.
-- [ ] The answer holds the whole text of the model as one text part, and the tokens of the call; a failed
+- [x] The answer holds the whole text of the model as one text part, and the tokens of the call; a failed
   call answers its error and its tokens.
-- [ ] No leaf pins a sentence of the prompt.
+- [x] No leaf pins a sentence of the prompt.
 
 **Affected Files/Modules:**
 - `internal/ai/ask/ask.go` (new) — the request, the answer, the facts and the prompt
