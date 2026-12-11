@@ -381,20 +381,20 @@ arrows of the original and of each copy stay, the original and each copy are hig
 the other end, and the canvas centres on the original, as a click on a copy does today.
 
 **Acceptance Criteria:**
-- [ ] A click on a copy gives the same arrows at full strength and the same highlight as a click on its
+- [x] A click on a copy gives the same arrows at full strength and the same highlight as a click on its
   original, and both the copy and the original are highlighted. The leaf "highlights the … it copies when
   clicked", which expects the copy not highlighted, now expects both.
-- [ ] The canvas centres on the original, as the leaves of "a copy" and `e2e-viewer/tests/copies.spec.js`
+- [x] The canvas centres on the original, as the leaves of "a copy" and `e2e-viewer/tests/copies.spec.js`
   "brings the event it copies to the middle of the canvas when clicked" say.
-- [ ] The page store that the AI panel reads names the original as the selected node, so the focus of a
+- [x] The page store that the AI panel reads names the original as the selected node, so the focus of a
   change is never a copy.
-- [ ] While a field of the open field editor holds the focus, a click on a copy changes nothing.
-- [ ] A click on a copy whose original the diagram no longer holds changes nothing. A click on a copy asks
+- [x] While a field of the open field editor holds the focus, a click on a copy changes nothing.
+- [x] A click on a copy whose original the diagram no longer holds changes nothing. A click on a copy asks
   the pipeline nothing.
-- [ ] In a real browser, on `examples/all_patterns.emod`, a click on the copy of `RoomReserved` in the slice
+- [x] In a real browser, on `examples/all_patterns.emod`, a click on the copy of `RoomReserved` in the slice
   "View Unconfirmed Reservations" gives the computed highlight of `RoomReserved` and of
   `UnconfirmedReservationsView`, and the computed opacity 1 of the arrow from `ReserveRoom`.
-- [ ] `site/content/docs/viewer.md` says that a click on a copy selects the element that it copies.
+- [x] `site/content/docs/viewer.md` says that a click on a copy selects the element that it copies.
 
 **Affected Files/Modules:**
 - `internal/frontend/static/ui.js` — the click on a copy selects its original through `UI.selectNode`, then

@@ -154,3 +154,19 @@ test.describe('a click on a block', () => {
     }).toEqual({ moved: true, dims: false, elsewhere: '1' });
   });
 });
+
+test.describe('a click on a copy', () => {
+  test('selects the element it copies: the arrows of the original stay, and the original and what the copy reaches are highlighted', async ({ page }) => {
+    await open(page);
+    await render(page, allPatterns);
+
+    await block(page, 'event_copy-3').click();
+
+    expect({
+      original: (await paintOf(block(page, 'event-1'))).stroke,
+      reached: (await paintOf(block(page, 'view-3'))).stroke,
+      produced: await opacityOf(page, 'command-1--event-1'),
+      elsewhere: await opacityOf(page, 'command-2--event-2'),
+    }).toEqual({ original: 'rgb(52, 152, 219)', reached: 'rgb(52, 152, 219)', produced: '1', elsewhere: '0.15' });
+  });
+});

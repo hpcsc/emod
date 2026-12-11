@@ -148,10 +148,11 @@ function highlightSelection(store, node) {
 
 function selectNode(store, nodeId) {
   const node = store.nodeById.get(nodeId);
-  if (!node) return;
+  const selected = Model.isCopy(node) ? store.nodeById.get(node.copy_of) : node;
+  if (!selected) return;
   const editing = fieldEditorNode(store);
-  if (!editing || editing.id !== node.id) hideDetailPanel(store);
-  showSelection(store, node);
+  if (!editing || editing.id !== selected.id) hideDetailPanel(store);
+  showSelection(store, selected);
 }
 
 function showSelection(store, node) {
@@ -162,8 +163,7 @@ function showSelection(store, node) {
 
 function showOriginalOf(store, copy) {
   if (!store.nodeById.get(copy.copy_of)) return;
-  if (store.interaction.selectedNodeId) hideDetailPanel(store);
-  highlightElements(store, [copy.copy_of]);
+  selectNode(store, copy.id);
   bus.emit('node:show', { store, nodeId: copy.copy_of });
 }
 
@@ -1156,12 +1156,15 @@ function initDelegation(store) {
     if (!interactive) {
       const block = target.closest(".diagram-node");
       const node = block && store.nodeById.get(block.getAttribute("data-node-id"));
-      if (Model.isCopy(node)) {
+      if (block) {
         interactive = true;
-        showOriginalOf(store, node);
-      } else if (block) {
-        interactive = true;
-        if (node && !fieldEditorHoldsFocus(store)) selectNode(store, node.id);
+        if (node && !fieldEditorHoldsFocus(store)) {
+          if (Model.isCopy(node)) {
+            showOriginalOf(store, node);
+          } else {
+            selectNode(store, node.id);
+          }
+        }
       }
     }
 

@@ -18,9 +18,10 @@ keeping pan, zoom and dragged nodes.
 
 Click a node to see what it touches. The arrows into and out of the node stay at full strength,
 every other arrow dims, and the nodes at the other end of the arrows that stay are highlighted.
-Click another node to move the selection to it. Press Escape, or click the empty canvas, to clear
-the selection. A click selects without opening the field editor; that opens from the node's
-context menu.
+Click another node to move the selection to it. A click on a copy of an event, a view or a command
+selects the element that it copies, and moves the canvas to it. Press Escape, or click the empty
+canvas, to clear the selection. A click selects without opening the field editor; that opens from
+the node's context menu.
 
 Changes made on the diagram — adding, deleting or renaming an element, editing its fields,
 reordering slices, or drawing, repointing or deleting an arrow — are written back into the source

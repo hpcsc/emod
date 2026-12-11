@@ -3083,13 +3083,57 @@ describe('a diagram edit reaching the source panel', () => {
       expect(document.getElementById('tooltip').textContent).toContain(tooltipWithoutOriginal);
     });
 
-    it(`highlights the ${copiedType} it copies when clicked`, async () => {
+    const shown = () => ({ arrows: arrowsAtFullStrength(), highlighted: highlightedBlocks() });
+    const viewportTransform = () => document.querySelector('#viewport-group').getAttribute('transform');
+
+    it(`gives the arrows at full strength and the highlight of a click on the ${copiedType} it copies, the copy highlighted too, when clicked`, async () => {
+      await openWithCopy();
+      fireMouse(blockFor(original), 'click');
+      const byOriginal = shown();
+      document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+
+      fireMouse(blockFor(copy.id), 'click');
+
+      expect({ byCopy: shown(), both: [original, copy.id].every((id) => byOriginal.highlighted.includes(id)) })
+        .toEqual({ byCopy: byOriginal, both: true });
+    });
+
+    it(`names the ${copiedType} it copies as the selection in the page store that the AI panel reads, when clicked`, async () => {
+      let pageStore = null;
+      platform.mountAIPanel.mockImplementationOnce((s) => { pageStore = s; });
       await openWithCopy();
 
       fireMouse(blockFor(copy.id), 'click');
 
-      expect(blockFor(original).classList.contains('hl')).toBe(true);
-      expect(blockFor(copy.id).classList.contains('hl')).toBe(false);
+      expect(pageStore.interaction.selectedNodeId).toBe(original);
+    });
+
+    it('changes nothing when clicked while a field of the open field editor holds the focus', async () => {
+      const diagram = diagramWithCopy();
+      diagram.nodes.find((n) => n.id === 'event-2').fields = [{ name: 'amount', type: 'int', modifier: 'required' }];
+      await openWithCopy(diagram);
+      openFieldEditorFor('event-2');
+      const before = { ...shown(), transform: viewportTransform() };
+      document.querySelector('#dp-content .dp-field-name-input').focus();
+
+      fireMouse(blockFor(copy.id), 'click');
+
+      expect({ open: fieldEditor().open, header: document.querySelector('#dp-content .dp-header').textContent, ...shown(), transform: viewportTransform() })
+        .toEqual({ open: true, header: 'PaymentRefunded (event)', ...before });
+    });
+
+    it(`changes nothing when clicked once the diagram no longer holds the ${copiedType} it copies`, async () => {
+      const diagram = diagramWithCopy();
+      diagram.nodes = diagram.nodes.filter((n) => n.id !== original);
+      diagram.edges = diagram.edges.filter((e) => e.source !== original && e.target !== original);
+      await openWithCopy(diagram);
+      fireMouse(blockFor('event-2'), 'click');
+      const before = { ...shown(), transform: viewportTransform() };
+
+      fireMouse(blockFor(copy.id), 'click');
+
+      expect({ selected: before.highlighted.includes('event-2'), ...shown(), transform: viewportTransform() })
+        .toEqual({ selected: true, ...before });
     });
 
     it(`moves the canvas until the ${copiedType} it copies sits in the middle of it when clicked`, async () => {
@@ -8228,5 +8272,16 @@ describe('viewer legend', () => {
 
     document.getElementById('legend-close').click();
     expect(panel.classList.contains('hidden')).toBe(true);
+  });
+});
+
+describe('the viewer guide', () => {
+  it('says what a selection keeps, dims and highlights, what a click on a copy selects, and what clears it', () => {
+    const guide = readFileSync(resolve(__dirname, '../../../site/content/docs/viewer.md'), 'utf-8');
+    const paragraph = guide.split('\n\n').find((part) => part.startsWith('Click a node to see what it touches.')) || '';
+    const text = paragraph.replace(/\s+/g, ' ');
+
+    expect(['full strength', 'dims', 'highlighted', 'a copy', 'Escape', 'empty canvas', 'field editor', 'context menu']
+      .filter((token) => !text.includes(token))).toEqual([]);
   });
 });
