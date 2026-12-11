@@ -2109,13 +2109,6 @@ in this repo; append only learnings that generalise beyond the task that surface
 - Learning: When the Edit answer gained changes, the small stub answers of ai-chat.test.js made the chat throw after their leaves ended: vitest printed 'Tests 1440 passed' and 'Errors 9 errors' and exited 1, so a check that reads only the Tests line looked green and the suite step failed. Read the Errors line too, and give every stub answer the new field.
 - Apply when: adding a field to an answer of a desktop service that a module in internal/frontend/desktop reads, or reading the output of task test:viewer
 
-## A change to what ai-chat.js reads off the store or an answer also changes ai-panel.test.js and platform.desktop.test.js
-- Type: convention
-- Recorded: 2026-12-10
-- Observed: task 5 — us-004-change-list
-- Learning: ai-chat.test.js, ai-panel.test.js and platform.desktop.test.js each build their own hotelStore and their own Edit stub answers, and the panel and the platform mount the real chat. A chat that reads store.interaction and store.nodeById, or a new key of the Edit answer, failed both other suites until their fixtures gained the same fields; the breakdown listed only ai-chat.test.js.
-- Apply when: decomposing or building a task that makes internal/frontend/desktop/ai-chat.js read a new field of the page store or of an AIService answer
-
 ## A leaf that a prompt leaves out a sentence compares the lines of the two user turns
 - Type: pattern
 - Recorded: 2026-12-10
@@ -2367,3 +2360,31 @@ in this repo; append only learnings that generalise beyond the task that surface
 - Observed: us-002-spec-gaps
 - Learning: Tasks 2 to 6 of spec-gaps all changed internal/specs/gaps.go and gaps_test.go. The fold worked when each intermediate file was the committed file plus the hunks of the tasks marked so far (git diff -U0, applied from the bottom up), marked with clerk fixup mark --onto the task's commit, and the files outside the fold were set aside in /tmp and not stashed before clerk fixup replay.
 - Apply when: folding audit fixes with clerk fixup when one file holds work of several tasks, or when clerk fixup mark refuses because several commits touch a file
+
+## A call that the AI panel starts from outside the panel must move the focus to Cancel, or Escape does not stop it
+- Type: recurring-finding
+- Recorded: 2026-12-11
+- Observed: task 3,4 — us-011-dcb-conversion
+- Learning: Send, Try Again and Run again move the focus to Cancel through focusCancelAfter in internal/frontend/desktop/ai-chat.js, and the Escape listener sits on the panel. Convert to DCB, started from the context menu of the viewer, left the focus on the document body after the menu closed, so an Escape right after the click did not stop the call (audit round 1 of us-011-dcb-conversion); convertToDCB now focuses Cancel after it starts the call, and the leaf presses Escape on document.activeElement.
+- Apply when: adding an entry point that starts an AI call from outside the AI panel (a menu item of the viewer, a native menu item, a key), such as Suggest specs for a slice, or writing the Escape leaf for such an entry point
+
+## An AI call that a menu item binds to one model element checks that the element still qualifies at each send, Try Again and Run again included
+- Type: convention
+- Recorded: 2026-12-11
+- Observed: task 3,4 — us-011-dcb-conversion
+- Learning: The breakdown of us-011-dcb-conversion said that Try Again and Run again send the conversion of the same context again, whatever the diagram holds then. The audit raised that Run again after an edit or after another file opened sends a paid call for a context that is gone or already in mode dcb, and a design check raised that the chat checked the rule only on a resend while the menu checked it on the first send. The chat now checks AIChat.canConvertToDCB against store.nodeById on each send and shows a notice under Send when it refuses.
+- Apply when: decomposing or building an AI action that a menu item starts for one model element (convert a context, suggest specs for a slice): write in the breakdown what the first send, Try Again and Run again do when the element no longer qualifies, and which module owns that rule
+
+## In internal/frontend, context menu and ctx name the right-click menu, and apply names a built-in menu action
+- Type: constraint
+- Recorded: 2026-12-11
+- Observed: task 2,4 — us-011-dcb-conversion
+- Learning: showContextMenu, interaction.ctxMenu, CtxActions and .ctx-menu-item name the right-click menu of any target, and CtxActions.apply runs a built-in item, so contextMenuItems for the items of a DSL context and appliesTo for the predicate of an item were raised by the final audit pass and by three design checks of us-011-dcb-conversion. The items that a module outside the viewer adds are added items: addItemForContexts, store.addedItemsForContexts, addedItemsOfMenu, runAddedItem, offeredFor.
+- Apply when: naming anything about the right-click menu of the viewer, or about the menu of a context or an aggregate, in internal/frontend/static or internal/frontend/desktop, or writing the words list of a design.yaml for such a task
+
+## A desktop module that reads or writes a new field of the page store, or a new key of an answer, also changes the hand-built stores of ai-panel.test.js and platform.desktop.test.js
+- Type: convention
+- Recorded: 2026-12-11
+- Observed: task 4 — us-011-dcb-conversion
+- Learning: ai-chat.test.js, ai-panel.test.js and platform.desktop.test.js each build their own hotelStore and their own stub answers, and the panel and the platform mount the real chat and the real panel. In us-004-change-list a chat that read store.interaction failed both other suites; in us-011-dcb-conversion AIPanel.mount wrote store.addedItemsForContexts, a field of createStore, and platform.desktop.test.js needed it too. No task listed that file, so clerk fixup mark refused it as untouched and the fix needed a hand-made fixup! commit.
+- Apply when: decomposing or building a task that makes internal/frontend/desktop/ai-chat.js or ai-panel.js read or write a new field of the page store, or read a new key of an AIService answer; list platform.desktop.test.js and ai-panel.test.js in its files
