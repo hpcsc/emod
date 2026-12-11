@@ -201,10 +201,11 @@ func (s *AIService) Edit(ctx context.Context, request string) string {
 	}
 
 	proposed, err := edit.Propose(ctx, model, cfg.Effort, edit.Request{
-		Instruction: sent.Instruction,
-		Source:      sent.Source,
-		Filename:    sent.Filename,
-		Focus:       sent.Focus.selected(),
+		Instruction:  sent.Instruction,
+		Source:       sent.Source,
+		Filename:     sent.Filename,
+		Focus:        sent.Focus.selected(),
+		ConvertToDCB: sent.convertedContext(),
 	}, edit.WithProgress(func(attempt edit.Attempt) {
 		s.reportAttempt(sent.CallNumber, attempt)
 	}))
@@ -340,6 +341,9 @@ func (s *AIService) editRequestIn(request string) (editRequest, error) {
 	}
 	if sent.Focus != nil && (strings.TrimSpace(sent.Focus.Kind) == "" || strings.TrimSpace(sent.Focus.Name) == "") {
 		return editRequest{}, errors.New("the focus needs a kind and a name: send the type and the label of the selected node")
+	}
+	if sent.ConvertToDCB && (sent.Focus == nil || sent.Focus.Kind != "context") {
+		return editRequest{}, errors.New("a conversion to DCB needs the context as the focus: send the kind context and the name of the context to convert")
 	}
 
 	return sent, nil
@@ -562,11 +566,20 @@ func (f *focus) selected() *edit.Focus {
 }
 
 type editRequest struct {
-	Instruction string `json:"instruction"`
-	Source      string `json:"source"`
-	Filename    string `json:"filename"`
-	Focus       *focus `json:"focus"`
-	CallNumber  int    `json:"call_number"`
+	Instruction  string `json:"instruction"`
+	Source       string `json:"source"`
+	Filename     string `json:"filename"`
+	Focus        *focus `json:"focus"`
+	CallNumber   int    `json:"call_number"`
+	ConvertToDCB bool   `json:"convert_to_dcb"`
+}
+
+func (r editRequest) convertedContext() string {
+	if !r.ConvertToDCB {
+		return ""
+	}
+
+	return r.Focus.Name
 }
 
 type change struct {

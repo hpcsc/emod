@@ -303,18 +303,18 @@ sends; the check and the decision of a person do not change.
 `context`, answers the error envelope and makes no model call. A request without the key is a change as before.
 
 **Acceptance Criteria:**
-- [ ] With a fake model, a request with `convert_to_dcb` true and the focus `{ kind: "context", name }` sends a
+- [x] With a fake model, a request with `convert_to_dcb` true and the focus `{ kind: "context", name }` sends a
   system prompt that holds `dcb.SystemPrompt` of that context, and answers the proposal with `in_focus` true for
   the changes of that context.
-- [ ] A conversion whose answer keeps an aggregate block under mode `dcb` answers an added record whose rule is
+- [x] A conversion whose answer keeps an aggregate block under mode `dcb` answers an added record whose rule is
   `aggregate-in-dcb-mode`.
-- [ ] A request with `convert_to_dcb` true and no focus, or with a focus of kind `event`, answers an error that
+- [x] A request with `convert_to_dcb` true and no focus, or with a focus of kind `event`, answers an error that
   says a conversion to DCB needs the context as the focus, and makes no model call.
-- [ ] A request whose `convert_to_dcb` is not a boolean answers an error of reading the edit request, and makes
+- [x] A request whose `convert_to_dcb` is not a boolean answers an error of reading the edit request, and makes
   no model call.
-- [ ] A request without `convert_to_dcb`, for a model with no DCB context, sends a system prompt that holds no
+- [x] A request without `convert_to_dcb`, for a model with no DCB context, sends a system prompt that holds no
   line of the brief.
-- [ ] Each new leaf sets HOME.
+- [x] Each new leaf sets HOME.
 
 **Affected Files/Modules:**
 - `internal/desktop/ai_service.go` — `editRequest.ConvertToDCB`, its refusal, and the conversion in the request

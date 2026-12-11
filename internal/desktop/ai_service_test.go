@@ -14,9 +14,13 @@ import (
 	"testing/synctest"
 	"time"
 
+	"github.com/hpcsc/emod/examples"
+	"github.com/hpcsc/emod/internal/ai/dcb"
+	"github.com/hpcsc/emod/internal/ai/grounding"
 	"github.com/hpcsc/emod/internal/desktop"
 	"github.com/hpcsc/emod/internal/llm"
 	"github.com/hpcsc/emod/internal/llm/config"
+	"github.com/hpcsc/emod/internal/oracle"
 	"github.com/hpcsc/emod/internal/test"
 	"github.com/stretchr/testify/require"
 	"github.com/zalando/go-keyring"
@@ -1103,6 +1107,41 @@ func TestAIService(t *testing.T) {
 			})
 		})
 
+		t.Run("conversion", func(t *testing.T) {
+			t.Run("a conversion with a context as the focus sends the DCB system prompt of that context, and answers in_focus true for the changes of that context", func(t *testing.T) {
+				configFileInHome(t, localOpenAI)
+				source := paymentSource + refundsContext
+				proposed := strings.Replace(currencySource+refundsContext, "          amount = required(int)\n        }\n      }\n\n      flow = <<-FLOW\n        command -> event:    IssueRefund",
+					"          amount = required(int)\n          reason = required(string)\n        }\n      }\n\n      flow = <<-FLOW\n        command -> event:    IssueRefund", 1)
+				model := llm.NewFake(llm.Response{Text: "```hcl\n" + proposed + "```\n"})
+				service := desktop.NewAIService(environment(map[string]string{}), (&connection{model: model}).connect, nil, nil)
+
+				answer := editOf(t, service, editConversionOf(t, source, map[string]string{"kind": "context", "name": "Payments"}, true))
+
+				require.True(t, answer.Converged)
+				require.Equal(t, []changeAnswer{
+					{Action: "changed", Kind: "event", Name: "PaymentTaken", InFocus: true},
+					{Action: "changed", Kind: "event", Name: "RefundIssued", InFocus: false},
+				}, answer.Changes)
+				sent, _ := oracle.Parse(source, "billing.emod")
+				require.Contains(t, model.Requests()[0].System, dcb.SystemPrompt(sent, "Payments"))
+			})
+
+			t.Run("a request without convert_to_dcb, with a context as the focus of a model with no DCB context, sends no line of the brief", func(t *testing.T) {
+				configFileInHome(t, localOpenAI)
+				model := llm.NewFake(llm.Response{Text: "```hcl\n" + currencySource + "```\n"})
+				service := desktop.NewAIService(environment(map[string]string{}), (&connection{model: model}).connect, nil, nil)
+
+				answer := editOf(t, service, editRequestWithFocusOf(t, "Add the currency of the payment.", paymentSource, "billing.emod",
+					map[string]string{"kind": "context", "name": "Payments"}))
+
+				require.True(t, answer.Converged)
+				system := model.Requests()[0].System
+				require.Contains(t, system, grounding.Text())
+				require.Empty(t, briefLinesIn(t, system))
+			})
+		})
+
 		t.Run("refusals", func(t *testing.T) {
 			cases := []struct {
 				name    string
@@ -1131,6 +1170,15 @@ func TestAIService(t *testing.T) {
 				{name: "a focus with no name", config: localOpenAI, request: func(t *testing.T) string {
 					return editRequestWithFocusOf(t, "Add the currency of the payment.", paymentSource, "billing.emod", map[string]string{"kind": "event"})
 				}, refusal: "the focus needs a kind and a name"},
+				{name: "a conversion with no focus", config: localOpenAI, request: func(t *testing.T) string {
+					return editConversionOf(t, paymentSource, nil, true)
+				}, refusal: "a conversion to DCB needs the context as the focus"},
+				{name: "a conversion with an event as the focus", config: localOpenAI, request: func(t *testing.T) string {
+					return editConversionOf(t, paymentSource, map[string]string{"kind": "event", "name": "PaymentTaken"}, true)
+				}, refusal: "a conversion to DCB needs the context as the focus"},
+				{name: "a convert_to_dcb that is not a boolean", config: localOpenAI, request: func(t *testing.T) string {
+					return editConversionOf(t, paymentSource, map[string]string{"kind": "context", "name": "Payments"}, "yes")
+				}, refusal: "reading the edit request"},
 				{name: "a call number that is not a number", config: localOpenAI, request: func(*testing.T) string {
 					return `{"call_number": "seven", "instruction": "Add the currency of the payment.", "source": "emod = 1\n", "filename": "billing.emod"}`
 				}, refusal: "reading the edit request"},
@@ -2347,6 +2395,57 @@ func editRequestWithFocusOf(t *testing.T, instruction, source, filename string, 
 	require.NoError(t, err)
 
 	return string(b)
+}
+
+func editConversionOf(t *testing.T, source string, focus map[string]string, convert any) string {
+	t.Helper()
+
+	request := map[string]any{"instruction": "Convert the context Payments to mode dcb.", "source": source, "filename": "billing.emod", "convert_to_dcb": convert}
+	if focus != nil {
+		request["focus"] = focus
+	}
+	b, err := json.Marshal(request)
+	require.NoError(t, err)
+
+	return string(b)
+}
+
+func briefLinesIn(t *testing.T, system string) []string {
+	t.Helper()
+
+	var dcbExample string
+	for _, example := range examples.All() {
+		if example.Name == "dcb_model" {
+			dcbExample = example.Source
+		}
+	}
+	model, diagnostics := oracle.Parse(dcbExample, "dcb_model.emod")
+	require.Empty(t, diagnostics)
+
+	known := map[string]bool{}
+	for _, line := range strings.Split(grounding.Text(), "\n") {
+		known[line] = true
+	}
+	sent := map[string]bool{}
+	for _, line := range strings.Split(system, "\n") {
+		sent[line] = true
+	}
+
+	var briefLines []string
+	for _, line := range strings.Split(dcb.SystemPrompt(model, "Fulfillment"), "\n") {
+		if !known[line] {
+			briefLines = append(briefLines, line)
+		}
+	}
+	require.NotEmpty(t, briefLines)
+
+	var found []string
+	for _, line := range briefLines {
+		if sent[line] {
+			found = append(found, line)
+		}
+	}
+	return found
 }
 
 func editOf(t *testing.T, service *desktop.AIService, request string) editAnswer {
