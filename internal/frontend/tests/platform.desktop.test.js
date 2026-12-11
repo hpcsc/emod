@@ -1585,6 +1585,21 @@ describe('a Send in the AI panel', () => {
     return stub.calls.filter((call) => call[0] === 'Edit').map((call) => JSON.parse(call[1]));
   }
 
+  function heldAnswer() {
+    let release;
+    const promise = new Promise((resolve) => { release = resolve; });
+
+    return { promise: promise, release: release };
+  }
+
+  function cancelsOf(binding) {
+    return stub.calls.filter((call) => call[0] === 'CancelCall' && call[1] === binding).length;
+  }
+
+  function clickInPanel(name) {
+    [...document.querySelectorAll('aside button')].find((button) => button.textContent === name).click();
+  }
+
   beforeEach(async () => {
     stub.answers.Edit = JSON.stringify({ source: HOTEL_SOURCE, diff: '', changes: [], added: [], removed: [], converged: true, attempts: 1, notes: '', usage: { input_tokens: 14210, output_tokens: 5120 } });
     await mountWithStatus(configuredStatus());
@@ -1709,21 +1724,6 @@ describe('a Send in the AI panel', () => {
   });
 
   describe('cancel', () => {
-    function heldAnswer() {
-      let release;
-      const promise = new Promise((resolve) => { release = resolve; });
-
-      return { promise: promise, release: release };
-    }
-
-    function cancelsOf(binding) {
-      return stub.calls.filter((call) => call[0] === 'CancelCall' && call[1] === binding).length;
-    }
-
-    function clickInPanel(name) {
-      [...document.querySelectorAll('aside button')].find((button) => button.textContent === name).click();
-    }
-
     function proposalWithNotes(notes) {
       return JSON.stringify({ source: HOTEL_SOURCE, diff: '', changes: [], added: [], removed: [], converged: true, attempts: 1, notes: notes, usage: { input_tokens: 14210, output_tokens: 5120 } });
     }
@@ -1856,6 +1856,165 @@ describe('a Send in the AI panel', () => {
       await requestPanel();
 
       expect({ open: isPanelOpen(), lines: panelLines() }).toEqual({ open: true, lines: ['AI', 'openai · llama3.1 · localhost:11434', 'This session: 14210 input tokens, 5120 output tokens'] });
+    });
+  });
+
+  describe('a question', () => {
+    const WHAT_RECORDS_A_HOLD = 'What records the hold of a room?';
+
+    const CLEANED_ANSWER = {
+      parts: [
+        { text: 'A hold ends with ', kind: '', name: '', in_model: false },
+        { text: 'RoomHeld', kind: 'event', name: 'RoomHeld', in_model: true },
+        { text: ', and housekeeping records ', kind: '', name: '', in_model: false },
+        { text: 'RoomCleaned', kind: 'event', name: 'RoomCleaned', in_model: false },
+        { text: '.', kind: '', name: '', in_model: false },
+      ],
+      usage: { input_tokens: 3120, output_tokens: 240 },
+    };
+
+    function sentToAsk() {
+      return stub.calls.filter((call) => call[0] === 'Ask').map((call) => JSON.parse(call[1]));
+    }
+
+    function askQuestion(text) {
+      [...document.querySelectorAll('aside label')].find((label) => label.textContent === 'Ask').querySelector('input').click();
+      sendInstruction(text);
+    }
+
+    function shownAnswer() {
+      return {
+        lines: chatLines(),
+        links: [...document.querySelectorAll('aside a[href]')].map((link) => link.textContent),
+      };
+    }
+
+    beforeEach(() => {
+      stub.answers.Ask = JSON.stringify(CLEANED_ANSWER);
+    });
+
+    it('sends the question, the text of the source panel and the name of the open file to AIService.Ask after AIService.Status, and no edit', async () => {
+      stub.calls.length = 0;
+
+      askQuestion(WHAT_RECORDS_A_HOLD);
+      await flush();
+
+      expect({ calls: stub.calls.map((call) => call[0]), asks: sentToAsk() }).toEqual({
+        calls: ['Status', 'Ask'],
+        asks: [{ question: WHAT_RECORDS_A_HOLD, source: HOTEL_SOURCE, filename: 'hotel.emod' }],
+      });
+    });
+
+    it('sends no file name for a model with no open file', async () => {
+      const store = hotelStore();
+      store.currentFile = null;
+      await mountWithStatus(configuredStatus(), store);
+      await requestPanel();
+
+      askQuestion(WHAT_RECORDS_A_HOLD);
+      await flush();
+
+      expect(sentToAsk().map((request) => ({ question: request.question, source: request.source, namesAFile: Boolean(request.filename) }))).toEqual([
+        { question: WHAT_RECORDS_A_HOLD, source: HOTEL_SOURCE, namesAFile: false },
+      ]);
+    });
+
+    it('shows the answer with a link for the name in the model and the mark for the name not in the model, and writes no file, reports no unsaved work and keeps the window title', async () => {
+      const store = hotelStore();
+      await mountWithStatus(configuredStatus(), store);
+      await requestPanel();
+      stub.calls.length = 0;
+      runtime.calls.length = 0;
+
+      askQuestion(WHAT_RECORDS_A_HOLD);
+      await flush();
+
+      expect({ shown: shownAnswer(), source: store.dom.sourceInput.value, calls: stub.calls.map((call) => call[0]).filter((name) => name !== 'Status'), runtime: runtime.calls }).toEqual({
+        shown: { lines: ['A hold ends with RoomHeld, and housekeeping records RoomCleaned (not in the model).'], links: ['RoomHeld'] },
+        source: HOTEL_SOURCE,
+        calls: ['Ask'],
+        runtime: [],
+      });
+    });
+
+    it('adds the tokens of the answer to the session, and ends the statement about the host', async () => {
+      askQuestion(WHAT_RECORDS_A_HOLD);
+      await flush();
+
+      expect(panelLines()).toEqual(['AI', 'openai · llama3.1 · localhost:11434', 'This session: 3120 input tokens, 240 output tokens']);
+    });
+
+    it.each([
+      ['an envelope that refuses the question', () => { stub.answers.Ask = JSON.stringify({ error: 'the question is empty: write what to ask about the model' }); }, 'the question is empty: write what to ask about the model'],
+      ['a call to Ask that fails', () => { stub.answers.Ask = new Error('the shell did not answer the question'); }, 'the shell did not answer the question'],
+    ])('shows the error of %s', async (_, fail, error) => {
+      fail();
+
+      askQuestion(WHAT_RECORDS_A_HOLD);
+      await flush();
+
+      expect(shownAnswer()).toEqual({ lines: [error], links: [] });
+    });
+
+    it('sends no AIService.Ask when the status says AI is not configured, closes the panel, and says that the question was not sent', async () => {
+      stub.answers.Status = JSON.stringify(notConfiguredStatus());
+
+      askQuestion(WHAT_RECORDS_A_HOLD);
+      await flush();
+
+      expect({ asks: sentToAsk(), open: isPanelOpen(), lines: chatLines() }).toEqual({
+        asks: [],
+        open: false,
+        lines: [expect.stringMatching(/not configured[\s\S]*question was not sent/)],
+      });
+    });
+
+    it('a Cancel cancels the held AIService.Ask once, and its answer released after it shows nothing and adds no tokens to the session', async () => {
+      const asked = heldAnswer();
+      stub.answers.Ask = asked.promise;
+      askQuestion(WHAT_RECORDS_A_HOLD);
+      await flush();
+
+      clickInPanel('Cancel');
+      await flush();
+      asked.release(JSON.stringify(CLEANED_ANSWER));
+      await flush();
+
+      expect({
+        cancels: cancelsOf('Ask'),
+        chat: chatLines(),
+        tokens: panelLines().filter((line) => line.startsWith('This session')),
+        links: shownAnswer().links,
+      }).toEqual({ cancels: 1, chat: [expect.stringMatching(/stopped/i)], tokens: [], links: [] });
+    });
+
+    it('a Cancel while the panel waits on AIService.Status sends no AIService.Ask, and the panel keeps the statement about the host for the next call', async () => {
+      const status = heldAnswer();
+      stub.answers.Status = status.promise;
+      askQuestion(WHAT_RECORDS_A_HOLD);
+      await flush();
+
+      clickInPanel('Cancel');
+      status.release(JSON.stringify(configuredStatus()));
+      await flush();
+      await requestPanel();
+      await requestPanel();
+
+      expect({ asks: sentToAsk(), cancels: cancelsOf('Ask'), statement: panelLines().includes('Each AI call sends the model source to localhost:11434.') }).toEqual({
+        asks: [],
+        cancels: 0,
+        statement: true,
+      });
+    });
+
+    it('a question that ends with its answer is not cancelled, also by an Escape in the panel after it', async () => {
+      askQuestion(WHAT_RECORDS_A_HOLD);
+      await flush();
+
+      document.querySelector('aside textarea').dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+      await flush();
+
+      expect({ asks: sentToAsk().length, cancels: cancelsOf('Ask') }).toEqual({ asks: 1, cancels: 0 });
     });
   });
 });

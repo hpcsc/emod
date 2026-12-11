@@ -83,7 +83,7 @@
     },
     {
       "n": 4,
-      "done": false,
+      "done": true,
       "title": "Send a question from the AI panel to `AIService.Ask`",
       "language": "JavaScript",
       "testable": true,

@@ -50,13 +50,26 @@ function proposalAnswer() {
   return { source: HOTEL_SOURCE, diff: '', changes: [], added: [], removed: [], converged: true, attempts: 1, notes: '', usage: { input_tokens: 14210, output_tokens: 5120 } };
 }
 
+function questionAnswer() {
+  return {
+    parts: [
+      { text: 'RoomHeld', kind: 'event', name: 'RoomHeld', in_model: true },
+      { text: ' records each hold of a room.', kind: '', name: '', in_model: false },
+    ],
+    usage: { input_tokens: 3120, output_tokens: 240 },
+  };
+}
+
 function recordingService(editAnswer, statusAnswer) {
   const edits = [];
   const service = {
     edits: edits,
     editAnswer: editAnswer,
+    asks: [],
+    askAnswer: questionAnswer(),
     statusAnswer: statusAnswer || configuredStatus(),
     headerAtEdit: [],
+    headerAtAsk: [],
     signals: [],
     undoAvailable: [],
     status: () => Promise.resolve(service.statusAnswer),
@@ -67,6 +80,13 @@ function recordingService(editAnswer, statusAnswer) {
       service.headerAtEdit.push(headerLines());
 
       return service.editAnswer instanceof Promise ? service.editAnswer : Promise.resolve(service.editAnswer);
+    },
+    ask: (request, signal) => {
+      service.asks.push(request);
+      service.signals.push(signal);
+      service.headerAtAsk.push(headerLines());
+
+      return service.askAnswer instanceof Promise ? service.askAnswer : Promise.resolve(service.askAnswer);
     },
   };
 
@@ -86,6 +106,17 @@ function sendInstruction(text) {
   field.value = text;
   field.dispatchEvent(new Event('input', { bubbles: true }));
   [...panels()[0].querySelectorAll('button')].find((button) => button.textContent === 'Send').click();
+}
+
+const WHAT_RECORDS_A_HOLD = 'What records the hold of a room?';
+
+function askQuestion(text) {
+  [...panels()[0].querySelectorAll('label')].find((label) => label.textContent === 'Ask').querySelector('input').click();
+  sendInstruction(text);
+}
+
+function clickCancel() {
+  [...panels()[0].querySelectorAll('button')].find((button) => button.textContent === 'Cancel').click();
 }
 
 function flush() {
@@ -418,6 +449,19 @@ describe('the AI panel', () => {
         });
       });
 
+      it('the first question of the session ends the statement, as the first change does', async () => {
+        openPanel();
+        const beforeQuestion = panelLines();
+
+        askQuestion(WHAT_RECORDS_A_HOLD);
+        await flush();
+
+        expect({ beforeQuestion: beforeQuestion, afterQuestion: panelLines() }).toEqual({
+          beforeQuestion: ['AI', 'openai · llama3.1 · localhost:11434', 'Each AI call sends the model source to localhost:11434.'],
+          afterQuestion: ['AI', 'openai · llama3.1 · localhost:11434', 'This session: 3120 input tokens, 240 output tokens'],
+        });
+      });
+
       it('the statement ends when the call leaves, before its answer', async () => {
         openPanel(recordingService(new Promise(() => {})));
 
@@ -605,6 +649,70 @@ describe('the AI panel', () => {
 
       expect(chatLines()).toEqual([expect.stringMatching(/not configured[\s\S]*not sent/)]);
     });
+
+    it('a question asks for the status, and the header names the host of that status when the question leaves', async () => {
+      const service = recordingService(proposalAnswer());
+      openPanel(service);
+      service.statusAnswer = openRouterStatus();
+
+      askQuestion(WHAT_RECORDS_A_HOLD);
+      await flush();
+
+      expect({ asks: service.asks.map((request) => request.question), headerAtAsk: service.headerAtAsk, edits: service.edits.length }).toEqual({
+        asks: [WHAT_RECORDS_A_HOLD],
+        headerAtAsk: [['AI', 'openai · qwen2.5 · openrouter.ai']],
+        edits: 0,
+      });
+    });
+
+    it('a status that says AI is not configured sends no question, closes the panel, says in the chat that the question was not sent, and keeps the statement for the next call', async () => {
+      const service = recordingService(proposalAnswer());
+      openPanel(service);
+      service.statusAnswer = notConfiguredStatus();
+
+      askQuestion(WHAT_RECORDS_A_HOLD);
+      await flush();
+      const afterRefusal = { open: isOpen(), asks: service.asks.length, chat: chatLines() };
+      AIPanel.showStatus(configuredStatus());
+      AIPanel.toggle();
+
+      expect(afterRefusal).toEqual({ open: false, asks: 0, chat: [expect.stringMatching(/not configured[\s\S]*question was not sent/)] });
+      expect(panelLines()).toContain('Each AI call sends the model source to localhost:11434.');
+    });
+
+    it('a Cancel while the panel waits on the status sends no question, and keeps the statement for the next call', async () => {
+      const service = recordingService(proposalAnswer());
+      openPanel(service);
+      let release;
+      service.statusAnswer = new Promise((resolve) => { release = resolve; });
+      askQuestion(WHAT_RECORDS_A_HOLD);
+      await flush();
+
+      clickCancel();
+      release(configuredStatus());
+      await flush();
+      AIPanel.showStatus(configuredStatus());
+
+      expect({ asks: service.asks.length, open: isOpen() }).toEqual({ asks: 0, open: true });
+      expect(panelLines()).toContain('Each AI call sends the model source to localhost:11434.');
+    });
+
+    it('the ask of the service gets the signal of the call, which a Cancel after the status aborts', async () => {
+      const service = recordingService(proposalAnswer());
+      service.askAnswer = new Promise(() => {});
+      openPanel(service);
+      askQuestion(WHAT_RECORDS_A_HOLD);
+      await flush();
+      const abortedBeforeCancel = service.signals[0].aborted;
+
+      clickCancel();
+
+      expect({ asks: service.asks.length, abortedBeforeCancel: abortedBeforeCancel, abortedAfterCancel: service.signals[0].aborted }).toEqual({
+        asks: 1,
+        abortedBeforeCancel: false,
+        abortedAfterCancel: true,
+      });
+    });
   });
 
   describe('tokens of the session', () => {
@@ -698,6 +806,31 @@ describe('the AI panel', () => {
       AIPanel.showStatusAfterSave(configuredStatus());
 
       expect(headerLines()).toContain('This session: 14210 input tokens, 5120 output tokens');
+    });
+
+    it('adds the tokens of the answer to a question to the tokens of a change', async () => {
+      const service = recordingService(proposalAnswer());
+      openPanel(service);
+      await sendAnswered(service, Object.assign(proposalAnswer(), { usage: { input_tokens: 14210, output_tokens: 5120 } }));
+
+      service.askAnswer = Object.assign(questionAnswer(), { usage: { input_tokens: 3120, output_tokens: 240 } });
+      askQuestion(WHAT_RECORDS_A_HOLD);
+      await flush();
+
+      expect(headerLines()).toEqual(['AI', 'openai · llama3.1 · localhost:11434', 'This session: 17330 input tokens, 5360 output tokens']);
+    });
+
+    it('a question that its status refuses adds no tokens', async () => {
+      const service = recordingService(proposalAnswer(), notConfiguredStatus());
+      openPanel(service);
+
+      askQuestion(WHAT_RECORDS_A_HOLD);
+      await flush();
+      service.statusAnswer = configuredStatus();
+      AIPanel.showStatus(configuredStatus());
+      AIPanel.toggle();
+
+      expect(headerLines()).toEqual(['AI', 'openai · llama3.1 · localhost:11434']);
     });
 
     it('shows the tokens above the notice of the header', async () => {

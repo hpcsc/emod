@@ -310,18 +310,18 @@ provider with its facts, the answer shows its links and its marks, and a click o
 the diagram.
 
 **Acceptance Criteria:**
-- [ ] A question in the mounted panel sends `{ question, source, filename }` to `AIService.Ask`, with the name
+- [x] A question in the mounted panel sends `{ question, source, filename }` to `AIService.Ask`, with the name
   of the open file, and no file name for a model with no file.
-- [ ] The panel asks for the Status before the question; with AI not configured it sends no `AIService.Ask`
+- [x] The panel asks for the Status before the question; with AI not configured it sends no `AIService.Ask`
   and shows the refusal; the first question ends the statement of where the model source goes.
-- [ ] A Cancel in the panel cancels the `AIService.Ask` binding call once; a Cancel during the Status sends no
+- [x] A Cancel in the panel cancels the `AIService.Ask` binding call once; a Cancel during the Status sends no
   `AIService.Ask`; a question that ends with its answer is not cancelled.
-- [ ] The tokens of an answer count in the tokens of the session, and a refused question counts none.
-- [ ] An error envelope of `AIService.Ask`, and a failed binding call, show their error in the chat.
-- [ ] A question writes no file, reports no unsaved work, and keeps the window title.
-- [ ] `TestCancellableCalls`, `TestBindingNames` and `TestServiceWireKeys` pass, and the subtest of the fields
+- [x] The tokens of an answer count in the tokens of the session, and a refused question counts none.
+- [x] An error envelope of `AIService.Ask`, and a failed binding call, show their error in the chat.
+- [x] A question writes no file, reports no unsaved work, and keeps the window title.
+- [x] `TestCancellableCalls`, `TestBindingNames` and `TestServiceWireKeys` pass, and the subtest of the fields
   that the AI panel reads off an answer covers the answer of `AIService.Ask`.
-- [ ] In the built app, with a stand-in OpenAI chat server on port 11434 and `examples/specs_hotel.emod` opened
+- [x] In the built app, with a stand-in OpenAI chat server on port 11434 and `examples/specs_hotel.emod` opened
   through `file:open-recent-requested`: a question that names `RoomHeld` reaches the server with the JSON that
   `emod references examples/specs_hotel.emod RoomHeld --format json` prints in its user turn; an answer that
   cites `RoomHeld`, an invariant and a name that the model does not declare shows a link, a link and a name
