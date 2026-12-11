@@ -1,0 +1,21 @@
+design: planned
+# Time: nothing waits, and nothing reads the clock. The command sets no deadline, as emod ai sets none; the
+# context of the command ends the calls.
+# The command adds no type: RunAISpecs takes plain values, and the result and the progress are the types of
+# internal/ai/specs.
+functions:
+  - cli.RunAISpecs(ctx context.Context, path string, slices []string, attempts int, loadConfig func() (config.Config, error), connect func(context.Context, config.Config) (llm.Model, error)) error   # internal/cli/ai_specs.go; new; prints the setup steps with no AI configured, else reads the file, asks specs.Suggest, prints each slice and attempt, the diagnostics of each slice that did not converge, the diff, the number of suggestions and the tokens; a LintError with exit code 1 when a slice did not converge
+  - printSpecsAttempt(attempt specs.Attempt)   # internal/cli/ai_specs.go; new; private; the line of a slice before its first attempt, and the indented line of each attempt
+  - specsConfigLoader(cmd *urfave.Command) func() (config.Config, error)   # internal/cli/app.go; new; private; aiConfigLoader with the value of --effort in the place of --ai-effort when --effort is set
+words:
+  - concept: a spec that emod proposes for a gap
+    word: suggestion
+    not: [proposal, draft]   # Proposal is the result of edit.Propose
+  - concept: the subcommand that suggests specs, and its entry point
+    word: AISpecs
+    not: [SpecSuggestions, SuggestSpecs, Specs]   # RunAI and RunAIStatus name the commands emod ai and emod ai status the same way
+  - concept: the text that tells a user how to turn AI on
+    word: setup steps
+    not: [setup message, help]   # aiSetup in internal/cli/ai.go
+dependencies:
+  - internal/cli -> internal/ai/specs

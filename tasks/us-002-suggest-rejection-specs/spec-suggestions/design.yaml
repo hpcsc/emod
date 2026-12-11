@@ -1,0 +1,128 @@
+design: planned
+# Time: nothing waits, and nothing reads the clock. Suggest takes the context of its caller and sets no
+# deadline; the repair loop has no timer.
+types:
+  - name: options
+    package: internal/llm/repair   # repair.go
+    change: changed
+    does: holds the settings that the options of Generate give
+    owns:
+      - assemble turns the text of an answer into the source that the loop checks; with no assemble, the loop cuts the source out of the answer as before
+      - with assemble, the feedback asks for a corrected answer in the form of the request, whatever the order of WithAssemble and WithBaseline
+    fields: [progress, failing, feedback, assemble]
+  - name: Request
+    package: internal/ai/specs   # suggest.go
+    change: new
+    does: holds the model source to suggest specs for, its file name, the slices to limit the calls to, and the bound of the attempts of each slice
+    owns:
+      - an empty Slices means each slice with a gap; a name in Slices that the model does not declare is an error before any call
+    fields: [Source, Filename, Slices, Attempts]
+  - name: Result
+    package: internal/ai/specs   # suggest.go
+    change: new
+    does: holds the outcome of each slice with a gap, the source with the specs of each slice that converged, its diff, and the tokens of every call
+    owns:
+      - Source is the source as formatter.Format prints it with the specs of each slice that converged, and empty when none converged
+      - Diff is textdiff.Unified of Request.Source and Source, and empty when Source is empty
+    fields: [Slices, Source, Diff, Usage]
+  - name: SliceResult
+    package: internal/ai/specs   # suggest.go
+    change: new
+    does: holds the outcome of one slice with a gap
+    owns:
+      - Specs holds the suggestions only when the slice converged
+      - Diagnostics holds, when it did not converge, the diagnostics of its last attempt relabelled with the file name - what it adds, the findings of its gaps that it leaves open, or the reason of a refused answer
+    fields: [Name, Gaps, Specs, Converged, Attempts, Diagnostics, Usage]
+  - name: Attempt
+    package: internal/ai/specs   # suggest.go
+    change: new
+    does: reports one attempt of one slice as it ends
+    owns:
+      - Closed counts the gaps none of whose findings the check of the attempt still reports; 0 for a refused answer
+      - Added holds the diagnostics that the attempt adds to the source, without the findings of the gaps that it leaves open
+      - Refused holds the reason when emod refused the answer before the check, and is empty otherwise
+    fields: [Slice, Gaps, Number, MaxAttempts, Closed, Added, Refused]
+  - name: Option
+    package: internal/ai/specs   # suggest.go
+    change: new
+    does: sets an optional behaviour of Suggest, as edit.Option does for Propose
+  - name: options
+    package: internal/ai/specs   # suggest.go
+    change: new
+    does: holds the settings that the options of Suggest give
+    fields: [progress]
+  - name: answer
+    package: internal/ai/specs   # answer.go
+    change: new
+    does: holds the structured answer of the language model as the schema of the slice states it, before the render
+    fields: [Specs]
+  - name: answerSpec
+    package: internal/ai/specs   # answer.go
+    change: new
+    does: holds one spec of the answer, with the index of its gap
+    fields: [Gap, Name, Given, When, Then]
+  - name: answerElement
+    package: internal/ai/specs   # answer.go
+    change: new
+    does: holds one given event or the when command of a spec of the answer, with its payload as the answer writes it
+    owns:
+      - the payload keeps each number as the digits of the answer, and a null leaves its field out
+    fields: [Name, Payload]
+  - name: answerOutcome
+    package: internal/ai/specs   # answer.go
+    change: new
+    does: holds the then of a spec of the answer; for a rejection gap, the invariant that rejects the command
+    fields: [Rejected]
+functions:
+  - repair.WithAssemble(assemble func(answer string) (string, error)) repair.Option   # internal/llm/repair/repair.go; new; the loop checks the source that assemble answers for the text of each answer, Outcome.Source is that source, and an error of assemble is a failed attempt whose one diagnostic holds the reason
+  - repair.Generate(ctx context.Context, model llm.Model, request llm.GenerateRequest, maxAttempts int, opts ...repair.Option) (repair.Outcome, error)   # internal/llm/repair/repair.go; changed in behaviour only, under WithAssemble; a model error that wraps schema.ErrNotConforming is a failed attempt, and any other model error ends the loop as before
+  - (s *schema.Output) Check(text string) error   # internal/llm/schema/output.go; changed; both errors wrap schema.ErrNotConforming and keep their texts
+  - specs.Suggest(ctx context.Context, model llm.Model, effort llm.Effort, request specs.Request, opts ...specs.Option) (specs.Result, error)   # internal/ai/specs/suggest.go; new; one repair loop for each slice with a gap, with WithBaseline of the diagnostics of the source without the findings of the gaps of the slice, and WithAssemble of the render of the answer into the specs of the slice
+  - specs.WithProgress(report func(specs.Attempt)) specs.Option   # internal/ai/specs/suggest.go; new
+  - schemaOf(gaps []specs.Gap) json.RawMessage   # internal/ai/specs/answer.go; new; private; the JSON Schema of the answer of one slice
+  - render(text string, gaps []specs.Gap) ([]*ast.Spec, error)   # internal/ai/specs/answer.go; new; private; the specs of an answer, or the reason that emod refuses it
+  - systemPrompt(gaps []specs.Gap) string   # internal/ai/specs/prompt.go; new; private
+  - userTurn(source string, gaps []specs.Gap) string   # internal/ai/specs/prompt.go; new; private
+# schema.ErrNotConforming (internal/llm/schema/output.go) and specs.ErrUnknownSlice (internal/ai/specs/suggest.go)
+# are error values made with errors.New, not types.
+# Inside internal/ai/specs, specs.Gap and specs.Gaps are the gap list of internal/specs; a caller that imports
+# both packages names one of them.
+words:
+  - concept: a spec that emod proposes for a gap, from the answer of the language model
+    word: suggestion
+    not: [proposal, draft, candidate]   # Proposal is the result of edit.Propose
+  - concept: the structured output of the language model for one request
+    word: answer
+    not: [response, reply, completion]   # llm.Response is the transport of an answer
+  - concept: turning the text of an answer into the whole file that the check reads
+    word: assemble
+    not: [build, compose, apply]   # apply is the word of --apply, which writes the file
+  - concept: turning a decoded answer into ast.Spec values
+    word: render
+    not: [convert, translate, map]   # translation is an element of emod
+  - concept: an answer that emod does not check, because it cannot become specs or does not conform to the schema
+    word: refused
+    not: [rejected, invalid, bad]   # rejected is the outcome of a rejection spec
+  - concept: a gap none of whose findings the check of the file still reports
+    word: closed
+    not: [resolved, fixed, covered]
+  - concept: a diagnostic that the checked file has and the source before the call did not have
+    word: added
+    not: [new finding, regression]
+  - concept: the text of an invariant
+    word: statement
+    not: [description, rule text]   # description is the field of a slice, a command or an event
+  - concept: the AI model of the provider, llm.Model; the parameter is model, as in edit.Propose
+    word: language model
+    not: [LLM, AI, provider]   # the model is the event model of the .emod file; a parsed source is named for what it is
+dependencies:
+  - internal/llm/repair -> internal/llm/schema
+  - internal/ai/specs -> internal/specs
+  - internal/ai/specs -> internal/llm
+  - internal/ai/specs -> internal/llm/repair
+  - internal/ai/specs -> internal/oracle
+  - internal/ai/specs -> internal/formatter
+  - internal/ai/specs -> internal/textdiff
+  - internal/ai/specs -> internal/linter
+  - internal/ai/specs -> internal/ast
+  - internal/ai/specs -> internal/diagnostic

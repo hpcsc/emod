@@ -1,0 +1,127 @@
+{
+  "story": "`emod ai specs` prints the suggested rejection specs of a file as a diff",
+  "story_id": "spec-suggestions/US-002",
+  "tasks_file": "tasks/us-002-suggest-rejection-specs/ai-specs-command/tasks.md",
+  "tasks": [
+    {
+      "n": 1,
+      "done": false,
+      "title": "Add `emod ai specs`, and stop before any call when nothing can be asked",
+      "language": "Go",
+      "testable": true,
+      "certainty": "high",
+      "blast_radius": "low",
+      "patterns_to_follow": [
+        "internal/cli/ai.go:60-105",
+        "internal/cli/app.go:47-57",
+        "internal/cli/app.go:352-373",
+        "internal/cli/parse.go:33-45",
+        "internal/cli/ai_test.go:106-125",
+        "internal/cli/ai_test.go:213-265",
+        "tasks/learnings.md:6-9",
+        "tasks/learnings.md:91-100",
+        "tasks/learnings.md:1464-1469",
+        "tasks/learnings.md:1730-1735"
+      ],
+      "depends_on": [],
+      "affected_files": [
+        "internal/cli/ai_specs.go",
+        "internal/cli/ai_specs_test.go",
+        "internal/cli/app.go"
+      ]
+    },
+    {
+      "n": 2,
+      "done": false,
+      "title": "Print each slice and each attempt while the calls run",
+      "language": "Go",
+      "testable": true,
+      "certainty": "high",
+      "blast_radius": "high",
+      "patterns_to_follow": [
+        "internal/cli/ai.go:107-125",
+        "internal/cli/ai_test.go:555-600",
+        "internal/cli/lint_test.go:935-954",
+        "internal/ai/edit/edit_test.go:415-452",
+        "tasks/learnings.md:438-442",
+        "task:1"
+      ],
+      "depends_on": [1],
+      "affected_files": [
+        "internal/cli/ai_specs.go",
+        "internal/cli/ai_specs_test.go"
+      ]
+    },
+    {
+      "n": 3,
+      "done": false,
+      "title": "Print the diff, the number of suggestions and the tokens, and leave the file as it is",
+      "language": "Go",
+      "testable": true,
+      "certainty": "high",
+      "blast_radius": "high",
+      "patterns_to_follow": [
+        "internal/cli/ai.go:85-105",
+        "internal/cli/ai.go:154-156",
+        "internal/cli/ai_test.go:623-704",
+        "docs/proposals/ai/05-spec-suggestions.md:319-347",
+        "tasks/learnings.md:6-9",
+        "tasks/learnings.md:2126-2131",
+        "task:2"
+      ],
+      "depends_on": [2],
+      "affected_files": [
+        "internal/cli/ai_specs.go",
+        "internal/cli/ai_specs_test.go"
+      ]
+    },
+    {
+      "n": 4,
+      "done": false,
+      "title": "Run `emod ai specs` end to end through a stand-in provider",
+      "language": "Go",
+      "testable": true,
+      "certainty": "high",
+      "blast_radius": "low",
+      "patterns_to_follow": [
+        "internal/cli/ai_test.go:127-212",
+        "internal/cli/ai_test.go:338-388",
+        "internal/cli/ai_test.go:705-729",
+        "tasks/learnings.md:1408-1413",
+        "tasks/learnings.md:1436-1441",
+        "task:3"
+      ],
+      "depends_on": [3],
+      "affected_files": [
+        "internal/cli/ai_specs_test.go"
+      ]
+    },
+    {
+      "n": 5,
+      "done": false,
+      "title": "Document `emod ai specs` and the data that each of its calls sends",
+      "language": "Go",
+      "testable": true,
+      "certainty": "high",
+      "blast_radius": "high",
+      "patterns_to_follow": [
+        "internal/desktop/ai_guide_test.go:66-76",
+        "internal/desktop/ai_guide_test.go:109-116",
+        "site/content/docs/ai.md:180-211",
+        "site/content/docs/ai.md:411-433",
+        "README.md:91-106",
+        "tasks/learnings.md:468-472",
+        "tasks/learnings.md:1132-1137",
+        "tasks/learnings.md:1166-1171",
+        "task:4"
+      ],
+      "depends_on": [4],
+      "affected_files": [
+        "README.md",
+        "site/content/docs/ai.md",
+        "internal/cli/ai_specs_test.go"
+      ]
+    }
+  ],
+  "design_file": "tasks/us-002-suggest-rejection-specs/ai-specs-command/design.yaml"
+}

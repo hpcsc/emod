@@ -1,0 +1,150 @@
+{
+  "story": "The gap list names each rejection spec that a slice lacks, with the lint findings that the spec closes",
+  "story_id": "spec-suggestions/US-002",
+  "tasks_file": "tasks/us-002-suggest-rejection-specs/spec-gaps/tasks.md",
+  "tasks": [
+    {
+      "n": 1,
+      "done": false,
+      "title": "Give the three rejection rules one predicate that the linter and the gap list both call",
+      "language": "Go",
+      "testable": true,
+      "certainty": "high",
+      "blast_radius": "low",
+      "patterns_to_follow": [
+        "internal/linter/linter.go:97-110",
+        "internal/linter/linter.go:231-266",
+        "internal/linter/linter.go:701-719",
+        "internal/linter/linter.go:816-881",
+        "internal/linter/linter_test.go:7238-7260",
+        "internal/linter/descriptions_test.go:47-56",
+        "tasks/learnings.md:438-442",
+        "tasks/learnings.md:1499-1504",
+        "tasks/learnings.md:1513-1518"
+      ],
+      "depends_on": [],
+      "affected_files": [
+        "internal/linter/linter.go",
+        "internal/linter/linter_test.go"
+      ]
+    },
+    {
+      "n": 2,
+      "done": false,
+      "title": "Find a gap for each rejection entry that no spec of its slice exercises",
+      "language": "Go",
+      "testable": true,
+      "certainty": "high",
+      "blast_radius": "low",
+      "patterns_to_follow": [
+        "internal/linter/linter.go:231-266",
+        "internal/linter/linter.go:917-944",
+        "internal/ast/ast.go:49-131",
+        "internal/test/fixtures.go:754-952",
+        "internal/test/fixtures.go:3974-3985",
+        "internal/oracle/oracle_test.go:174-186",
+        "docs/proposals/ai/05-spec-suggestions.md:284-313",
+        "tasks/learnings.md:131-134",
+        "tasks/learnings.md:151-155",
+        "tasks/learnings.md:171-175",
+        "tasks/learnings.md:1800-1805",
+        "task:1"
+      ],
+      "depends_on": [1],
+      "affected_files": [
+        "internal/specs/gaps.go",
+        "internal/specs/gaps_test.go",
+        "internal/test/fixtures.go",
+        "internal/oracle/oracle_test.go"
+      ]
+    },
+    {
+      "n": 3,
+      "done": false,
+      "title": "Find a gap for each invariant that no rejection in its scope names",
+      "language": "Go",
+      "testable": true,
+      "certainty": "medium",
+      "blast_radius": "low",
+      "patterns_to_follow": [
+        "internal/linter/linter.go:816-881",
+        "internal/test/fixtures.go:407-540",
+        "internal/ast/ast.go:91-131",
+        "tasks/learnings.md:720-724",
+        "task:2"
+      ],
+      "depends_on": [2],
+      "affected_files": [
+        "internal/specs/gaps.go",
+        "internal/specs/gaps_test.go"
+      ]
+    },
+    {
+      "n": 4,
+      "done": false,
+      "title": "Find a gap for each command whose specs state no rejection, in a scope with an invariant",
+      "language": "Go",
+      "testable": true,
+      "certainty": "medium",
+      "blast_radius": "low",
+      "patterns_to_follow": [
+        "internal/linter/linter.go:97-110",
+        "internal/linter/linter.go:711-719",
+        "internal/linter/linter_test.go:4759-5023",
+        "docs/proposals/ai/05-spec-suggestions.md:86-98",
+        "user-stories/spec-suggestions.md:337-341",
+        "task:3"
+      ],
+      "depends_on": [3],
+      "affected_files": [
+        "internal/specs/gaps.go",
+        "internal/specs/gaps_test.go"
+      ]
+    },
+    {
+      "n": 5,
+      "done": false,
+      "title": "State the boundary of each gap",
+      "language": "Go",
+      "testable": true,
+      "certainty": "medium",
+      "blast_radius": "low",
+      "patterns_to_follow": [
+        "internal/linter/linter.go:883-952",
+        "internal/linter/linter.go:954-1020",
+        "internal/test/fixtures.go:858-952",
+        "tasks/learnings.md:601-605",
+        "tasks/learnings.md:606-610",
+        "task:4"
+      ],
+      "depends_on": [4],
+      "affected_files": [
+        "internal/specs/gaps.go",
+        "internal/specs/gaps_test.go"
+      ]
+    },
+    {
+      "n": 6,
+      "done": false,
+      "title": "Hold the gap list to the findings of the three rejection rules on every model of the repository",
+      "language": "Go",
+      "testable": true,
+      "certainty": "high",
+      "blast_radius": "low",
+      "patterns_to_follow": [
+        "internal/cli/validate_test.go:1302-1334",
+        "internal/test/fixtures.go:3974-3985",
+        "internal/test/fixtures.go:4110-4150",
+        "internal/linter/linter_test.go:7238-7260",
+        "tasks/learnings.md:448-452",
+        "tasks/learnings.md:822-826",
+        "task:5"
+      ],
+      "depends_on": [5],
+      "affected_files": [
+        "internal/specs/gaps_test.go"
+      ]
+    }
+  ],
+  "design_file": "tasks/us-002-suggest-rejection-specs/spec-gaps/design.yaml"
+}

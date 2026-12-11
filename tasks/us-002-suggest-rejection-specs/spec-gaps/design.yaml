@@ -1,0 +1,49 @@
+design: planned
+# Time: nothing waits, and nothing reads the clock. The gap list is a calculation over the AST.
+types:
+  - name: Gap
+    package: internal/specs   # gaps.go
+    change: new
+    does: names one spec that the model does not have, found from the model with no AI, and the shape of the spec that closes it
+    owns:
+      - its kind is the rule whose finding it carries first
+      - Slice is the slice that the spec goes into, with its context and its aggregate
+      - Command is the command that the when of the spec names
+      - Invariants are the invariants that the then of the spec can name; one for a rejection entry and for an invariant, each invariant of the scope for a command
+      - Boundary is the events that a given of the spec can name, in declaration order
+      - Findings are the lint findings that the spec closes, its own first, each the entry that linter.Lint reports
+    fields: [Kind, Slice, Command, Invariants, Boundary, Findings]
+  - name: Kind
+    package: internal/specs   # gaps.go
+    change: new
+    does: names what a gap lacks, as a string that a JSON answer can print
+    owns:
+      - RejectionWithoutSpec, InvariantNeverExercised and NoRejectionPath; the kinds of later stories join them
+functions:
+  - specs.Gaps(model *ast.Model) []specs.Gap   # internal/specs/gaps.go; new; the rejection gaps of the model, slice by slice in source order; within a slice the rejection entry gaps in the order of the flow, then the invariant gaps, then the command gaps; nil for a nil model
+  - linter.RejectionWithoutSpec(slice *ast.Slice, rejection *ast.Rejection) *diagnostic.Entry   # internal/linter/linter.go; new; the finding of flow/rejection-without-spec for one rejection entry of the slice, or nil when a spec of the slice exercises it
+  - linter.InvariantNeverExercised(context *ast.Context, aggregate *ast.Aggregate, invariant *ast.Invariant) *diagnostic.Entry   # internal/linter/linter.go; new; the finding of spec/invariant-never-exercised for one invariant of the aggregate, or of the context when aggregate is nil; nil when a rejection spec or a rejection entry of the scope names it
+  - linter.NoRejectionPath(model *ast.Model, command *ast.Command) *diagnostic.Entry   # internal/linter/linter.go; new; the finding of spec/no-rejection-path for one command, or nil when no spec exercises it or a spec states its rejection
+  - linter.Lint(model *ast.Model) []*diagnostic.Entry   # internal/linter/linter.go; changed in structure only; reports the three rules through the three functions above, with the same findings
+# test.SpecGapLibraryLending is a string constant in internal/test/fixtures.go, a value and not a type: the
+# library model of the worked example of docs/proposals/ai/05-spec-suggestions.md.
+words:
+  - concept: a spec that the model does not have, found from the model with no AI
+    word: gap
+    not: [hole, missing spec, coverage gap, todo]
+  - concept: a diagnostic of one lint rule
+    word: finding
+    not: [warning, issue, lint error]
+  - concept: a `command -> rejected:` line of a flow block, ast.Rejection
+    word: rejection entry
+    not: [rejection flow, rejection path]   # spec/no-rejection-path names a command with no rejection spec, not an entry
+  - concept: the events that a given of a spec can name, for the command of the spec
+    word: boundary
+    not: [history, window, scope]   # scope is the aggregate or the context whose invariants a command can name
+  - concept: the aggregate of a slice nested in an aggregate, or the context of a slice declared directly on a context
+    word: scope
+    not: [owner, home, container]   # home is the word of eventDeclaration in the linter for where an event is declared
+dependencies:
+  - internal/specs -> internal/ast
+  - internal/specs -> internal/linter
+  - internal/specs -> internal/diagnostic

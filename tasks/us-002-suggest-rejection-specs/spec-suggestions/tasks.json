@@ -1,0 +1,170 @@
+{
+  "story": "Spec suggestions give each slice with a rejection gap the specs of the language model that close its gaps with no new diagnostic",
+  "story_id": "spec-suggestions/US-002",
+  "tasks_file": "tasks/us-002-suggest-rejection-specs/spec-suggestions/tasks.md",
+  "tasks": [
+    {
+      "n": 1,
+      "done": false,
+      "title": "Check the file that a structured answer assembles into",
+      "language": "Go",
+      "testable": true,
+      "certainty": "high",
+      "blast_radius": "low",
+      "patterns_to_follow": [
+        "internal/llm/repair/repair.go:37-58",
+        "internal/llm/repair/repair.go:61-102",
+        "internal/llm/repair/repair.go:135-155",
+        "internal/llm/repair/repair_test.go:322-420",
+        "docs/proposals/ai/05-spec-suggestions.md:160-198",
+        "tasks/learnings.md:1415-1420",
+        "tasks/learnings.md:2057-2069"
+      ],
+      "depends_on": [],
+      "affected_files": [
+        "internal/llm/repair/repair.go",
+        "internal/llm/repair/repair_test.go"
+      ]
+    },
+    {
+      "n": 2,
+      "done": false,
+      "title": "Count an answer that cannot be assembled, or that does not conform to the schema, as a failed attempt",
+      "language": "Go",
+      "testable": true,
+      "certainty": "high",
+      "blast_radius": "low",
+      "patterns_to_follow": [
+        "internal/llm/repair/repair.go:104-114",
+        "internal/llm/repair/repair_test.go:277-320",
+        "internal/llm/schema/output.go:16-52",
+        "internal/llm/anthropic/adapter_test.go:246-317",
+        "internal/llm/isolation_test.go:20-40",
+        "user-stories/spec-suggestions.md:350-352",
+        "tasks/learnings.md:1401-1406",
+        "task:1"
+      ],
+      "depends_on": [
+        1
+      ],
+      "affected_files": [
+        "internal/llm/repair/repair.go",
+        "internal/llm/repair/repair_test.go",
+        "internal/llm/schema/output.go",
+        "internal/llm/schema/output_test.go"
+      ]
+    },
+    {
+      "n": 3,
+      "done": false,
+      "title": "Ask the language model for the specs of a slice in the answer schema of its gaps",
+      "language": "Go",
+      "testable": true,
+      "certainty": "medium",
+      "blast_radius": "low",
+      "patterns_to_follow": [
+        "internal/ai/edit/edit.go:60-95",
+        "internal/ai/edit/edit.go:110-118",
+        "internal/ai/edit/edit_test.go:116-241",
+        "internal/pipeline/pipeline.go:138-170",
+        "internal/formatter/formatter.go:213-232",
+        "internal/formatter/formatter.go:344-365",
+        "internal/ast/ast.go:197-246",
+        "internal/llm/anthropic/adapter_test.go:246-256",
+        "internal/textdiff/textdiff.go:17-28",
+        "docs/proposals/ai/05-spec-suggestions.md:117-146",
+        "docs/proposals/ai/05-spec-suggestions.md:319-343",
+        "tasks/learnings.md:36-40",
+        "tasks/learnings.md:586-590",
+        "task:2"
+      ],
+      "depends_on": [
+        2
+      ],
+      "affected_files": [
+        "internal/ai/specs/suggest.go",
+        "internal/ai/specs/answer.go",
+        "internal/ai/specs/prompt.go",
+        "internal/ai/specs/suggest_test.go"
+      ]
+    },
+    {
+      "n": 4,
+      "done": false,
+      "title": "Refuse an answer that names an element outside its gap",
+      "language": "Go",
+      "testable": true,
+      "certainty": "high",
+      "blast_radius": "low",
+      "patterns_to_follow": [
+        "internal/validator/validator.go:537-679",
+        "internal/linter/linter.go:954-1056",
+        "internal/ai/edit/edit_test.go:148-206",
+        "tasks/learnings.md:36-40",
+        "tasks/learnings.md:438-442",
+        "tasks/learnings.md:601-605",
+        "task:3"
+      ],
+      "depends_on": [
+        3
+      ],
+      "affected_files": [
+        "internal/ai/specs/answer.go",
+        "internal/ai/specs/suggest_test.go"
+      ]
+    },
+    {
+      "n": 5,
+      "done": false,
+      "title": "Send the slice, its gaps and each declaration that they name in the prompt",
+      "language": "Go",
+      "testable": true,
+      "certainty": "medium",
+      "blast_radius": "low",
+      "patterns_to_follow": [
+        "internal/ai/edit/edit.go:97-108",
+        "internal/ai/edit/edit_test.go:325-414",
+        "internal/ai/grounding/grounding.go:12-32",
+        "internal/linter/descriptions.go:14-30",
+        "docs/proposals/ai/05-spec-suggestions.md:105-116",
+        "docs/proposals/ai/05-spec-suggestions.md:148-158",
+        "tasks/learnings.md:1415-1420",
+        "tasks/learnings.md:2119-2124",
+        "task:3"
+      ],
+      "depends_on": [
+        3
+      ],
+      "affected_files": [
+        "internal/ai/specs/prompt.go",
+        "internal/ai/specs/suggest_test.go"
+      ]
+    },
+    {
+      "n": 6,
+      "done": false,
+      "title": "Suggest specs for every slice with a gap, keeping the specs of each slice that converges",
+      "language": "Go",
+      "testable": true,
+      "certainty": "high",
+      "blast_radius": "low",
+      "patterns_to_follow": [
+        "internal/ai/edit/edit.go:42-58",
+        "internal/ai/edit/edit_test.go:415-479",
+        "internal/llm/repair/repair_test.go:236-276",
+        "internal/cli/parse.go:33-45",
+        "tasks/learnings.md:2057-2062",
+        "tasks/learnings.md:2252-2257",
+        "task:5"
+      ],
+      "depends_on": [
+        5
+      ],
+      "affected_files": [
+        "internal/ai/specs/suggest.go",
+        "internal/ai/specs/suggest_test.go"
+      ]
+    }
+  ],
+  "design_file": "tasks/us-002-suggest-rejection-specs/spec-suggestions/design.yaml"
+}
