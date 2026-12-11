@@ -1,0 +1,140 @@
+{
+  "story": "Cancel stops an AI call that runs, with its request to the provider",
+  "story_id": "desktop-ai-panel/US-006",
+  "tasks_file": "tasks/us-006-cancel-ai-call/cancel-ai-call/tasks.md",
+  "tasks": [
+    {
+      "n": 1,
+      "done": false,
+      "title": "Pin that a cancelled model call ends its request at the provider",
+      "language": "Go",
+      "testable": true,
+      "certainty": "high",
+      "blast_radius": "low",
+      "patterns_to_follow": [
+        "internal/llm/provider/provider_test.go:29-56",
+        "internal/llm/provider/provider_test.go:95-120",
+        "internal/llm/openai/adapter.go:149",
+        "internal/llm/anthropic/adapter.go:117",
+        "internal/desktop/ai_service_test.go:841-857"
+      ],
+      "depends_on": [],
+      "affected_files": [
+        "internal/llm/provider/provider_test.go"
+      ]
+    },
+    {
+      "n": 2,
+      "done": false,
+      "title": "Stop the call that runs in the AI panel with Cancel or Escape",
+      "language": "JavaScript",
+      "testable": true,
+      "certainty": "medium",
+      "blast_radius": "low",
+      "patterns_to_follow": [
+        "internal/frontend/desktop/ai-chat.js:276-301",
+        "internal/frontend/desktop/ai-chat.js:319-333",
+        "internal/frontend/desktop/ai-chat.js:374-398",
+        "internal/frontend/desktop/ai-chat.js:180-186",
+        "internal/frontend/desktop/ai-settings.js:178-183",
+        "internal/frontend/static/ui.js:1235-1250",
+        "internal/frontend/tests/ai-chat.test.js:41-52",
+        "internal/frontend/tests/ai-chat.test.js:360-416",
+        "internal/frontend/tests/ai-chat.test.js:497-515",
+        "tasks/learnings.md:2112-2117",
+        "tasks/learnings.md:2175-2180"
+      ],
+      "depends_on": [],
+      "affected_files": [
+        "internal/frontend/desktop/ai-chat.js",
+        "internal/frontend/tests/ai-chat.test.js"
+      ]
+    },
+    {
+      "n": 3,
+      "done": false,
+      "title": "Stop the Check of the settings dialog with Cancel or a close of the dialog",
+      "language": "JavaScript",
+      "testable": true,
+      "certainty": "medium",
+      "blast_radius": "low",
+      "patterns_to_follow": [
+        "internal/frontend/desktop/ai-settings.js:213-267",
+        "internal/frontend/desktop/ai-settings.js:196-210",
+        "internal/frontend/desktop/ai-settings.js:269-297",
+        "internal/frontend/tests/ai-settings.test.js:97-117",
+        "internal/frontend/tests/ai-settings.test.js:825-920",
+        "internal/frontend/tests/ai-settings.test.js:665-707"
+      ],
+      "depends_on": [],
+      "affected_files": [
+        "internal/frontend/desktop/ai-settings.js",
+        "internal/frontend/tests/ai-settings.test.js"
+      ]
+    },
+    {
+      "n": 4,
+      "done": false,
+      "title": "Cancel the AIService binding call of each call that the page stops",
+      "language": "JavaScript",
+      "testable": true,
+      "certainty": "medium",
+      "blast_radius": "low",
+      "patterns_to_follow": [
+        "internal/frontend/desktop/platform.desktop.js:565-575",
+        "internal/frontend/desktop/platform.desktop.js:598-618",
+        "internal/frontend/desktop/ai-panel.js:85-119",
+        "internal/frontend/tests/bindings-stub.js:38-59",
+        "internal/frontend/tests/bindings-stub.js:104-142",
+        "internal/frontend/tests/platform.desktop.test.js:1583-1772",
+        "internal/frontend/tests/platform.desktop.test.js:2196-2240",
+        "internal/frontend/tests/ai-panel.test.js:53-72",
+        "internal/frontend/tests/ai-panel.test.js:509-573",
+        "internal/desktop/binding_names_test.go:22-56",
+        "internal/desktop/binding_names_test.go:141-170",
+        "tasks/learnings.md:911-916",
+        "tasks/learnings.md:1498-1503",
+        "tasks/learnings.md:1917-1922",
+        "tasks/learnings.md:2119-2124",
+        "tasks/learnings.md:1910-1915",
+        "tasks/learnings.md:1952-1957",
+        "tasks/learnings.md:2099-2104"
+      ],
+      "depends_on": [
+        2,
+        3
+      ],
+      "affected_files": [
+        "internal/frontend/desktop/platform.desktop.js",
+        "internal/frontend/desktop/ai-panel.js",
+        "internal/frontend/tests/platform.desktop.test.js",
+        "internal/frontend/tests/ai-panel.test.js",
+        "internal/frontend/tests/bindings-stub.js",
+        "internal/desktop/cancellable_calls_test.go"
+      ]
+    },
+    {
+      "n": 5,
+      "done": false,
+      "title": "Describe Cancel in the AI guide",
+      "language": "Markdown",
+      "testable": true,
+      "certainty": "high",
+      "blast_radius": "low",
+      "patterns_to_follow": [
+        "internal/desktop/ai_guide_test.go:13-60",
+        "site/content/docs/ai.md:213-227",
+        "site/content/docs/ai.md:284-338",
+        "tasks/learnings.md:1131-1136"
+      ],
+      "depends_on": [
+        4
+      ],
+      "affected_files": [
+        "site/content/docs/ai.md",
+        "internal/desktop/ai_guide_test.go"
+      ]
+    }
+  ],
+  "design_file": "tasks/us-006-cancel-ai-call/cancel-ai-call/design.yaml"
+}

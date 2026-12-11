@@ -1,0 +1,24 @@
+design: planned
+types: []   # no Go type changes; AIService.CheckSettings and AIService.Edit already take context.Context first. The Go files are tests. Nothing waits on a clock: a cancel is a gesture, and the provider leaves wait on channels that an httptest gateway closes.
+functions:
+  - "AIChat.mount(container, store, edit, setUndoAvailable) returns { showAttempt, undo }"   # internal/frontend/desktop/ai-chat.js, changed; edit(request, signal) gets an AbortSignal for each call; the chat shows Cancel while a call runs, takes Escape in its container (the aside of the AI panel) while a call runs, and stops the propagation of that Escape
+  - "runCall(start)"   # ai-chat.js, new, private; the one path of each call of the chat: marks the call that runs, gives start(signal) a new AbortSignal, shows Cancel and the line that the model works, and on Cancel aborts the signal and shows at once the line that the call stopped and the model did not change; only the call that runs may end the running state, so the answer, failure or rejection of a stopped or older call shows nothing. send hands it the Edit call; any other call of the chat that it runs gets Cancel with no code of its own
+  - "AIPanel.mount(store, service)"   # internal/frontend/desktop/ai-panel.js, changed; the edit that the chat gets takes (request, signal), asks service.status() first as now, sends no service.edit after an abort during the Status, and passes the signal to service.edit(request, signal)
+  - "AISettings.openDialog(settings, status, service)"   # internal/frontend/desktop/ai-settings.js, changed; service.checkSettings(values, signal) gets an AbortSignal for each check; the dialog shows Cancel while a check runs; Cancel and each close of the dialog (Close, Escape, an accepted Save, an open that replaces it) abort the signal of the check that runs; the answer of a stopped check shows nothing
+  - "cancelOnAbort(call, signal)"   # internal/frontend/desktop/platform.desktop.js, new, private; cancels the binding call through the CancellablePromise that the Wails binding answers when the signal aborts, and answers the call; with no signal it answers the call as it is
+  - "aiPanelService.edit(request, signal)"   # platform.desktop.js, changed; AIService.Edit through cancelOnAbort; the JSON of the request does not change
+  - "checkSettings(values, signal)"   # platform.desktop.js, changed; AIService.CheckSettings through cancelOnAbort; the JSON of the values does not change
+words:
+  - concept: the gesture of a person that stops a call that runs, with the Cancel button or with Escape in the panel; also the act of the page on a binding call, as the Wails CancellablePromise names it
+    word: cancel
+    not: [abort, interrupt, kill, halt]   # AbortController, AbortSignal and abort are the names of the DOM API only; reject is the word for removing a proposal
+  - concept: a call that a Cancel ended before its answer
+    word: stopped
+    not: [cancelled, aborted, interrupted, killed]   # the word of the story: "the panel shows that the call stopped"
+  - concept: one request of the AI panel or of the settings dialog to a model through AIService, from the gesture that starts it to its answer
+    word: call
+    not: [request, job, task, operation]   # request is the JSON that the page sends; a call of the panel also asks Status first
+  - concept: a method of a desktop service that the page can cancel, because it takes context.Context first
+    word: cancellable call
+    not: [abortable call, interruptible call, long call]
+dependencies: []
