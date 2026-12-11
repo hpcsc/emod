@@ -289,14 +289,14 @@ in that slice, with the command, each invariant of the scope in declaration orde
 with no invariant, the finding makes no gap.
 
 **Acceptance Criteria:**
-- [ ] For `test.SpecGapLibraryLending`, the finding of `spec/no-rejection-path` for `BorrowCopy` is the second
+- [x] For `test.SpecGapLibraryLending`, the finding of `spec/no-rejection-path` for `BorrowCopy` is the second
   finding of each of the two gaps of "Borrow a Copy", and `Gaps` answers no third gap.
-- [ ] A command that only happy-path specs exercise, with no rejection entry, in an aggregate with two invariants,
+- [x] A command that only happy-path specs exercise, with no rejection entry, in an aggregate with two invariants,
   answers one gap of kind `specs.NoRejectionPath` whose invariants are the two, in declaration order.
-- [ ] The same command in an aggregate with no invariant answers no gap.
-- [ ] A command that is the command of an invariant gap adds its finding to that gap and answers no gap of its
+- [x] The same command in an aggregate with no invariant answers no gap.
+- [x] A command that is the command of an invariant gap adds its finding to that gap and answers no gap of its
   own.
-- [ ] Within a slice, the command gaps come after the rejection entry gaps and the invariant gaps.
+- [x] Within a slice, the command gaps come after the rejection entry gaps and the invariant gaps.
 
 **Affected Files/Modules:**
 - `internal/specs/gaps.go` — the command gaps, and the finding added to another gap

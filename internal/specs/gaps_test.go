@@ -8,6 +8,8 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/hpcsc/emod/internal/ast"
+	"github.com/hpcsc/emod/internal/diagnostic"
+	"github.com/hpcsc/emod/internal/linter"
 	"github.com/hpcsc/emod/internal/oracle"
 	"github.com/hpcsc/emod/internal/specs"
 	"github.com/hpcsc/emod/internal/test"
@@ -15,7 +17,7 @@ import (
 
 func TestGaps(t *testing.T) {
 	t.Run("rejection entries", func(t *testing.T) {
-		t.Run("the slice of the worked example gets a gap for each rejection entry, in the order of the flow", func(t *testing.T) {
+		t.Run("the slice of the worked example gets a gap for each rejection entry, in the order of the flow, and no gap for the finding of its command, which each gap closes too", func(t *testing.T) {
 			model := parsed(t, test.SpecGapLibraryLending, "spec-gaps.emod")
 
 			require.Equal(t, []gapRecord{
@@ -26,6 +28,7 @@ func TestGaps(t *testing.T) {
 					Invariants: []string{"OneLoanPerCopy"},
 					Findings: []string{
 						`spec-gaps.emod:42: [flow/rejection-without-spec] command "BorrowCopy" can be rejected by invariant "OneLoanPerCopy", but no spec on this slice exercises that rejection`,
+						`spec-gaps.emod:15: [spec/no-rejection-path] command "BorrowCopy" is exercised by specs but none states a rejection`,
 					},
 				},
 				{
@@ -35,6 +38,7 @@ func TestGaps(t *testing.T) {
 					Invariants: []string{"FiveLoansPerMember"},
 					Findings: []string{
 						`spec-gaps.emod:43: [flow/rejection-without-spec] command "BorrowCopy" can be rejected by invariant "FiveLoansPerMember", but no spec on this slice exercises that rejection`,
+						`spec-gaps.emod:15: [spec/no-rejection-path] command "BorrowCopy" is exercised by specs but none states a rejection`,
 					},
 				},
 			}, recordsOf(specs.Gaps(model)))
@@ -584,6 +588,456 @@ context "Lending" {
 			}, recordsOf(specs.Gaps(model)))
 		})
 	})
+
+	t.Run("commands", func(t *testing.T) {
+		t.Run("a command that only happy-path specs exercise gets a gap in the slice that declares it, whose invariants are each invariant of its scope, in declaration order", func(t *testing.T) {
+			model := parsed(t, `emod = 1
+
+model "Library Lending" {
+}
+
+context "Lending" {
+  aggregate "Loan" {
+    invariants {
+      OneCopyPerLoan      = "A copy is on loan to at most one member at one time"
+      FiveCopiesPerMember = "A member holds at most five copies at one time"
+    }
+
+    slice "Return Copy" {
+      command "ReturnCopy" {
+      }
+
+      spec "refuses a copy that is not on loan" {
+        when = ReturnCopy
+        then = rejected(OneCopyPerLoan)
+      }
+
+      spec "refuses a copy of a member over the limit" {
+        when = ReturnCopy
+        then = rejected(FiveCopiesPerMember)
+      }
+    }
+
+    slice "Borrow Copy" {
+      command "BorrowCopy" {
+      }
+
+      spec "borrows a copy no one holds" {
+        when = BorrowCopy
+        then = [CopyBorrowed]
+      }
+    }
+  }
+}
+`, "lending.emod")
+
+			require.Equal(t, []gapRecord{{
+				Kind:       specs.NoRejectionPath,
+				Slice:      "Borrow Copy",
+				Command:    "BorrowCopy",
+				Invariants: []string{"OneCopyPerLoan", "FiveCopiesPerMember"},
+				Findings: []string{
+					`lending.emod:29: [spec/no-rejection-path] command "BorrowCopy" is exercised by specs but none states a rejection`,
+				},
+			}}, recordsOf(specs.Gaps(model)))
+		})
+
+		t.Run("the commands of one slice get their gaps in the order of their declaration", func(t *testing.T) {
+			model := parsed(t, `emod = 1
+
+model "Library Lending" {
+}
+
+context "Lending" {
+  aggregate "Loan" {
+    invariants {
+      OneCopyPerLoan = "A copy is on loan to at most one member at one time"
+    }
+
+    slice "Borrow Copy" {
+      command "RenewLoan" {
+      }
+
+      command "BorrowCopy" {
+      }
+
+      spec "renews a loan" {
+        when = RenewLoan
+        then = [LoanRenewed]
+      }
+
+      spec "borrows a copy no one holds" {
+        when = BorrowCopy
+        then = [CopyBorrowed]
+      }
+    }
+
+    slice "Return Copy" {
+      command "ReturnCopy" {
+      }
+
+      spec "refuses a copy that is not on loan" {
+        when = ReturnCopy
+        then = rejected(OneCopyPerLoan)
+      }
+    }
+  }
+}
+`, "lending.emod")
+
+			require.Equal(t, []gapRecord{
+				{
+					Kind:       specs.NoRejectionPath,
+					Slice:      "Borrow Copy",
+					Command:    "RenewLoan",
+					Invariants: []string{"OneCopyPerLoan"},
+					Findings: []string{
+						`lending.emod:13: [spec/no-rejection-path] command "RenewLoan" is exercised by specs but none states a rejection`,
+					},
+				},
+				{
+					Kind:       specs.NoRejectionPath,
+					Slice:      "Borrow Copy",
+					Command:    "BorrowCopy",
+					Invariants: []string{"OneCopyPerLoan"},
+					Findings: []string{
+						`lending.emod:16: [spec/no-rejection-path] command "BorrowCopy" is exercised by specs but none states a rejection`,
+					},
+				},
+			}, recordsOf(specs.Gaps(model)))
+		})
+
+		t.Run("the finding of the second command of a slice joins the gap of its rejection entry", func(t *testing.T) {
+			model := parsed(t, `emod = 1
+
+model "Library Lending" {
+}
+
+context "Lending" {
+  aggregate "Loan" {
+    invariants {
+      OneCopyPerLoan = "A copy is on loan to at most one member at one time"
+    }
+
+    slice "Borrow Copy" {
+      command "RenewLoan" {
+      }
+
+      command "BorrowCopy" {
+      }
+
+      flow = <<-FLOW
+        command -> rejected: BorrowCopy -> OneCopyPerLoan
+      FLOW
+
+      spec "renews a loan" {
+        when = RenewLoan
+        then = [LoanRenewed]
+      }
+
+      spec "borrows a copy no one holds" {
+        when = BorrowCopy
+        then = [CopyBorrowed]
+      }
+    }
+  }
+}
+`, "lending.emod")
+
+			require.Equal(t, []gapRecord{
+				{
+					Kind:       specs.RejectionWithoutSpec,
+					Slice:      "Borrow Copy",
+					Command:    "BorrowCopy",
+					Invariants: []string{"OneCopyPerLoan"},
+					Findings: []string{
+						`lending.emod:20: [flow/rejection-without-spec] command "BorrowCopy" can be rejected by invariant "OneCopyPerLoan", but no spec on this slice exercises that rejection`,
+						`lending.emod:16: [spec/no-rejection-path] command "BorrowCopy" is exercised by specs but none states a rejection`,
+					},
+				},
+				{
+					Kind:       specs.NoRejectionPath,
+					Slice:      "Borrow Copy",
+					Command:    "RenewLoan",
+					Invariants: []string{"OneCopyPerLoan"},
+					Findings: []string{
+						`lending.emod:13: [spec/no-rejection-path] command "RenewLoan" is exercised by specs but none states a rejection`,
+					},
+				},
+			}, recordsOf(specs.Gaps(model)))
+		})
+
+		t.Run("a command that only happy-path specs exercise gets no gap in a scope with no invariant, though the rule reports it", func(t *testing.T) {
+			model := parsed(t, `emod = 1
+
+model "Library Lending" {
+}
+
+context "Lending" {
+  aggregate "Loan" {
+    slice "Borrow Copy" {
+      command "BorrowCopy" {
+      }
+
+      spec "borrows a copy no one holds" {
+        when = BorrowCopy
+        then = [CopyBorrowed]
+      }
+    }
+  }
+}
+`, "lending.emod")
+
+			require.Equal(t, []string{
+				`lending.emod:9: [spec/no-rejection-path] command "BorrowCopy" is exercised by specs but none states a rejection`,
+			}, linesOf(linter.Lint(model)))
+			require.Empty(t, specs.Gaps(model))
+		})
+
+		t.Run("the command of an invariant gap adds its finding to that gap, and gets no gap of its own", func(t *testing.T) {
+			model := parsed(t, `emod = 1
+
+model "Library Lending" {
+}
+
+context "Lending" {
+  aggregate "Loan" {
+    invariants {
+      OneCopyPerLoan = "A copy is on loan to at most one member at one time"
+    }
+
+    slice "Borrow Copy" {
+      command "BorrowCopy" {
+      }
+
+      spec "borrows a copy no one holds" {
+        when = BorrowCopy
+        then = [CopyBorrowed]
+      }
+    }
+  }
+}
+`, "lending.emod")
+
+			require.Equal(t, []gapRecord{{
+				Kind:       specs.InvariantNeverExercised,
+				Slice:      "Borrow Copy",
+				Command:    "BorrowCopy",
+				Invariants: []string{"OneCopyPerLoan"},
+				Findings: []string{
+					`lending.emod:9: [spec/invariant-never-exercised] invariant "OneCopyPerLoan" in aggregate "Loan" is not referenced by any rejection`,
+					`lending.emod:13: [spec/no-rejection-path] command "BorrowCopy" is exercised by specs but none states a rejection`,
+				},
+			}}, recordsOf(specs.Gaps(model)))
+		})
+
+		t.Run("a command whose rejection entry sits in a later slice gets its own gap first, and the gap of the entry names its finding too", func(t *testing.T) {
+			model := parsed(t, `emod = 1
+
+model "Library Lending" {
+}
+
+context "Lending" {
+  aggregate "Loan" {
+    invariants {
+      OneCopyPerLoan = "A copy is on loan to at most one member at one time"
+    }
+
+    slice "Borrow Copy" {
+      command "BorrowCopy" {
+      }
+
+      spec "borrows a copy no one holds" {
+        when = BorrowCopy
+        then = [CopyBorrowed]
+      }
+    }
+
+    slice "Recall Copy" {
+      flow = <<-FLOW
+        command -> rejected: BorrowCopy -> OneCopyPerLoan
+      FLOW
+    }
+  }
+}
+`, "lending.emod")
+
+			require.Equal(t, []gapRecord{
+				{
+					Kind:       specs.NoRejectionPath,
+					Slice:      "Borrow Copy",
+					Command:    "BorrowCopy",
+					Invariants: []string{"OneCopyPerLoan"},
+					Findings: []string{
+						`lending.emod:13: [spec/no-rejection-path] command "BorrowCopy" is exercised by specs but none states a rejection`,
+					},
+				},
+				{
+					Kind:       specs.RejectionWithoutSpec,
+					Slice:      "Recall Copy",
+					Command:    "BorrowCopy",
+					Invariants: []string{"OneCopyPerLoan"},
+					Findings: []string{
+						`lending.emod:24: [flow/rejection-without-spec] command "BorrowCopy" can be rejected by invariant "OneCopyPerLoan", but no spec on this slice exercises that rejection`,
+						`lending.emod:13: [spec/no-rejection-path] command "BorrowCopy" is exercised by specs but none states a rejection`,
+					},
+				},
+			}, recordsOf(specs.Gaps(model)))
+		})
+
+		t.Run("a command of another context with the same name gets its own gap, and each gap of that name names both findings, as the rule matches a command by its name", func(t *testing.T) {
+			model := parsed(t, `emod = 1
+
+model "Library" {
+}
+
+context "Lending" {
+  aggregate "Loan" {
+    invariants {
+      OneCopyPerLoan = "A copy is on loan to at most one member at one time"
+    }
+
+    slice "Borrow Copy" {
+      command "BorrowCopy" {
+      }
+
+      flow = <<-FLOW
+        command -> rejected: BorrowCopy -> OneCopyPerLoan
+      FLOW
+    }
+  }
+}
+
+context "Archive" {
+  aggregate "Shelf" {
+    invariants {
+      OneCopyPerShelfSlot = "A shelf slot holds at most one copy"
+    }
+
+    slice "Borrow Archived Copy" {
+      command "BorrowCopy" {
+      }
+
+      spec "borrows an archived copy" {
+        when = BorrowCopy
+        then = [CopyBorrowed]
+      }
+    }
+
+    slice "Shelve Copy" {
+      command "ShelveCopy" {
+      }
+
+      spec "refuses a slot that holds a copy" {
+        when = ShelveCopy
+        then = rejected(OneCopyPerShelfSlot)
+      }
+    }
+  }
+}
+`, "library.emod")
+
+			require.Equal(t, []gapRecord{
+				{
+					Kind:       specs.RejectionWithoutSpec,
+					Slice:      "Borrow Copy",
+					Command:    "BorrowCopy",
+					Invariants: []string{"OneCopyPerLoan"},
+					Findings: []string{
+						`library.emod:17: [flow/rejection-without-spec] command "BorrowCopy" can be rejected by invariant "OneCopyPerLoan", but no spec on this slice exercises that rejection`,
+						`library.emod:13: [spec/no-rejection-path] command "BorrowCopy" is exercised by specs but none states a rejection`,
+						`library.emod:30: [spec/no-rejection-path] command "BorrowCopy" is exercised by specs but none states a rejection`,
+					},
+				},
+				{
+					Kind:       specs.NoRejectionPath,
+					Slice:      "Borrow Archived Copy",
+					Command:    "BorrowCopy",
+					Invariants: []string{"OneCopyPerShelfSlot"},
+					Findings: []string{
+						`library.emod:30: [spec/no-rejection-path] command "BorrowCopy" is exercised by specs but none states a rejection`,
+						`library.emod:13: [spec/no-rejection-path] command "BorrowCopy" is exercised by specs but none states a rejection`,
+					},
+				},
+			}, recordsOf(specs.Gaps(model)))
+		})
+
+		t.Run("within a slice, the command gaps come after the rejection entry gaps and the invariant gaps", func(t *testing.T) {
+			model := parsed(t, `emod = 1
+
+model "Library Lending" {
+}
+
+context "Lending" {
+  aggregate "Loan" {
+    invariants {
+      OneCopyPerLoan      = "A copy is on loan to at most one member at one time"
+      FiveCopiesPerMember = "A member holds at most five copies at one time"
+    }
+
+    slice "Borrow Copy" {
+      command "BorrowCopy" {
+      }
+
+      command "RenewLoan" {
+      }
+
+      command "ReturnCopy" {
+      }
+
+      flow = <<-FLOW
+        command -> rejected: ReturnCopy -> OneCopyPerLoan
+      FLOW
+
+      spec "renews a loan" {
+        when = RenewLoan
+        then = [LoanRenewed]
+      }
+    }
+  }
+}
+`, "lending.emod")
+
+			require.Equal(t, []gapRecord{
+				{
+					Kind:       specs.RejectionWithoutSpec,
+					Slice:      "Borrow Copy",
+					Command:    "ReturnCopy",
+					Invariants: []string{"OneCopyPerLoan"},
+					Findings: []string{
+						`lending.emod:24: [flow/rejection-without-spec] command "ReturnCopy" can be rejected by invariant "OneCopyPerLoan", but no spec on this slice exercises that rejection`,
+					},
+				},
+				{
+					Kind:       specs.InvariantNeverExercised,
+					Slice:      "Borrow Copy",
+					Command:    "BorrowCopy",
+					Invariants: []string{"FiveCopiesPerMember"},
+					Findings: []string{
+						`lending.emod:10: [spec/invariant-never-exercised] invariant "FiveCopiesPerMember" in aggregate "Loan" is not referenced by any rejection`,
+					},
+				},
+				{
+					Kind:       specs.NoRejectionPath,
+					Slice:      "Borrow Copy",
+					Command:    "RenewLoan",
+					Invariants: []string{"OneCopyPerLoan", "FiveCopiesPerMember"},
+					Findings: []string{
+						`lending.emod:17: [spec/no-rejection-path] command "RenewLoan" is exercised by specs but none states a rejection`,
+					},
+				},
+			}, recordsOf(specs.Gaps(model)))
+		})
+	})
+}
+
+func linesOf(diagnostics []*diagnostic.Entry) []string {
+	var lines []string
+	for _, d := range diagnostics {
+		lines = append(lines, d.String())
+	}
+
+	return lines
 }
 
 type gapRecord struct {

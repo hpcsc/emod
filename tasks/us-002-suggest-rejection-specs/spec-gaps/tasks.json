@@ -85,7 +85,7 @@
     },
     {
       "n": 4,
-      "done": false,
+      "done": true,
       "title": "Find a gap for each command whose specs state no rejection, in a scope with an invariant",
       "language": "Go",
       "testable": true,
