@@ -82,8 +82,8 @@ function mount(store, service) {
   panel.appendChild(header);
   const whereModelSourceGoes = element('p', { className: 'ai-panel-model-source' });
   panel.appendChild(whereModelSourceGoes);
-  const chat = AIChat.mount(panel, store, function(request) {
-    return editAfterStatus(service, request);
+  const chat = AIChat.mount(panel, store, function(request, signal) {
+    return editAfterStatus(service, request, signal);
   }, service.setUndoAvailable);
   row.appendChild(panel);
 
@@ -101,16 +101,17 @@ function mount(store, service) {
   };
 }
 
-function editAfterStatus(service, request) {
+function editAfterStatus(service, request, signal) {
   return service.status().then(function(status) {
     showStatus(status);
+    signal.throwIfAborted();
     if (!configured(status)) {
       return { error: status.error || 'AI is not configured, so the instruction was not sent.' };
     }
     mounted.callSent = true;
     showWhereModelSourceGoes(status);
 
-    return service.edit(request).then(function(answer) {
+    return service.edit(request, signal).then(function(answer) {
       addTokens(answer.usage);
 
       return answer;

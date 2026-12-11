@@ -1708,6 +1708,96 @@ describe('a Send in the AI panel', () => {
     expect(chatLines()).toEqual(['the shell did not answer the edit']);
   });
 
+  describe('cancel', () => {
+    function heldAnswer() {
+      let release;
+      const promise = new Promise((resolve) => { release = resolve; });
+
+      return { promise: promise, release: release };
+    }
+
+    function cancelsOf(binding) {
+      return stub.calls.filter((call) => call[0] === 'CancelCall' && call[1] === binding).length;
+    }
+
+    function clickInPanel(name) {
+      [...document.querySelectorAll('aside button')].find((button) => button.textContent === name).click();
+    }
+
+    function proposalWithNotes(notes) {
+      return JSON.stringify({ source: HOTEL_SOURCE, diff: '', changes: [], added: [], removed: [], converged: true, attempts: 1, notes: notes, usage: { input_tokens: 14210, output_tokens: 5120 } });
+    }
+
+    it('a Cancel cancels the held AIService.Edit once, and its answer released after it shows nothing and adds no tokens to the session', async () => {
+      const edit = heldAnswer();
+      stub.answers.Edit = edit.promise;
+      sendInstruction('Add a context for billing');
+      await flush();
+
+      clickInPanel('Cancel');
+      await flush();
+      edit.release(proposalWithNotes('The stopped call answered.'));
+      await flush();
+
+      expect({
+        cancels: cancelsOf('Edit'),
+        chat: chatLines(),
+        tokens: panelLines().filter((line) => line.startsWith('This session')),
+        answerShown: document.querySelector('aside').textContent.includes('The stopped call answered.'),
+      }).toEqual({ cancels: 1, chat: [expect.stringMatching(/stopped/i)], tokens: [], answerShown: false });
+    });
+
+    it('a Cancel while the panel waits on AIService.Status sends no AIService.Edit, and the panel keeps the statement about the host for the next call', async () => {
+      const status = heldAnswer();
+      stub.answers.Status = status.promise;
+      sendInstruction('Add a context for billing');
+      await flush();
+
+      clickInPanel('Cancel');
+      status.release(JSON.stringify(configuredStatus()));
+      await flush();
+      await requestPanel();
+      await requestPanel();
+
+      expect({ edits: sentToEdit(), cancels: cancelsOf('Edit'), statement: panelLines().includes('Each AI call sends the model source to localhost:11434.') }).toEqual({
+        edits: [],
+        cancels: 0,
+        statement: true,
+      });
+    });
+
+    it('a Send after a Cancel sends a new AIService.Edit while the cancelled call is still held, and its answer shows', async () => {
+      const first = heldAnswer();
+      stub.answers.Edit = first.promise;
+      sendInstruction('Add a context for billing');
+      await flush();
+      clickInPanel('Cancel');
+
+      stub.answers.Edit = proposalWithNotes('The second call answered.');
+      clickInPanel('Send');
+      await flush();
+      first.release(proposalWithNotes('The stopped call answered.'));
+      await flush();
+
+      const shown = document.querySelector('aside').textContent;
+      expect({ edits: sentToEdit().map((request) => request.call_number), second: shown.includes('The second call answered.'), stopped: shown.includes('The stopped call answered.') }).toEqual({
+        edits: [1, 2],
+        second: true,
+        stopped: false,
+      });
+    });
+
+    it('a call that ends with its answer is not cancelled, also by an Escape in the panel after it', async () => {
+      sendInstruction('Add a context for billing');
+      await flush();
+
+      document.querySelector('aside textarea').dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+      await flush();
+
+      expect({ edits: sentToEdit().length, cancels: cancelsOf('Edit') }).toEqual({ edits: 1, cancels: 0 });
+    });
+  });
+
   describe('the status before the call', () => {
     it('after the config file changes to another host, asks for the status before AIService.Edit, and the header names the new host when the request leaves', async () => {
       const edit = stub.AIService.Edit;
@@ -2236,6 +2326,63 @@ describe('the shell asking for the AI settings', () => {
       await flush();
 
       expect(dialogs()[0].textContent).toContain('the shell did not answer the check');
+    });
+
+    describe('cancel', () => {
+      function heldCheck() {
+        let release;
+        stub.answers.CheckSettings = new Promise((resolve) => { release = resolve; });
+
+        return release;
+      }
+
+      function checkCancels() {
+        return stub.calls.filter((call) => call[0] === 'CancelCall' && call[1] === 'CheckSettings').length;
+      }
+
+      it('Cancel cancels the held AIService.CheckSettings once, and the answer released after it shows nothing', async () => {
+        stub.answers.Settings = JSON.stringify(settingsAnswer('llama3.1'));
+        const release = heldCheck();
+        await requestSettings();
+        buttonNamed('Check').click();
+        await flush();
+
+        buttonNamed('Cancel').click();
+        release(JSON.stringify({ text: 'Hello from the stopped check.', input_tokens: 5, output_tokens: 2 }));
+        await flush();
+
+        expect({ cancels: checkCancels(), text: dialogs()[0].textContent }).toEqual({ cancels: 1, text: expect.stringMatching(/check stopped/i) });
+        expect(dialogs()[0].textContent).not.toContain('Hello from the stopped check.');
+      });
+
+      it.each([
+        ['Close', () => buttonNamed('Close').click()],
+        ['Escape', () => document.activeElement.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))],
+      ])('a close of the dialog with %s cancels the held AIService.CheckSettings once', async (_, closeDialog) => {
+        stub.answers.Settings = JSON.stringify(settingsAnswer('llama3.1'));
+        heldCheck();
+        await requestSettings();
+        buttonNamed('Check').click();
+        await flush();
+
+        closeDialog();
+        await flush();
+
+        expect({ cancels: checkCancels(), dialogs: dialogs().length }).toEqual({ cancels: 1, dialogs: 0 });
+      });
+
+      it('a check that ends with its answer is not cancelled, also by a close of the dialog after it', async () => {
+        stub.answers.Settings = JSON.stringify(settingsAnswer('llama3.1'));
+        stub.answers.CheckSettings = JSON.stringify({ text: 'Hello there, friend.', input_tokens: 1207, output_tokens: 38 });
+        await requestSettings();
+        buttonNamed('Check').click();
+        await flush();
+
+        buttonNamed('Close').click();
+        await flush();
+
+        expect({ checks: sentTo('CheckSettings').length, cancels: checkCancels() }).toEqual({ checks: 1, cancels: 0 });
+      });
     });
 
     describe('the AI panel', () => {

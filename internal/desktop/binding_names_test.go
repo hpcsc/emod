@@ -35,25 +35,35 @@ func TestBindingNames(t *testing.T) {
 	}
 }
 
+func exportedMethodsOnReceiver(t *testing.T, receiver string) []string {
+	t.Helper()
+
+	var methods []string
+	for _, path := range packageSourceFiles(t) {
+		methods = append(methods, exportedMethodsOn(t, path, receiver)...)
+	}
+	sort.Strings(methods)
+
+	return methods
+}
+
 // Every non-test file in the package, unioned: the convention is that a type and
 // its methods live in one file, and scanning them all means a method that broke
 // that convention still counts here rather than silently losing its guard.
-func exportedMethodsOnReceiver(t *testing.T, receiver string) []string {
+func packageSourceFiles(t *testing.T) []string {
 	t.Helper()
 
 	entries, err := os.ReadDir(".")
 	require.NoError(t, err)
 
-	var methods []string
+	var paths []string
 	for _, entry := range entries {
-		if !strings.HasSuffix(entry.Name(), ".go") || strings.HasSuffix(entry.Name(), "_test.go") {
-			continue
+		if strings.HasSuffix(entry.Name(), ".go") && !strings.HasSuffix(entry.Name(), "_test.go") {
+			paths = append(paths, entry.Name())
 		}
-		methods = append(methods, exportedMethodsOn(t, entry.Name(), receiver)...)
 	}
-	sort.Strings(methods)
 
-	return methods
+	return paths
 }
 
 // Importing a service in the frontend and registering it with the app are two

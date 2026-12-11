@@ -57,11 +57,13 @@ function recordingService(editAnswer, statusAnswer) {
     editAnswer: editAnswer,
     statusAnswer: statusAnswer || configuredStatus(),
     headerAtEdit: [],
+    signals: [],
     undoAvailable: [],
     status: () => Promise.resolve(service.statusAnswer),
     setUndoAvailable: (available) => { service.undoAvailable.push(available); },
-    edit: (request) => {
+    edit: (request, signal) => {
       edits.push(request);
+      service.signals.push(signal);
       service.headerAtEdit.push(headerLines());
 
       return service.editAnswer instanceof Promise ? service.editAnswer : Promise.resolve(service.editAnswer);
@@ -532,6 +534,39 @@ describe('the AI panel', () => {
 
       expect(afterRefusal).toEqual({ open: false, edits: 0 });
       expect(panelLines()).toContain('Each AI call sends the model source to localhost:11434.');
+    });
+
+    it('a Cancel while the panel waits on the status sends no request, and keeps the statement for the next call', async () => {
+      const service = recordingService(proposalAnswer());
+      openPanel(service);
+      let release;
+      service.statusAnswer = new Promise((resolve) => { release = resolve; });
+      sendInstruction('A guest can extend a hold once, by one more day');
+      await flush();
+
+      [...panels()[0].querySelectorAll('button')].find((button) => button.textContent === 'Cancel').click();
+      release(configuredStatus());
+      await flush();
+      AIPanel.showStatus(configuredStatus());
+
+      expect({ edits: service.edits.length, open: isOpen() }).toEqual({ edits: 0, open: true });
+      expect(panelLines()).toContain('Each AI call sends the model source to localhost:11434.');
+    });
+
+    it('the edit of the service gets the signal of the call, which a Cancel after the status aborts', async () => {
+      const service = recordingService(new Promise(() => {}));
+      openPanel(service);
+      sendInstruction('A guest can extend a hold once, by one more day');
+      await flush();
+      const abortedBeforeCancel = service.signals[0].aborted;
+
+      [...panels()[0].querySelectorAll('button')].find((button) => button.textContent === 'Cancel').click();
+
+      expect({ edits: service.edits.length, abortedBeforeCancel: abortedBeforeCancel, abortedAfterCancel: service.signals[0].aborted }).toEqual({
+        edits: 1,
+        abortedBeforeCancel: false,
+        abortedAfterCancel: true,
+      });
     });
 
     it('a status that holds an error sends no request, and closes the panel', async () => {

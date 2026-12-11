@@ -316,22 +316,22 @@ methods whose first parameter is `context.Context`, and requires `platform.deskt
 only through that function. In the built app, a Cancel then ends the request at the provider.
 
 **Acceptance Criteria:**
-- [ ] In the desktop platform, with `AIService.Edit` held, a Cancel in the mounted panel cancels that binding
+- [x] In the desktop platform, with `AIService.Edit` held, a Cancel in the mounted panel cancels that binding
   call once; the answer released after it shows nothing in the panel and adds no tokens to the session.
-- [ ] A Cancel while the panel waits on `AIService.Status` sends no `AIService.Edit`, and the panel keeps the
+- [x] A Cancel while the panel waits on `AIService.Status` sends no `AIService.Edit`, and the panel keeps the
   statement about the host for the next call.
-- [ ] A Send after a Cancel sends a new `AIService.Edit` while the cancelled call is still held, and its
+- [x] A Send after a Cancel sends a new `AIService.Edit` while the cancelled call is still held, and its
   answer shows.
-- [ ] With `AIService.CheckSettings` held, a Cancel in the settings dialog cancels that binding call once,
+- [x] With `AIService.CheckSettings` held, a Cancel in the settings dialog cancels that binding call once,
   and so does a close of the dialog.
-- [ ] The request that `AIService.Edit` and `AIService.CheckSettings` get holds the same keys as before: the
+- [x] The request that `AIService.Edit` and `AIService.CheckSettings` get holds the same keys as before: the
   signal is not in the JSON.
-- [ ] A call that ends with its answer is not cancelled.
-- [ ] `TestCancellableCalls` finds `CheckSettings` and `Edit` among the methods that take `context.Context`
+- [x] A call that ends with its answer is not cancelled.
+- [x] `TestCancellableCalls` finds `CheckSettings` and `Edit` among the methods that take `context.Context`
   first, reading every non-test file of `internal/desktop`, and fails with the name of the method when
   `platform.desktop.js` calls either of them other than through the function that cancels it on an abort.
-- [ ] `TestBindingNames` and `TestServiceWireKeys` pass.
-- [ ] In the built app, with a stand-in OpenAI chat server on port 11434 that holds each request and logs when
+- [x] `TestBindingNames` and `TestServiceWireKeys` pass.
+- [x] In the built app, with a stand-in OpenAI chat server on port 11434 that holds each request and logs when
   the client closes one, and a model opened through `file:open-recent-requested`: a Send and then Cancel show
   the line that the call stopped, the source panel keeps its text, and the server logs the request closed by
   the client; Escape in the instruction field does the same for the next call; a Send right after a Cancel

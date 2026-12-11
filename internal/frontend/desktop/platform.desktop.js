@@ -566,8 +566,8 @@ const aiPanelService = {
   status: function() {
     return answerOf(AIService.Status());
   },
-  edit: function(request) {
-    return answerOf(AIService.Edit(JSON.stringify(request)));
+  edit: function(request, signal) {
+    return answerOf(cancelOnAbort(AIService.Edit(JSON.stringify(request)), signal));
   },
   setUndoAvailable: function(available) {
     return undoAvailableInShell.tell(available);
@@ -607,8 +607,14 @@ function answerOf(call) {
   });
 }
 
-function checkSettings(values) {
-  return AIService.CheckSettings(JSON.stringify(values)).then(function(raw) {
+function cancelOnAbort(call, signal) {
+  signal.addEventListener('abort', function() { call.cancel(); });
+
+  return call;
+}
+
+function checkSettings(values, signal) {
+  return cancelOnAbort(AIService.CheckSettings(JSON.stringify(values)), signal).then(function(raw) {
     const checked = JSON.parse(raw);
     if (checked.error) {
       throw new Error(checked.error);

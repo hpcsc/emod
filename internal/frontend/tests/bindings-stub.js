@@ -101,6 +101,23 @@ export const OpenFileWatch = {
 
 export const undoAvailableLanded = [];
 
+// Wails rejects a cancelled binding call at once and drops its late answer.
+function cancellableCall(name, arg) {
+  calls.push([name, arg]);
+  const answer = answers[name];
+  let rejectCall;
+  const call = new Promise((resolve, reject) => {
+    rejectCall = reject;
+    (answer instanceof Error ? Promise.reject(answer) : Promise.resolve(answer)).then(resolve, reject);
+  });
+  call.cancel = () => {
+    calls.push(['CancelCall', name]);
+    rejectCall(new Error('the binding call was cancelled'));
+  };
+
+  return call;
+}
+
 export const AIService = {
   SetUndoAvailable: (available) => {
     calls.push(['SetUndoAvailable', available]);
@@ -124,10 +141,7 @@ export const AIService = {
     calls.push(['Status']);
     return answers.Status instanceof Error ? Promise.reject(answers.Status) : Promise.resolve(answers.Status);
   },
-  CheckSettings: (arg) => {
-    calls.push(['CheckSettings', arg]);
-    return answers.CheckSettings instanceof Error ? Promise.reject(answers.CheckSettings) : Promise.resolve(answers.CheckSettings);
-  },
+  CheckSettings: (arg) => cancellableCall('CheckSettings', arg),
   APIKeySource: (arg) => {
     calls.push(['APIKeySource', arg]);
     return answers.APIKeySource instanceof Error ? Promise.reject(answers.APIKeySource) : Promise.resolve(answers.APIKeySource);
@@ -136,8 +150,5 @@ export const AIService = {
     calls.push(['ClearAPIKey', arg]);
     return answers.ClearAPIKey instanceof Error ? Promise.reject(answers.ClearAPIKey) : Promise.resolve(answers.ClearAPIKey);
   },
-  Edit: (arg) => {
-    calls.push(['Edit', arg]);
-    return answers.Edit instanceof Error ? Promise.reject(answers.Edit) : Promise.resolve(answers.Edit);
-  },
+  Edit: (arg) => cancellableCall('Edit', arg),
 };
