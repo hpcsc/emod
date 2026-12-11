@@ -8,6 +8,16 @@ const STYLE = `
   gap: 6px;
   margin-top: 12px;
 }
+.ai-chat-mode {
+  display: flex;
+  gap: 12px;
+}
+.ai-chat-mode label {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  cursor: pointer;
+}
 .ai-chat textarea {
   box-sizing: border-box;
   width: 100%;
@@ -78,7 +88,8 @@ const STYLE = `
   margin: 0;
   color: #555;
 }
-.ai-chat-notes {
+.ai-chat-notes,
+.ai-chat-answer {
   margin: 0;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
@@ -141,16 +152,36 @@ const STYLE = `
 
 const DIFF_LINE_KINDS = { '@': 'hunk', '+': 'added', '-': 'removed', '\\': 'no-newline' };
 
-function mount(container, store, edit, setUndoAvailable) {
+const CHANGE_MODE = {
+  label: 'Change',
+  fieldName: 'Instruction',
+  placeholder: 'Describe the change to the model. Cmd-Enter or Ctrl-Enter sends it.',
+};
+
+const ASK_MODE = {
+  label: 'Ask',
+  fieldName: 'Question',
+  placeholder: 'Ask a question about the model. Cmd-Enter or Ctrl-Enter sends it.',
+};
+
+function mount(container, store, edit, setUndoAvailable, ask) {
   const chat = element('div', { className: 'ai-chat' });
   chat.appendChild(element('style', { textContent: STYLE }));
 
-  const instructionField = element('textarea', {
-    rows: 4,
-    placeholder: 'Describe the change to the model. Cmd-Enter or Ctrl-Enter sends it.',
+  let mode = CHANGE_MODE;
+  const modeControl = element('div', { className: 'ai-chat-mode' });
+  modeControl.setAttribute('role', 'radiogroup');
+  modeControl.setAttribute('aria-label', 'Mode');
+  [CHANGE_MODE, ASK_MODE].forEach(function(offeredMode) {
+    const option = modeOption(offeredMode, offeredMode === mode);
+    option.input.addEventListener('change', function() { switchMode(offeredMode); });
+    modeControl.appendChild(option.label);
   });
-  instructionField.setAttribute('aria-label', 'Instruction');
-  chat.appendChild(instructionField);
+  chat.appendChild(modeControl);
+
+  const inputField = element('textarea', { rows: 4 });
+  chat.appendChild(inputField);
+  switchMode(mode);
 
   const actions = element('div', { className: 'ai-chat-actions' });
   const sendButton = element('button', { type: 'button', textContent: 'Send', disabled: true });
@@ -176,16 +207,17 @@ function mount(container, store, edit, setUndoAvailable) {
   let latestCall = null;
   let shownAttempts = null;
   let shownProposal = null;
+  let shownAnswer = null;
   const acceptedProposals = acceptedProposalsOf(store);
 
-  instructionField.addEventListener('input', showWhichButtonsAreOn);
-  instructionField.addEventListener('keydown', function(event) {
+  inputField.addEventListener('input', showWhichButtonsAreOn);
+  inputField.addEventListener('keydown', function(event) {
     if (event.key === 'Enter' && (event.metaKey || event.ctrlKey)) {
       event.preventDefault();
-      sendTypedInstruction();
+      sendTyped();
     }
   });
-  sendButton.addEventListener('click', focusCancelAfter(sendTypedInstruction));
+  sendButton.addEventListener('click', focusCancelAfter(sendTyped));
   cancelButton.addEventListener('click', stopRunningCall);
   container.addEventListener('keydown', function(event) {
     if (event.key === 'Escape' && runningCall) {
@@ -206,8 +238,14 @@ function mount(container, store, edit, setUndoAvailable) {
     };
   }
 
+  function switchMode(nextMode) {
+    mode = nextMode;
+    inputField.placeholder = mode.placeholder;
+    inputField.setAttribute('aria-label', mode.fieldName);
+  }
+
   function canSend() {
-    return !runningCall && !diagramEditUnresolved() && instructionField.value.trim() !== '';
+    return !runningCall && !diagramEditUnresolved() && inputField.value.trim() !== '';
   }
 
   function diagramEditUnresolved() {
@@ -275,11 +313,14 @@ function mount(container, store, edit, setUndoAvailable) {
     tellUndoAvailable();
   }
 
-  function sendTypedInstruction() {
+  function sendTyped() {
     if (!canSend()) {
       return undefined;
     }
-    return send(instructionField.value);
+    if (mode === ASK_MODE) {
+      return sendQuestion(inputField.value);
+    }
+    return sendInstruction(inputField.value);
   }
 
   function focusCancelAfter(sendFrom) {
@@ -289,23 +330,34 @@ function mount(container, store, edit, setUndoAvailable) {
     };
   }
 
-  function send(instruction) {
-    removeProposal();
+  function sendInstruction(instruction) {
+    removeResult();
     removeAttempts();
     const call = { number: ++lastCallNumber, instruction: instruction, source: store.dom.sourceInput.value, file: store.currentFile, focus: selectedFocus() };
     latestCall = call;
 
-    return runCall(call, function(signal) {
-      return edit(requestOf(call), signal);
+    return runCall(call, 'The model is working on the instruction…', function(signal) {
+      return edit(editRequestOf(call), signal);
     }, showProposal);
   }
 
-  function runCall(call, start, showAnswer) {
+  function sendQuestion(question) {
+    removeResult();
+    removeAttempts();
+    const call = { question: question, source: store.dom.sourceInput.value, file: store.currentFile };
+    latestCall = call;
+
+    return runCall(call, 'The model is working on the question…', function(signal) {
+      return ask(askRequestOf(call), signal);
+    }, showAnswer);
+  }
+
+  function runCall(call, workingLine, start, showResult) {
     call.controller = new AbortController();
     runningCall = call;
     actions.appendChild(cancelButton);
     showWhichButtonsAreOn();
-    showCallState('ai-chat-running', 'The model is working on the instruction…');
+    showCallState('ai-chat-running', workingLine);
 
     function ifRunning(follow) {
       return function(value) {
@@ -317,12 +369,12 @@ function mount(container, store, edit, setUndoAvailable) {
 
     return new Promise(function(resolve) {
       resolve(start(call.controller.signal));
-    }).then(ifRunning(function(answer) {
-      if (answer.error) {
-        showCallState('ai-chat-error', answer.error);
+    }).then(ifRunning(function(result) {
+      if (result.error) {
+        showCallState('ai-chat-error', result.error);
         return;
       }
-      showAnswer(answer);
+      showResult(result);
       removeCallState();
     }), ifRunning(function(err) {
       showCallState('ai-chat-error', err.message || String(err));
@@ -344,17 +396,25 @@ function mount(container, store, edit, setUndoAvailable) {
     cancelButton.remove();
     showWhichButtonsAreOn();
     if (cancelHadFocus) {
-      instructionField.focus();
+      inputField.focus();
     }
   }
 
-  function requestOf(call) {
+  function editRequestOf(call) {
     return {
       call_number: call.number,
       instruction: call.instruction,
       source: call.source,
       filename: call.file ? call.file.name : undefined,
       focus: call.focus,
+    };
+  }
+
+  function askRequestOf(call) {
+    return {
+      question: call.question,
+      source: call.source,
+      filename: call.file ? call.file.name : undefined,
     };
   }
 
@@ -389,6 +449,11 @@ function mount(container, store, edit, setUndoAvailable) {
     chat.appendChild(shownProposal.view);
   }
 
+  function showAnswer(answer) {
+    shownAnswer = answerView(answer);
+    chat.appendChild(shownAnswer);
+  }
+
   function acceptProposal(proposal) {
     if (diagramEditUnresolved() || shownProposalOutOfDate()) {
       showWhichButtonsAreOn();
@@ -420,7 +485,15 @@ function mount(container, store, edit, setUndoAvailable) {
   }
 
   function sendAgain() {
-    if (!diagramEditUnresolved()) send(latestCall.instruction);
+    if (!diagramEditUnresolved()) sendInstruction(latestCall.instruction);
+  }
+
+  function removeResult() {
+    removeProposal();
+    if (shownAnswer) {
+      shownAnswer.remove();
+      shownAnswer = null;
+    }
   }
 
   function removeProposal() {
@@ -539,6 +612,23 @@ function proposalView(proposal, focus, decisions) {
   return { view: view, decisionRow: decisionRow, acceptButton: acceptButton, tryAgainButton: tryAgainButton };
 }
 
+function answerView(answer) {
+  const view = element('div');
+  view.appendChild(element('h3', { textContent: 'Answer' }));
+  if (answer.parts.every(function(part) { return part.text.trim() === ''; })) {
+    view.appendChild(element('p', { textContent: 'The model gave no answer.' }));
+    return view;
+  }
+
+  const text = element('p', { className: 'ai-chat-answer' });
+  answer.parts.forEach(function(part) {
+    text.appendChild(document.createTextNode(part.text));
+  });
+  view.appendChild(text);
+
+  return view;
+}
+
 function changesHeading(changes, focus) {
   if (!focus || changes.length === 0) {
     return 'Changes';
@@ -599,6 +689,15 @@ function acceptLabel(newFindings) {
   }
 
   return 'Accept with ' + newFindings + (newFindings === 1 ? ' new finding' : ' new findings');
+}
+
+function modeOption(mode, checked) {
+  const input = element('input', { type: 'radio', name: 'ai-chat-mode', checked: checked });
+  const label = element('label');
+  label.appendChild(input);
+  label.appendChild(document.createTextNode(mode.label));
+
+  return { label: label, input: input };
 }
 
 function button(name, onClick) {

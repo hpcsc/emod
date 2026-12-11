@@ -159,22 +159,22 @@ emits no `ai:apply` and changes nothing that a change by instruction changes. Se
 the rule of the change mode.
 
 **Acceptance Criteria:**
-- [ ] At its mount the chat is in the change mode, and a Send sends an edit as it does today.
-- [ ] In the ask mode, Send, Cmd-Enter and Ctrl-Enter send `{ question, source, filename }` to the ask
+- [x] At its mount the chat is in the change mode, and a Send sends an edit as it does today.
+- [x] In the ask mode, Send, Cmd-Enter and Ctrl-Enter send `{ question, source, filename }` to the ask
   function, with the text that the source panel holds at the Send, and send no edit.
-- [ ] While a question runs, the chat shows Cancel and the line that the model works; Cancel and Escape in
+- [x] While a question runs, the chat shows Cancel and the line that the model works; Cancel and Escape in
   the panel stop it as they stop a change, and the answer of a stopped question shows nothing.
-- [ ] The answer shows the text of its parts in order under its heading, with no Accept, Reject, check or diff;
+- [x] The answer shows the text of its parts in order under its heading, with no Accept, Reject, check or diff;
   an answer with no part shows the line that the model gave no answer; an error envelope and a rejected call
   show their error.
-- [ ] After a question and its answer, the source panel holds the text that it held before the Send, no
+- [x] After a question and its answer, the source panel holds the text that it held before the Send, no
   `ai:apply` was emitted, and the last answer that the chat told about Undo is the one that it told before the
   Send.
-- [ ] A question removes a proposal that the chat shows, and a change removes an answer that the chat shows.
+- [x] A question removes a proposal that the chat shows, and a change removes an answer that the chat shows.
   A switch of the mode keeps the result shown and the call that runs.
-- [ ] In the ask mode, Send is off while a call runs, with an empty field, and while the diagram holds an edit
+- [x] In the ask mode, Send is off while a call runs, with an empty field, and while the diagram holds an edit
   that the source panel does not hold.
-- [ ] `TestServiceWireKeys` fails when the chat reads a field of an answer or of a part that `ai_service.go`
+- [x] `TestServiceWireKeys` fails when the chat reads a field of an answer or of a part that `ai_service.go`
   does not write.
 
 **Affected Files/Modules:**

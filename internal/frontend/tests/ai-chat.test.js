@@ -51,6 +51,23 @@ function heldEdit() {
   return { requests: requests, edit: edit, release: (answer) => release(answer) };
 }
 
+function heldCalls() {
+  const calls = [];
+  const start = (request, signal) => new Promise((resolve, reject) => {
+    calls.push({ request: request, signal: signal, resolve: resolve, reject: reject });
+  });
+
+  return { calls: calls, edit: start, ask: start };
+}
+
+function cancelButton() {
+  return [...chatIn().querySelectorAll('button')].find((button) => button.textContent === 'Cancel');
+}
+
+function pressEscapeIn(target) {
+  return target.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+}
+
 function chatIn() {
   return document.getElementById('chat-container');
 }
@@ -416,23 +433,6 @@ describe('the chat of the AI panel', () => {
   });
 
   describe('cancel', () => {
-    function heldCalls() {
-      const calls = [];
-      const edit = (request, signal) => new Promise((resolve, reject) => {
-        calls.push({ request: request, signal: signal, resolve: resolve, reject: reject });
-      });
-
-      return { calls: calls, edit: edit };
-    }
-
-    function cancelButton() {
-      return [...chatIn().querySelectorAll('button')].find((button) => button.textContent === 'Cancel');
-    }
-
-    function pressEscapeIn(target) {
-      return target.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
-    }
-
     function documentKeys() {
       const heard = [];
       const hear = (event) => heard.push(event.key);
@@ -2025,6 +2025,474 @@ describe('the chat of the AI panel', () => {
         unhandled: 0,
         lines: [expect.stringMatching(/cannot show/)],
         send: false,
+      });
+    });
+  });
+
+  describe('the ask mode', () => {
+    const WHERE_IS_A_ROOM_HELD = 'Which command holds a room, and what does it record?';
+
+    const ROOM_HELD_ANSWER = {
+      parts: [
+        { text: 'A guest holds a room with ', kind: '', name: '', in_model: false },
+        { text: 'HoldRoom', kind: 'command', name: 'HoldRoom', in_model: true },
+        { text: ', and the hold records ', kind: '', name: '', in_model: false },
+        { text: 'RoomHeld', kind: 'event', name: 'RoomHeld', in_model: true },
+        { text: '.\n\nNothing else records a hold.', kind: '', name: '', in_model: false },
+      ],
+      usage: { input_tokens: 3120, output_tokens: 240 },
+    };
+
+    const ROOM_HELD_ANSWER_TEXT = 'A guest holds a room with HoldRoom, and the hold records RoomHeld.\n\nNothing else records a hold.';
+
+    function recordingAsk(answer) {
+      const requests = [];
+      const signals = [];
+      const ask = (request, signal) => {
+        requests.push(request);
+        signals.push(signal);
+
+        return answer instanceof Error ? Promise.reject(answer) : Promise.resolve(answer);
+      };
+
+      return { requests: requests, signals: signals, ask: ask };
+    }
+
+    function modeOption(name) {
+      return [...chatIn().querySelectorAll('label')].find((label) => label.textContent === name).querySelector('input');
+    }
+
+    function switchTo(name) {
+      modeOption(name).click();
+    }
+
+    function checkedMode() {
+      return ['Change', 'Ask'].filter((name) => modeOption(name).checked);
+    }
+
+    function typeQuestion(text) {
+      typeInstruction(text);
+    }
+
+    function headings() {
+      return [...chatIn().querySelectorAll('h3')].map((heading) => heading.textContent);
+    }
+
+    function buttonNames() {
+      return [...chatIn().querySelectorAll('button')].map((shown) => shown.textContent);
+    }
+
+    function mountInAskMode(store, ask, edit, setUndoAvailable) {
+      const chat = AIChat.mount(chatIn(), store, edit || recordingEdit(hotelProposal()).edit, setUndoAvailable, ask);
+      switchTo('Ask');
+
+      return chat;
+    }
+
+    async function askFor(answer, store) {
+      const asked = recordingAsk(answer);
+      mountInAskMode(store || hotelStore(), asked.ask);
+      typeQuestion(WHERE_IS_A_ROOM_HELD);
+      sendButton().click();
+      await flush();
+
+      return asked;
+    }
+
+    async function askHeld(store) {
+      const held = heldCalls();
+      mountInAskMode(store || hotelStore(), held.ask);
+      typeQuestion(WHERE_IS_A_ROOM_HELD);
+      sendButton().click();
+      await flush();
+
+      return held;
+    }
+
+    describe('the mode', () => {
+      it('at its mount the chat is in the change mode, and Send sends an edit and no question', async () => {
+        const edited = recordingEdit(hotelProposal());
+        const asked = recordingAsk(ROOM_HELD_ANSWER);
+        AIChat.mount(chatIn(), hotelStore(), edited.edit, undefined, asked.ask);
+        const modeAtMount = checkedMode();
+        typeInstruction('Rename the model to Hotel Group');
+
+        sendButton().click();
+        await flush();
+
+        expect({ modeAtMount: modeAtMount, edits: edited.requests, questions: asked.requests }).toEqual({
+          modeAtMount: ['Change'],
+          edits: [{ call_number: 1, instruction: 'Rename the model to Hotel Group', source: HOTEL_SOURCE, filename: 'hotel.emod' }],
+          questions: [],
+        });
+      });
+
+      it('the field asks for a question in the ask mode, and for an instruction again in the change mode', () => {
+        AIChat.mount(chatIn(), hotelStore(), recordingEdit(hotelProposal()).edit, undefined, recordingAsk(ROOM_HELD_ANSWER).ask);
+        const fieldIn = () => ({ name: instructionField().getAttribute('aria-label'), placeholder: instructionField().placeholder });
+        const atMount = fieldIn();
+
+        switchTo('Ask');
+        const inAskMode = { mode: checkedMode(), field: fieldIn() };
+        switchTo('Change');
+
+        expect({ atMount: atMount, inAskMode: inAskMode, inChangeMode: { mode: checkedMode(), field: fieldIn() } }).toEqual({
+          atMount: { name: 'Instruction', placeholder: expect.stringMatching(/describe the change/i) },
+          inAskMode: { mode: ['Ask'], field: { name: 'Question', placeholder: expect.stringMatching(/ask a question/i) } },
+          inChangeMode: { mode: ['Change'], field: atMount },
+        });
+      });
+    });
+
+    describe('send', () => {
+      it.each([
+        ['Send', () => sendButton().click()],
+        ['Cmd-Enter', () => pressInInstruction('Enter', { metaKey: true })],
+        ['Ctrl-Enter', () => pressInInstruction('Enter', { ctrlKey: true })],
+      ])('%s sends the question, the text that the source panel holds at the Send and the name of the open file, with the signal of the call, and no edit', async (_, sendQuestion) => {
+        const store = hotelStore();
+        openDetailPanelOf(store, ROOM_HELD);
+        const edited = recordingEdit(hotelProposal());
+        const asked = recordingAsk(ROOM_HELD_ANSWER);
+        mountInAskMode(store, asked.ask, edited.edit);
+        typeQuestion(WHERE_IS_A_ROOM_HELD);
+        store.dom.sourceInput.value = TYPED_SOURCE;
+
+        sendQuestion();
+        await flush();
+
+        expect({ questions: asked.requests, signals: asked.signals.map((signal) => signal instanceof AbortSignal && !signal.aborted), edits: edited.requests }).toEqual({
+          questions: [{ question: WHERE_IS_A_ROOM_HELD, source: TYPED_SOURCE, filename: 'hotel.emod' }],
+          signals: [true],
+          edits: [],
+        });
+      });
+
+      it('a question about a model with no open file sends no file name', async () => {
+        const asked = await askFor(ROOM_HELD_ANSWER, pageStore(HOTEL_SOURCE, null));
+
+        expect(asked.requests.map((request) => ({ question: request.question, source: request.source, namesAFile: Boolean(request.filename) }))).toEqual([
+          { question: WHERE_IS_A_ROOM_HELD, source: HOTEL_SOURCE, namesAFile: false },
+        ]);
+      });
+
+      it('after the answer, Send asks the question again', async () => {
+        const asked = await askFor(ROOM_HELD_ANSWER);
+
+        sendButton().click();
+        await flush();
+
+        expect(asked.requests.map((request) => request.question)).toEqual([WHERE_IS_A_ROOM_HELD, WHERE_IS_A_ROOM_HELD]);
+      });
+    });
+
+    describe('a question that runs', () => {
+      it('while a question runs the chat shows Cancel and the line that the model works on the question, and Send is off', async () => {
+        await askHeld();
+
+        expect({ cancelShown: Boolean(cancelButton()), lines: chatLines(), sendOff: sendButton().disabled }).toEqual({
+          cancelShown: true,
+          lines: [expect.stringMatching(/model is working on the question/i)],
+          sendOff: true,
+        });
+      });
+
+      it.each([
+        ['Cancel', () => cancelButton().click()],
+        ['Escape in the panel', () => pressEscapeIn(instructionField())],
+      ])('%s stops a question: its signal aborts, and the chat says that the call stopped', async (_, stop) => {
+        const held = await askHeld();
+
+        stop();
+
+        expect({ aborted: held.calls[0].signal.aborted, lines: chatLines(), cancelShown: Boolean(cancelButton()), sendOff: sendButton().disabled }).toEqual({
+          aborted: true,
+          lines: [expect.stringMatching(/stopped/i)],
+          cancelShown: false,
+          sendOff: false,
+        });
+      });
+
+      it.each([
+        ['an answer', (call) => call.resolve(ROOM_HELD_ANSWER)],
+        ['an error', (call) => call.resolve({ error: 'the provider did not answer in 5m0s', usage: { input_tokens: 0, output_tokens: 0 } })],
+        ['a rejection', (call) => call.reject(new Error('the shell did not answer the question'))],
+      ])('a late %s of a stopped question shows nothing', async (_, answerLate) => {
+        const held = await askHeld();
+        cancelButton().click();
+
+        answerLate(held.calls[0]);
+        await flush();
+
+        expect({ lines: chatLines(), headings: headings() }).toEqual({ lines: [expect.stringMatching(/stopped/i)], headings: [] });
+      });
+
+      it('the signal of a question that ends with its answer is not aborted', async () => {
+        const held = await askHeld();
+
+        held.calls[0].resolve(ROOM_HELD_ANSWER);
+        await flush();
+
+        expect({ aborted: held.calls[0].signal.aborted, headings: headings() }).toEqual({ aborted: false, headings: ['Answer'] });
+      });
+    });
+
+    describe('the answer', () => {
+      it('shows the text of the parts in order under its heading, with no Accept, Reject, check or diff', async () => {
+        await askFor(ROOM_HELD_ANSWER);
+
+        expect({ headings: headings(), lines: chatLines(), buttons: buttonNames() }).toEqual({
+          headings: ['Answer'],
+          lines: [ROOM_HELD_ANSWER_TEXT],
+          buttons: ['Send'],
+        });
+      });
+
+      it('shows the text of the answer as text, also when it holds markup', async () => {
+        const markup = '<img src="x" onerror="window.injected = true"> & <b>bold</b>';
+
+        await askFor({ parts: [{ text: markup, kind: '', name: '', in_model: false }], usage: { input_tokens: 1, output_tokens: 1 } });
+
+        expect({ lines: chatLines(), markup: chatIn().querySelector('img, b') }).toEqual({ lines: [markup], markup: null });
+      });
+
+      it.each([
+        ['no part', []],
+        ['only text parts of white space', [{ text: '\n\n', kind: '', name: '', in_model: false }, { text: '  \n', kind: '', name: '', in_model: false }]],
+      ])('an answer with %s says that the model gave no answer', async (_, parts) => {
+        await askFor({ parts: parts, usage: { input_tokens: 3120, output_tokens: 0 } });
+
+        expect({ headings: headings(), lines: chatLines() }).toEqual({ headings: ['Answer'], lines: ['The model gave no answer.'] });
+      });
+
+      it('an answer with a text part of white space between two names shows its text', async () => {
+        await askFor({
+          parts: [
+            { text: 'RoomHeld', kind: 'event', name: 'RoomHeld', in_model: true },
+            { text: '\n', kind: '', name: '', in_model: false },
+            { text: 'HoldRoom', kind: 'command', name: 'HoldRoom', in_model: true },
+          ],
+          usage: { input_tokens: 3120, output_tokens: 12 },
+        });
+
+        expect(chatLines()).toEqual(['RoomHeld\nHoldRoom']);
+      });
+
+      it.each([
+        ['an error envelope', { error: 'an API key is required: set EMOD_AI_API_KEY or ANTHROPIC_API_KEY in the environment', usage: { input_tokens: 0, output_tokens: 0 } }, 'an API key is required: set EMOD_AI_API_KEY or ANTHROPIC_API_KEY in the environment'],
+        ['a rejected call', new Error('the shell did not answer the question'), 'the shell did not answer the question'],
+      ])('%s shows its error and no answer, and Send is on again', async (_, failure, error) => {
+        await askFor(failure);
+
+        expect({ lines: chatLines(), headings: headings(), sendOff: sendButton().disabled }).toEqual({ lines: [error], headings: [], sendOff: false });
+      });
+    });
+
+    describe('the text of the model', () => {
+      it('after a question and its answer the source panel holds its text from before the Send, no ai:apply is emitted, and the last answer that the chat told about Undo is the one from before the Send', async () => {
+        const store = hotelStore();
+        const told = [];
+        const asked = recordingAsk(ROOM_HELD_ANSWER);
+        AIChat.mount(chatIn(), store, recordingEdit(hotelProposal()).edit, (available) => told.push(available), asked.ask);
+        const applyToSourcePanel = (event) => writeSourcePanel(store, event.source);
+        bus.on('ai:apply', applyToSourcePanel);
+        onTestFinished(() => bus.off('ai:apply', applyToSourcePanel));
+        typeInstruction('Rename the model to Hotel Group');
+        sendButton().click();
+        await flush();
+        namedButton('Accept').click();
+        const toldBeforeSend = told[told.length - 1];
+        const toldCountBeforeSend = told.length;
+
+        switchTo('Ask');
+        typeQuestion(WHERE_IS_A_ROOM_HELD);
+        sendButton().click();
+        await flush();
+
+        expect({
+          source: store.dom.sourceInput.value,
+          file: store.currentFile.name,
+          applies: applies.map((applied) => applied.source),
+          toldBeforeSend: toldBeforeSend,
+          toldSinceSend: told.slice(toldCountBeforeSend),
+          lines: chatLines(),
+        }).toEqual({
+          source: HOTEL_GROUP_SOURCE,
+          file: 'hotel.emod',
+          applies: [HOTEL_GROUP_SOURCE],
+          toldBeforeSend: true,
+          toldSinceSend: [],
+          lines: [ROOM_HELD_ANSWER_TEXT],
+        });
+      });
+    });
+
+    describe('one result at a time', () => {
+      it('a question removes the proposal that the chat shows and the attempt lines of its call', async () => {
+        const held = heldCalls();
+        const chat = AIChat.mount(chatIn(), hotelStore(), held.edit, undefined, held.ask);
+        typeInstruction('A guest can extend a hold once, by one more day');
+        sendButton().click();
+        await flush();
+        chat.showAttempt({ call_number: 1, attempt: 1, max_attempts: 4, added: [] });
+        held.calls[0].resolve(hotelProposal());
+        await flush();
+        const beforeQuestion = headings();
+
+        switchTo('Ask');
+        typeQuestion(WHERE_IS_A_ROOM_HELD);
+        sendButton().click();
+        await flush();
+
+        expect({ beforeQuestion: beforeQuestion, shown: shownText(), buttons: buttonNames() }).toEqual({
+          beforeQuestion: ['Notes', 'Changes', 'Check', 'Diff'],
+          shown: [expect.stringMatching(/model is working on the question/i)],
+          buttons: ['Send', 'Cancel'],
+        });
+      });
+
+      it('a report of an earlier change that arrives while a question runs shows no attempt line', async () => {
+        const held = heldCalls();
+        const chat = AIChat.mount(chatIn(), hotelStore(), held.edit, undefined, held.ask);
+        typeInstruction('A guest can extend a hold once, by one more day');
+        sendButton().click();
+        await flush();
+        held.calls[0].resolve(hotelProposal());
+        await flush();
+        switchTo('Ask');
+        typeQuestion(WHERE_IS_A_ROOM_HELD);
+        sendButton().click();
+        await flush();
+
+        chat.showAttempt({ call_number: 1, attempt: 2, max_attempts: 4, added: [] });
+
+        expect(chatLines()).toEqual([expect.stringMatching(/model is working on the question/i)]);
+      });
+
+      it('a change removes the answer that the chat shows', async () => {
+        const held = heldCalls();
+        mountInAskMode(hotelStore(), recordingAsk(ROOM_HELD_ANSWER).ask, held.edit);
+        typeQuestion(WHERE_IS_A_ROOM_HELD);
+        sendButton().click();
+        await flush();
+        const beforeChange = headings();
+
+        switchTo('Change');
+        typeInstruction('Rename the model to Hotel Group');
+        sendButton().click();
+        await flush();
+
+        expect({ beforeChange: beforeChange, lines: chatLines(), headings: headings() }).toEqual({
+          beforeChange: ['Answer'],
+          lines: [expect.stringMatching(/model is working on the instruction/i)],
+          headings: [],
+        });
+      });
+
+      it('a switch to the ask mode keeps the proposal that the chat shows, with its Accept', async () => {
+        await sendFor(hotelProposal());
+
+        switchTo('Ask');
+
+        expect({ headings: headings(), accept: namedButton('Accept').disabled }).toEqual({ headings: ['Notes', 'Changes', 'Check', 'Diff'], accept: false });
+      });
+
+      it('a switch to the change mode keeps the answer that the chat shows', async () => {
+        await askFor(ROOM_HELD_ANSWER);
+
+        switchTo('Change');
+
+        expect({ headings: headings(), lines: chatLines() }).toEqual({ headings: ['Answer'], lines: [ROOM_HELD_ANSWER_TEXT] });
+      });
+
+      it('a switch of the mode while a question runs keeps the call: Cancel stays, the signal is not aborted, and the answer shows', async () => {
+        const held = await askHeld();
+
+        switchTo('Change');
+        const cancelShown = Boolean(cancelButton());
+        held.calls[0].resolve(ROOM_HELD_ANSWER);
+        await flush();
+
+        expect({ cancelShown: cancelShown, aborted: held.calls[0].signal.aborted, headings: headings(), lines: chatLines() }).toEqual({
+          cancelShown: true,
+          aborted: false,
+          headings: ['Answer'],
+          lines: [ROOM_HELD_ANSWER_TEXT],
+        });
+      });
+
+      it('a switch of the mode while a change runs keeps the call: Cancel stays, the signal is not aborted, and the proposal shows', async () => {
+        const held = heldCalls();
+        AIChat.mount(chatIn(), hotelStore(), held.edit, undefined, held.ask);
+        typeInstruction('Rename the model to Hotel Group');
+        sendButton().click();
+        await flush();
+
+        switchTo('Ask');
+        const cancelShown = Boolean(cancelButton());
+        held.calls[0].resolve(hotelProposal());
+        await flush();
+
+        expect({ cancelShown: cancelShown, aborted: held.calls[0].signal.aborted, headings: headings() }).toEqual({
+          cancelShown: true,
+          aborted: false,
+          headings: ['Notes', 'Changes', 'Check', 'Diff'],
+        });
+      });
+    });
+
+    describe('Send off', () => {
+      it('Send is off while a question runs, and a second Send, Cmd-Enter or Ctrl-Enter sends nothing', async () => {
+        const held = await askHeld();
+        const sendOff = sendButton().disabled;
+
+        sendButton().disabled = false;
+        sendButton().click();
+        pressInInstruction('Enter', { metaKey: true });
+        pressInInstruction('Enter', { ctrlKey: true });
+        await flush();
+
+        expect({ sendOff: sendOff, questions: held.calls.length }).toEqual({ sendOff: true, questions: 1 });
+      });
+
+      it('Send is off with an empty field or a field of spaces and new lines, and Send, Cmd-Enter and Ctrl-Enter send nothing', async () => {
+        const asked = recordingAsk(ROOM_HELD_ANSWER);
+        mountInAskMode(hotelStore(), asked.ask);
+        const emptyOff = sendButton().disabled;
+        typeQuestion('   \n  ');
+        const spacesOff = sendButton().disabled;
+
+        sendButton().disabled = false;
+        sendButton().click();
+        pressInInstruction('Enter', { metaKey: true });
+        pressInInstruction('Enter', { ctrlKey: true });
+        await flush();
+
+        expect({ emptyOff: emptyOff, spacesOff: spacesOff, questions: asked.requests }).toEqual({ emptyOff: true, spacesOff: true, questions: [] });
+      });
+
+      it.each([
+        ['an unapplied diagram edit', { unappliedDiagramEdit: true, conflict: false }],
+        ['a conflict', { unappliedDiagramEdit: false, conflict: true }],
+      ])('with %s Send is off, Send, Cmd-Enter and Ctrl-Enter send nothing, and the chat says to resolve the diagram edit first', async (_, state) => {
+        const store = hotelStore();
+        const asked = recordingAsk(ROOM_HELD_ANSWER);
+        mountInAskMode(store, asked.ask);
+        typeQuestion(WHERE_IS_A_ROOM_HELD);
+        showDiagramEdit(store, state);
+        const sendOff = sendButton().disabled;
+
+        sendButton().disabled = false;
+        sendButton().click();
+        pressInInstruction('Enter', { metaKey: true });
+        pressInInstruction('Enter', { ctrlKey: true });
+        await flush();
+
+        expect({ sendOff: sendOff, questions: asked.requests, notice: chatLines().some((line) => /resolve the diagram edit first/i.test(line)) }).toEqual({
+          sendOff: true,
+          questions: [],
+          notice: true,
+        });
       });
     });
   });

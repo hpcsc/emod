@@ -284,6 +284,26 @@ func TestServiceWireKeys(t *testing.T) {
 			"ai-chat.js reads a field of a report of an attempt that ai_service.go does not write")
 	})
 
+	t.Run("every field the chat reads off the answer of a question is a key the service writes", func(t *testing.T) {
+		written := jsonKeysWrittenFor(t, "ai_service.go", "answer")
+		read := fieldsReadBy(t, "../frontend/desktop/ai-chat.js", `\banswer`)
+
+		require.NotEmpty(t, written, "ai_service.go must tag the fields of the answer of a question it puts on the wire")
+		require.NotEmpty(t, read, "ai-chat.js must read the parts off the answer of a question")
+		require.Subset(t, written, read,
+			"ai-chat.js reads a field of the answer of a question that ai_service.go does not write")
+	})
+
+	t.Run("every field the chat reads off a part of an answer is a key the service writes", func(t *testing.T) {
+		written := jsonKeysWrittenFor(t, "ai_service.go", "answerPart")
+		read := fieldsReadBy(t, "../frontend/desktop/ai-chat.js", `\bpart`)
+
+		require.NotEmpty(t, written, "ai_service.go must tag the fields of a part of an answer it puts on the wire")
+		require.NotEmpty(t, read, "ai-chat.js must read the text off a part of an answer")
+		require.Subset(t, written, read,
+			"ai-chat.js reads a field of a part of an answer that ai_service.go does not write")
+	})
+
 	t.Run("every field the AI panel reads off the tokens of an edit is a key the service writes", func(t *testing.T) {
 		written := jsonKeysWrittenFor(t, "ai_service.go", "usage")
 		read := fieldsReadBy(t, "../frontend/desktop/ai-panel.js", `\busage`)

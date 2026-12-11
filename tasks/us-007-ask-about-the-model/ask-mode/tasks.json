@@ -5,7 +5,7 @@
   "tasks": [
     {
       "n": 1,
-      "done": false,
+      "done": true,
       "title": "Ask a question in the ask mode of the chat",
       "language": "JavaScript",
       "testable": true,
@@ -52,7 +52,9 @@
         "tasks/learnings.md:2238-2243",
         "tasks/learnings.md:2182-2187"
       ],
-      "depends_on": [1],
+      "depends_on": [
+        1
+      ],
       "affected_files": [
         "internal/frontend/desktop/ai-chat.js",
         "internal/frontend/tests/ai-chat.test.js"
@@ -71,7 +73,9 @@
         "internal/frontend/desktop/ai-chat.js:94-97",
         "task:2"
       ],
-      "depends_on": [1],
+      "depends_on": [
+        1
+      ],
       "affected_files": [
         "internal/frontend/desktop/ai-chat.js",
         "internal/frontend/tests/ai-chat.test.js"
@@ -101,7 +105,11 @@
         "tasks/learnings.md:2133-2138",
         "tasks/learnings.md:2196-2201"
       ],
-      "depends_on": [1, 2, 3],
+      "depends_on": [
+        1,
+        2,
+        3
+      ],
       "affected_files": [
         "internal/frontend/desktop/platform.desktop.js",
         "internal/frontend/desktop/ai-panel.js",
@@ -126,7 +134,9 @@
         "tasks/learnings.md:2203-2208",
         "tasks/learnings.md:1132-1137"
       ],
-      "depends_on": [4],
+      "depends_on": [
+        4
+      ],
       "affected_files": [
         "site/content/docs/ai.md",
         "internal/desktop/ai_guide_test.go"
