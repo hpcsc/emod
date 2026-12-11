@@ -1989,7 +1989,7 @@ func TestLintExplain(t *testing.T) {
 		require.Contains(t, output, "the boundary is the aggregate")
 		require.Contains(t, output, "must appear in the list of events the command queries")
 		require.Contains(t, output, "a different value for the tagged field")
-		require.Contains(t, output, `those joined by "and"`,
+		require.Contains(t, output, `one joined by "&&"`,
 			"the description must not promise a check the or and not arms deliberately do not perform")
 		require.Contains(t, output, "the field the event's own tags block binds the key to")
 	})

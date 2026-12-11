@@ -26,6 +26,11 @@ const (
 
 var briefRuleName = regexp.MustCompile("\\(rule\\s+`([^`]+)`\\)")
 
+var (
+	tagTerm           = regexp.MustCompile(`\btag\([^)]*\)`)
+	wellFormedTagTerm = regexp.MustCompile(`^tag\((<key>|\w+), (<field>|\w+)\)$`)
+)
+
 const shopHeader = `emod = 1
 
 model "Shop" {
@@ -182,6 +187,21 @@ func TestSystemPrompt(t *testing.T) {
 				"aggregate-in-dcb-mode",
 				"spec/given-outside-boundary",
 			})
+		})
+
+		t.Run("each tag term that the prompt writes has the form that the parser reads", func(t *testing.T) {
+			prompt := dcb.SystemPrompt(exampleModel(t, "dcb_model"), "Fulfillment")
+
+			terms := tagTerm.FindAllString(prompt, -1)
+			require.NotEmpty(t, terms)
+
+			var malformed []string
+			for _, term := range terms {
+				if !wellFormedTagTerm.MatchString(term) {
+					malformed = append(malformed, term)
+				}
+			}
+			require.Empty(t, malformed)
 		})
 
 		t.Run("holds the description of no other rule", func(t *testing.T) {
