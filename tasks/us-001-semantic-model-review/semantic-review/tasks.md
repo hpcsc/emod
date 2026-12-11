@@ -186,28 +186,28 @@ diagnostics that the checks report for the source. The review reads the list of 
 gives the tokens of the call. A model that fails gives its error, the tokens of the call and no findings.
 
 **Acceptance Criteria:**
-- [ ] `internal/ai/review/testdata/billing.emod` is the worked example of the proposal, byte for byte.
-- [ ] One call of `review.Review` sends one request at `llm.EffortHigh`, with one message: a user turn.
-- [ ] For `billing.emod`, each line of the source is a line of the user turn after its number: the test reads
+- [x] `internal/ai/review/testdata/billing.emod` is the worked example of the proposal, byte for byte.
+- [x] One call of `review.Review` sends one request at `llm.EffortHigh`, with one message: a user turn.
+- [x] For `billing.emod`, each line of the source is a line of the user turn after its number: the test reads
   the fixture and checks every line, so line 83 is the number 83 followed by
   `      command "ChargeSubscription" {`.
-- [ ] The user turn holds the JSON export of the source as `export.ExportJSON` writes it.
-- [ ] For a source that parses with a validator error and a lint finding, each diagnostic of `oracle.Check` for
+- [x] The user turn holds the JSON export of the source as `export.ExportJSON` writes it.
+- [x] For a source that parses with a validator error and a lint finding, each diagnostic of `oracle.Check` for
   the source is a line of the user turn, as its `String()`. For a model whose screen names an image file that is
   not there, no line of the user turn names `screen/missing-image-asset`.
-- [ ] The system prompt lists each rule of `linter.Rules()` at the start of a line, with its description.
-- [ ] The system prompt lists each of the eleven review rule IDs at the start of a line (`(?m)^\W*<id>\b`),
+- [x] The system prompt lists each rule of `linter.Rules()` at the start of a line, with its description.
+- [x] The system prompt lists each of the eleven review rule IDs at the start of a line (`(?m)^\W*<id>\b`),
   written out in the test as the story lists them, and holds neither `ai/dcb-boundary-mismatch` nor
   `ai/dcb-tag-without-concern`.
-- [ ] The system prompt names each of the ten kinds and the severities `info` and `warning`, and lists each of
+- [x] The system prompt names each of the ten kinds and the severities `info` and `warning`, and lists each of
   the concepts `model`, `context`, `mode`, `aggregate`, `invariants`, `slice`, `description`, `screen`,
   `shows`, `command`, `event`, `view`, `automation`, `translation`, `flow`, `spec`, `tags` and `decides_on` at
   the start of a line. The sentences of the instructions and the meanings are read at review and pinned by no
   test; a prompt that shows an example finding shows one that obeys its own rules.
-- [ ] The system prompt is the same for two different sources and holds neither of them.
-- [ ] An answer of an empty list of findings gives a report with an empty list of findings (not a missing one)
+- [x] The system prompt is the same for two different sources and holds neither of them.
+- [x] An answer of an empty list of findings gives a report with an empty list of findings (not a missing one)
   and the tokens of the call: one `require.Equal` of the report.
-- [ ] A model that fails gives its error (`require.ErrorIs`), a report with the tokens of the call and no
+- [x] A model that fails gives its error (`require.ErrorIs`), a report with the tokens of the call and no
   findings.
 
 **Affected Files/Modules:**

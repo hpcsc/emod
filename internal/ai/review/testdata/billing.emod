@@ -1,0 +1,114 @@
+emod = 1
+
+model "Subscription Billing" {
+}
+
+context "Billing" {
+  aggregate "Subscription" {
+    invariants {
+      OneActivePerCustomer = "A customer holds at most one active subscription"
+      PauseOnlyWhenActive  = "Only an active subscription can be paused"
+      NoChargeWhilePaused  = "A paused subscription is not charged"
+    }
+
+    slice "Start Subscription" {
+      command "StartSubscription" {
+        fields {
+          customerId = required(string)
+          planId     = required(string)
+        }
+      }
+
+      event "SubscriptionStarted" {
+        fields {
+          subscriptionId = required(string)
+          customerId     = required(string)
+          planId         = required(string)
+          startedAt      = required(timestamp)
+        }
+      }
+
+      flow = <<-FLOW
+        command -> event:    StartSubscription -> SubscriptionStarted
+      FLOW
+
+      spec "starts a first subscription" {
+        when = StartSubscription
+        then = [SubscriptionStarted]
+      }
+
+      spec "refuses a second active subscription" {
+        given = [SubscriptionStarted]
+        when  = StartSubscription
+        then  = rejected(OneActivePerCustomer)
+      }
+    }
+
+    slice "Pause Subscription" {
+      description = "A customer pauses for up to three months, at most twice a year."
+
+      command "PauseSubscription" {
+        fields {
+          subscriptionId = required(string)
+          months         = required(int)
+        }
+      }
+
+      event "SubscriptionPaused" {
+        fields {
+          subscriptionId = required(string)
+          months         = required(int)
+          pausedAt       = required(timestamp)
+        }
+      }
+
+      flow = <<-FLOW
+        command -> event:    PauseSubscription -> SubscriptionPaused
+      FLOW
+
+      spec "pauses an active subscription" {
+        given = [SubscriptionStarted]
+        when  = PauseSubscription
+        then  = [SubscriptionPaused]
+      }
+
+      spec "refuses to pause a paused subscription" {
+        given = [SubscriptionStarted, SubscriptionPaused]
+        when  = PauseSubscription
+        then  = rejected(PauseOnlyWhenActive)
+      }
+    }
+
+    slice "Charge for Period" {
+      command "ChargeSubscription" {
+        fields {
+          subscriptionId = required(string)
+          amount         = required(int)
+        }
+      }
+
+      event "SubscriptionCharged" {
+        fields {
+          subscriptionId = required(string)
+          amount         = required(int)
+          chargedAt      = required(timestamp)
+        }
+      }
+
+      flow = <<-FLOW
+        command -> event:    ChargeSubscription -> SubscriptionCharged
+      FLOW
+
+      spec "charges the plan price" {
+        when = ChargeSubscription
+        then = [SubscriptionCharged]
+      }
+
+      spec "refuses to charge a paused subscription" {
+        given = [SubscriptionStarted, SubscriptionPaused]
+        when  = ChargeSubscription
+        then  = rejected(NoChargeWhilePaused)
+      }
+    }
+  }
+}

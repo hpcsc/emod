@@ -5,7 +5,7 @@
   "tasks": [
     {
       "n": 1,
-      "done": false,
+      "done": true,
       "title": "Send the whole model to one review call at effort high",
       "language": "Go",
       "testable": true,
@@ -72,7 +72,10 @@
         "tasks/learnings.md:161-165",
         "tasks/learnings.md:2126-2131"
       ],
-      "depends_on": [1, 2],
+      "depends_on": [
+        1,
+        2
+      ],
       "affected_files": [
         "internal/ai/review/review.go",
         "internal/ai/review/review_test.go"
@@ -91,7 +94,9 @@
         "task:1",
         "task:3"
       ],
-      "depends_on": [3],
+      "depends_on": [
+        3
+      ],
       "affected_files": [
         "internal/ai/review/review.go",
         "internal/ai/review/review_test.go"
@@ -113,7 +118,9 @@
         "internal/llm/openai/adapter.go:88-139",
         "tasks/learnings.md:1436-1441"
       ],
-      "depends_on": [3],
+      "depends_on": [
+        3
+      ],
       "affected_files": [
         "internal/ai/review/prompt.go",
         "internal/ai/review/review.go",
@@ -137,7 +144,9 @@
         "tasks/learnings.md:1527-1532",
         "tasks/learnings.md:1499-1504"
       ],
-      "depends_on": [1],
+      "depends_on": [
+        1
+      ],
       "affected_files": [
         "internal/ai/review/review.go",
         "internal/ai/review/review_test.go"
