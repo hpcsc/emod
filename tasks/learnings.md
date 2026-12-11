@@ -504,9 +504,10 @@ in this repo; append only learnings that generalise beyond the task that surface
 
 ## The viewer has two tooltip mechanisms, and a marker glyph is its own hover target
 - Type: constraint
-- Learning: hover is served by an HTML overlay, not by SVG `<title>` — `ui.js` binds `pointerover`/`pointermove` and resolves `closest(HOVER_TARGETS)` where `HOVER_TARGETS = "[data-marker], .diagram-node"` (`ui.js:115`), then routes through `tooltipHtmlFor`. Three consequences an SVG-shaped mental model gets wrong. (1) A marker is matched *before* the block it sits in and a slice-header marker has no `.diagram-node` ancestor at all, so every marker must carry its own `data-node-id` as well as `data-marker` (`appendMarkings`, `renderer.js:305-316`) or it hovers dead. (2) A native `<title>` on anything that is also a hover target opens *beside* the HTML tooltip; the automation cadence `<title>` inserted as the group's first child (`appendBlockLabels`, `renderer.js:427`) is the only one in the file and the prose marks deliberately carry none. (3) `hoveredNode` returns null when the hovered id equals `store.interaction.selectedNodeId`, so a tooltip leaf that selects the node it then hovers asserts on an empty string. This narrows the earlier "the viewer shows a node twice" entry: a node value now has four readers — the drawn labels, the marker glyph, the HTML tooltip and the detail-panel row. The kinds of prose a mark can stand for are `PROSE_KINDS` in `static/config.js`, read by the renderer that writes the `data-marker` and by the tooltip that resolves it back.
-- Apply when: surfacing a node value on hover, adding a glyph or badge to the canvas, or writing a leaf in `internal/viewer/tests/tooltip.test.js`.
-
+- Recorded: 2026-12-11
+- Observed: task 3 — us-004-selection-highlight
+- Learning: hover is served by an HTML overlay, not by SVG `<title>` — `ui.js` binds `pointerover`/`pointermove` and resolves `closest(HOVER_TARGETS)` where `HOVER_TARGETS = "[data-marker], .diagram-node"`, then routes through `tooltipHtmlFor`. Three consequences an SVG-shaped mental model gets wrong. (1) A marker is matched *before* the block it sits in and a slice-header marker has no `.diagram-node` ancestor at all, so every marker must carry its own `data-node-id` as well as `data-marker` (`appendMarkings` in `renderer.js`) or it hovers dead. (2) A native `<title>` on anything that is also a hover target opens *beside* the HTML tooltip; the automation cadence `<title>` inserted as the group's first child (`appendBlockLabels`) is the only one in the file and the prose marks deliberately carry none. (3) `hoveredNode` returns null for the node whose field editor is open (`fieldEditorNode`), so a tooltip leaf that opens the field editor of the node it then hovers asserts on an empty string; a node that a click selected still shows its tooltip. This narrows the earlier "the viewer shows a node twice" entry: a node value now has four readers — the drawn labels, the marker glyph, the HTML tooltip and the detail-panel row. The kinds of prose a mark can stand for are `PROSE_KINDS` in `static/config.js`, read by the renderer that writes the `data-marker` and by the tooltip that resolves it back.
+- Apply when: surfacing a node value on hover, adding a glyph or badge to the canvas, or writing a leaf in `internal/frontend/tests/tooltip.test.js`.
 ## A row-placed block is a fraction of a stacked one, and no renderer fixture shows it
 - Type: recurring-finding
 - Learning: `placeRow` (`internal/viewer/static/layout.js:96-109`) splits the slice between the events, or the processors, it holds — `itemWidth = (sSliceWidth - 20 - (count-1) * L.sideGap) / count` — so a slice at its 220px minimum gives 94px at two items and 58.67px at three, against the 180px every `placeColumn` block gets. Anything drawn in a block's corner has to be measured against that width: an inset counted back from the right edge as a fixed distance crosses the block's midline and lands over its label. Every fixture in `internal/viewer/tests/renderer.test.js` puts at most one row-placed item per slice, so `placeRow` falls through to its `count > 1 ? … : sBoxWidth` else-branch and the suite only ever draws 180px boxes — a leaf meaning to exercise a narrow block needs three events (or three processors) in one slice, and can pin the width against a stacked sibling in the same render rather than against a constant. A block that narrow also cannot clear a centred label horizontally, the label spanning nearly the whole box, so what holds there is that the mark's ink and the label's ink do not overlap, not that the mark sits clear to the right of it.
@@ -1768,13 +1769,6 @@ in this repo; append only learnings that generalise beyond the task that surface
 - Learning: Model.moveSlice swaps the slice nodes in store.nodes and leaves their children where they are, so a list of shows, commands or other children in store.nodes order goes out of canvas order after a slice move. Sort by the index of the parent slice among the slice nodes, as Model.appearancesOf does. The exporter writes the slices of each aggregate before the direct slices of a context, which is the order layout.js draws them in.
 - Apply when: listing or ordering nodes of one type in internal/frontend/static by where they sit on the canvas, such as a panel list of appearances or of the slices that hold a construct
 
-## A selection in the viewer is the open detail panel, and viewer.test.js opens it with one helper
-- Type: convention
-- Recorded: 2026-11-19
-- Observed: task 1 — us-006-highlight-screen-appearances
-- Learning: A left click on a block does nothing; the block's context menu item 'Open field editor' calls showDetailPanel, which sets selectedNodeId, and hideDetailPanel clears it. viewer.test.js has one file-scope helper for that gesture, openFieldEditorFor(nodeId), beside blockFor and menuItemFor; an audit found the same body copied three times under two names. Use the helper; do not write a local select().
-- Apply when: writing a viewer.test.js leaf that selects a node, or a story criterion that says the user selects something in the viewer
-
 ## descriptions.go and transport.go are not gofmt-clean, so gofmt -w on them rewrites lines no task owns
 - Type: constraint
 - Recorded: 2026-11-19
@@ -2212,3 +2206,45 @@ in this repo; append only learnings that generalise beyond the task that surface
 - Observed: task 5 — us-006-cancel-ai-call
 - Learning: TestAIGuide first matched each label against the whole of site/content/docs/ai.md, so a quote of Cancel in 'Set up AI in the desktop app' satisfied the row for the Cancel of the AI panel, and the audit found that the row could not fail for its own section. sectionOf(t, guide, heading, nextHeading) cuts the guide at its headings, and the rows for Cancel read only their own section.
 - Apply when: adding a label to TestAIGuide that another section of site/content/docs/ai.md quotes too, such as a button name of the AI panel that the settings dialog also has
+
+## A selection in the viewer is selectedNodeId, which a click makes with the field editor shut
+- Type: convention
+- Recorded: 2026-12-11
+- Observed: task 3 — us-004-selection-highlight
+- Learning: store.interaction.selectedNodeId is the one selection: a left click on a block or a copy (UI.selectNode, which maps a copy to its original), the field editor (context menu 'Open field editor') and the bus event node:select all set it. The field editor is open only while #detail-panel shows, and Delete, Backspace, the tooltip and the save of a field key on that node (fieldEditorNode in ui.js), never on selectedNodeId alone. In viewer.test.js, fireMouse(blockFor(id), 'click') selects with the editor shut, and openFieldEditorFor(id) opens the editor.
+- Apply when: writing a viewer.test.js leaf that selects a node, adding a reader of the selection in internal/frontend (a key, a tooltip, the AI panel focus), or a story criterion that says the user selects something in the viewer
+
+## In viewer.test.js #dp-content is not inside #detail-panel, so a focus check of the field editor must read dpContent
+- Type: constraint
+- Recorded: 2026-12-11
+- Observed: task 3 — us-004-selection-highlight
+- Learning: createRequiredElements in internal/frontend/tests/viewer.test.js puts #dp-content beside #detail-panel, while viewer.html nests it inside. A check written as detailPanel.contains(document.activeElement) works in the browser and is false in every vitest leaf, so a leaf that focuses a field and clicks sees the guard do nothing; read store.dom.dpContent, as readFieldEditor and fieldEditorHoldsFocus in ui.js do.
+- Apply when: guarding a gesture in internal/frontend/static on a field of the field editor that holds the focus, or writing a viewer.test.js leaf that focuses a field of the field editor
+
+## The document mouseup clears interaction.pan before the click that ends a pan, and jsdom sends no such click
+- Type: constraint
+- Recorded: 2026-12-11
+- Observed: task 3 — us-004-selection-highlight
+- Learning: interaction.js clears store.interaction.pan on the document mouseup, and the browser sends the click after it, so a click handler that returns on interaction.pan never sees a pan: before US-004 a pan on the empty canvas closed the field editor, and a click selection was cleared the same way. ui.js now ignores a click that ends DRAG_THRESHOLD or more from where the press on the canvas started. jsdom sends no click after a mouseup, so only a Playwright leaf, or a vitest leaf that fires the click itself at the release point, shows the order. Chrome sends no click after a block drag, because commitDrag redraws and replaces the pressed block.
+- Apply when: adding behaviour to a click on the canvas in internal/frontend/static/ui.js, or testing a gesture that ends a pan or a drag
+
+## A change that gives a new state the shared hl highlight must list every caller of clearHighlights
+- Type: recurring-finding
+- Recorded: 2026-12-11
+- Observed: task 2 — us-004-selection-highlight
+- Learning: US-004 made each selection own the hl highlight, and the close button of the diagnostics panel and a click on a diagnostic of a stale diagram still called clearHighlights, so they stripped the highlight of a selection and left its dim; the audit found it, not the breakdown. The highlight has many owners (the diagnostics panel, a context or aggregate label, an arrow click, the appearances of a screen, the selection), and each clear must leave the others' highlight alone; ui.js uses clearHighlightsUnlessSelected for the diagnostics.
+- Apply when: decomposing or building a story that adds an owner of the hl highlight or of dims-arrows in internal/frontend/static, such as the chain highlight of model-queries US-005
+
+## A lookup of a node by name finds nodes the visibility tree hides; drawn means a layout position
+- Type: constraint
+- Recorded: 2026-12-11
+- Observed: task 5 — us-004-selection-highlight
+- Learning: store.nodes and store.nodeById hold the nodes that the visibility tree hides, and only store.layoutPositions lacks them. Model.nodeNamed (the lookup behind node:select) counts an element as drawn when its original or a copy has a layout position (Model.drawnIdOf), and node:select centres on that drawn node; a lookup that skips this selects a hidden node, which dims every block and moves nothing.
+- Apply when: finding a node in internal/frontend by its kind and name or by any key from outside the canvas (the AI panel, a search, a deep link), or centring the canvas on such a node
+
+## Check the emod diagram --serve page from a scratch main that calls viewer.ServeViewer, since the CLI opens the default browser
+- Type: pattern
+- Recorded: 2026-12-11
+- Observed: task 3 — us-004-selection-highlight
+- Learning: RunDiagramServe in internal/cli/diagram.go serves on a random port, prints no address, and opens the default browser of the machine. To drive the served page with Playwright, put a scratch main inside the module that runs oracle.Run, export.ExportDiagramJSONDiagnostics and viewer.ServeViewer(0, json) and prints the address, run it in the background, and point a node script under e2e-viewer at the address; move the scratch files out of the repo afterwards, because .scratches is not gitignored here.
+- Apply when: checking a viewer change in the page that emod diagram --serve serves, such as a story criterion that names --serve beside the web viewer and the desktop app
