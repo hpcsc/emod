@@ -41,7 +41,8 @@ const STYLE = `
   color: #999;
   cursor: default;
 }
-.ai-chat-running {
+.ai-chat-running,
+.ai-chat-stopped {
   margin: 0;
   color: #555;
 }
@@ -155,6 +156,7 @@ function mount(container, store, edit, setUndoAvailable) {
   const sendButton = element('button', { type: 'button', textContent: 'Send', disabled: true });
   actions.appendChild(sendButton);
   chat.appendChild(actions);
+  const cancelButton = element('button', { type: 'button', textContent: 'Cancel' });
 
   container.appendChild(chat);
 
@@ -166,9 +168,9 @@ function mount(container, store, edit, setUndoAvailable) {
     className: 'ai-chat-notice',
     textContent: 'Out of date: the source panel no longer holds the text or the file that this proposal was made from.',
   });
-  const runAgainButton = button('Run again on the current text', sendAgain);
+  const runAgainButton = button('Run again on the current text', focusCancelAfter(sendAgain));
 
-  let calling = false;
+  let runningCall = null;
   let lastCallNumber = 0;
   let callState = null;
   let latestCall = null;
@@ -183,7 +185,14 @@ function mount(container, store, edit, setUndoAvailable) {
       sendTypedInstruction();
     }
   });
-  sendButton.addEventListener('click', sendTypedInstruction);
+  sendButton.addEventListener('click', focusCancelAfter(sendTypedInstruction));
+  cancelButton.addEventListener('click', stopRunningCall);
+  container.addEventListener('keydown', function(event) {
+    if (event.key === 'Escape' && runningCall) {
+      event.stopPropagation();
+      stopRunningCall();
+    }
+  });
   bus.on('diagram-edit:changed', forThisStore(followDiagramEdit));
   bus.on('source:changed', forThisStore(followSourceChange));
   bus.on('model:updated', forThisStore(followModelUpdate));
@@ -198,7 +207,7 @@ function mount(container, store, edit, setUndoAvailable) {
   }
 
   function canSend() {
-    return !calling && !diagramEditUnresolved() && instructionField.value.trim() !== '';
+    return !runningCall && !diagramEditUnresolved() && instructionField.value.trim() !== '';
   }
 
   function diagramEditUnresolved() {
@@ -273,31 +282,70 @@ function mount(container, store, edit, setUndoAvailable) {
     return send(instructionField.value);
   }
 
+  function focusCancelAfter(sendFrom) {
+    return function() {
+      sendFrom();
+      cancelButton.focus();
+    };
+  }
+
   function send(instruction) {
     removeProposal();
     removeAttempts();
-    latestCall = { number: ++lastCallNumber, instruction: instruction, source: store.dom.sourceInput.value, file: store.currentFile, focus: selectedFocus() };
-    calling = true;
+    const call = { number: ++lastCallNumber, instruction: instruction, source: store.dom.sourceInput.value, file: store.currentFile, focus: selectedFocus() };
+    latestCall = call;
+
+    return runCall(call, function(signal) {
+      return edit(requestOf(call), signal);
+    }, showProposal);
+  }
+
+  function runCall(call, start, showAnswer) {
+    call.controller = new AbortController();
+    runningCall = call;
+    actions.appendChild(cancelButton);
     showWhichButtonsAreOn();
     showCallState('ai-chat-running', 'The model is working on the instruction…');
 
+    function ifRunning(follow) {
+      return function(value) {
+        if (runningCall === call) {
+          follow(value);
+        }
+      };
+    }
+
     return new Promise(function(resolve) {
-      resolve(edit(requestOf(latestCall)));
-    }).then(function(answer) {
+      resolve(start(call.controller.signal));
+    }).then(ifRunning(function(answer) {
       if (answer.error) {
         showCallState('ai-chat-error', answer.error);
         return;
       }
-      showProposal(answer);
+      showAnswer(answer);
       removeCallState();
-    }, function(err) {
+    }), ifRunning(function(err) {
       showCallState('ai-chat-error', err.message || String(err));
-    }).catch(function(err) {
+    })).catch(ifRunning(function(err) {
       showCallState('ai-chat-error', 'The chat cannot show the answer: ' + (err.message || String(err)));
-    }).finally(function() {
-      calling = false;
-      showWhichButtonsAreOn();
-    });
+    })).finally(ifRunning(endRunningCall));
+  }
+
+  function stopRunningCall() {
+    const call = runningCall;
+    endRunningCall();
+    showCallState('ai-chat-stopped', 'The call stopped. The model did not change.');
+    call.controller.abort();
+  }
+
+  function endRunningCall() {
+    const cancelHadFocus = document.activeElement === cancelButton;
+    runningCall = null;
+    cancelButton.remove();
+    showWhichButtonsAreOn();
+    if (cancelHadFocus) {
+      instructionField.focus();
+    }
   }
 
   function requestOf(call) {
@@ -335,7 +383,7 @@ function mount(container, store, edit, setUndoAvailable) {
   function showProposal(proposal) {
     shownProposal = proposalView(proposal, latestCall.focus, {
       accept: function() { acceptProposal(proposal); },
-      tryAgain: sendAgain,
+      tryAgain: focusCancelAfter(sendAgain),
       reject: removeProposal,
     });
     chat.appendChild(shownProposal.view);
@@ -383,7 +431,7 @@ function mount(container, store, edit, setUndoAvailable) {
   }
 
   function showAttempt(report) {
-    if (!latestCall || report.call_number !== latestCall.number) {
+    if (!latestCall || report.call_number !== latestCall.number || latestCall.controller.signal.aborted) {
       return;
     }
     if (!shownAttempts) {

@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
+import { describe, it, expect, beforeEach, afterEach, onTestFinished, vi } from 'vitest';
 import { AIChat } from '../desktop/ai-chat.js';
 import { bus } from '../static/bus.js';
 
@@ -412,6 +412,275 @@ describe('the chat of the AI panel', () => {
       await flush();
 
       expect(recorded.requests.map((request) => request.instruction)).toEqual(['Add a context for billing', 'Add a context for billing']);
+    });
+  });
+
+  describe('cancel', () => {
+    function heldCalls() {
+      const calls = [];
+      const edit = (request, signal) => new Promise((resolve, reject) => {
+        calls.push({ request: request, signal: signal, resolve: resolve, reject: reject });
+      });
+
+      return { calls: calls, edit: edit };
+    }
+
+    function cancelButton() {
+      return [...chatIn().querySelectorAll('button')].find((button) => button.textContent === 'Cancel');
+    }
+
+    function pressEscapeIn(target) {
+      return target.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+    }
+
+    function documentKeys() {
+      const heard = [];
+      const hear = (event) => heard.push(event.key);
+      document.addEventListener('keydown', hear);
+      onTestFinished(() => document.removeEventListener('keydown', hear));
+
+      return heard;
+    }
+
+    async function sendHeldCall(store) {
+      const held = heldCalls();
+      const chat = AIChat.mount(chatIn(), store || hotelStore(), held.edit);
+      typeInstruction('A guest can extend a hold once, by one more day');
+      sendButton().click();
+      await flush();
+
+      return { held: held, chat: chat };
+    }
+
+    it('shows Cancel while a call runs, and no Cancel before the first Send or after the answer', async () => {
+      const held = heldCalls();
+      AIChat.mount(chatIn(), hotelStore(), held.edit);
+      typeInstruction('A guest can extend a hold once, by one more day');
+      const beforeSend = Boolean(cancelButton());
+
+      sendButton().click();
+      await flush();
+      const whileRunning = Boolean(cancelButton());
+      held.calls[0].resolve(hotelProposal());
+      await flush();
+
+      expect({ beforeSend: beforeSend, whileRunning: whileRunning, afterAnswer: Boolean(cancelButton()) }).toEqual({
+        beforeSend: false,
+        whileRunning: true,
+        afterAnswer: false,
+      });
+    });
+
+    it('Cancel aborts the signal of its call, and the chat says that the call stopped and the model did not change, with no line that the model works', async () => {
+      const { held } = await sendHeldCall();
+      const runningLine = chatLines()[0];
+
+      cancelButton().click();
+
+      expect({ aborted: held.calls[0].signal.aborted, lines: chatLines(), runningLineShown: chatLines().includes(runningLine) }).toEqual({
+        aborted: true,
+        lines: [expect.stringMatching(/stopped.*did not change/i)],
+        runningLineShown: false,
+      });
+    });
+
+    it('the signal of a call that ends with its answer is not aborted', async () => {
+      const { held } = await sendHeldCall();
+
+      held.calls[0].resolve(hotelProposal());
+      await flush();
+
+      expect({ aborted: held.calls[0].signal.aborted, notesShown: shownText().includes('Notes') }).toEqual({ aborted: false, notesShown: true });
+    });
+
+    it('Escape in the instruction field while a call runs stops the call, and a keydown listener on the document does not hear it', async () => {
+      const { held } = await sendHeldCall();
+      const heard = documentKeys();
+
+      pressEscapeIn(instructionField());
+
+      expect({ aborted: held.calls[0].signal.aborted, lines: chatLines(), heard: heard, cancelShown: Boolean(cancelButton()) }).toEqual({
+        aborted: true,
+        lines: [expect.stringMatching(/stopped/i)],
+        heard: [],
+        cancelShown: false,
+      });
+    });
+
+    it('Escape while no call runs aborts nothing, and a keydown listener on the document hears it', async () => {
+      const { held } = await sendHeldCall();
+      held.calls[0].resolve(hotelProposal());
+      await flush();
+      const heard = documentKeys();
+
+      pressEscapeIn(instructionField());
+
+      expect({ aborted: held.calls[0].signal.aborted, heard: heard, notesShown: shownText().includes('Notes') }).toEqual({
+        aborted: false,
+        heard: ['Escape'],
+        notesShown: true,
+      });
+    });
+
+    it('after a click of Send the focus is on Cancel, and Escape then stops the call', async () => {
+      const { held } = await sendHeldCall();
+      const focusedAfterClick = document.activeElement === cancelButton();
+
+      pressEscapeIn(document.activeElement);
+
+      expect({ focusedAfterClick: focusedAfterClick, aborted: held.calls[0].signal.aborted }).toEqual({ focusedAfterClick: true, aborted: true });
+    });
+
+    it('after Cmd-Enter the focus stays in the instruction field', async () => {
+      const held = heldCalls();
+      AIChat.mount(chatIn(), hotelStore(), held.edit);
+      typeInstruction('A guest can extend a hold once, by one more day');
+      instructionField().focus();
+
+      pressInInstruction('Enter', { metaKey: true });
+      await flush();
+
+      expect({ calls: held.calls.length, focusInField: document.activeElement === instructionField() }).toEqual({ calls: 1, focusInField: true });
+    });
+
+    it('after the answer of a call that a click of Send started, the focus is in the instruction field', async () => {
+      const { held } = await sendHeldCall();
+
+      held.calls[0].resolve(hotelProposal());
+      await flush();
+
+      expect(document.activeElement).toBe(instructionField());
+    });
+
+    it('the answer of a call leaves the focus where it is when Cancel does not hold it', async () => {
+      const store = hotelStore();
+      document.body.appendChild(store.dom.sourceInput);
+      const { held } = await sendHeldCall(store);
+      store.dom.sourceInput.focus();
+
+      held.calls[0].resolve(hotelProposal());
+      await flush();
+
+      expect(document.activeElement).toBe(store.dom.sourceInput);
+    });
+
+    it('after an Escape that stops the call, the focus that Cancel held is in the instruction field', async () => {
+      await sendHeldCall();
+
+      pressEscapeIn(document.activeElement);
+
+      expect(document.activeElement).toBe(instructionField());
+    });
+
+    it.each([
+      ['a proposal', (call) => call.resolve(hotelProposal())],
+      ['an error', (call) => call.resolve({ error: 'the provider did not answer in 10m0s', usage: { input_tokens: 0, output_tokens: 0 } })],
+      ['a rejection', (call) => call.reject(new Error('the shell did not answer the edit'))],
+    ])('right after Cancel Send sends a new request, and a late answer with %s of the stopped call shows nothing and changes nothing of the new call', async (_, answerLate) => {
+      const { held } = await sendHeldCall();
+      cancelButton().click();
+      const sendOnAfterCancel = !sendButton().disabled;
+
+      sendButton().click();
+      await flush();
+      answerLate(held.calls[0]);
+      await flush();
+
+      expect({
+        sendOnAfterCancel: sendOnAfterCancel,
+        requests: held.calls.map((call) => call.request.call_number),
+        lines: chatLines(),
+        applies: applies,
+        cancelShown: Boolean(cancelButton()),
+        sendOff: sendButton().disabled,
+        newSignalAborted: held.calls[1].signal.aborted,
+      }).toEqual({
+        sendOnAfterCancel: true,
+        requests: [1, 2],
+        lines: [expect.stringMatching(/model is working/i)],
+        applies: [],
+        cancelShown: true,
+        sendOff: true,
+        newSignalAborted: false,
+      });
+    });
+
+    it('a report of the stopped call after the Cancel shows nothing, and the attempt lines from before the Cancel stay until the next Send', async () => {
+      const { chat } = await sendHeldCall();
+      chat.showAttempt({ call_number: 1, attempt: 1, max_attempts: 4, added: [] });
+
+      cancelButton().click();
+      chat.showAttempt({ call_number: 1, attempt: 2, max_attempts: 4, added: [] });
+      const afterCancel = chatLines();
+      sendButton().click();
+      await flush();
+
+      expect({ afterCancel: afterCancel, afterNextSend: chatLines().filter((line) => line.startsWith('attempt ')) }).toEqual({
+        afterCancel: [expect.stringMatching(/stopped/i), 'attempt 1 of 4: passes the check'],
+        afterNextSend: [],
+      });
+    });
+
+    it.each([
+      ['Try Again', hotelProposal({ added: [UNKNOWN_EVENT] }), () => {}],
+      ['Run again on the current text', hotelProposal(), (store) => writeSourcePanel(store, TYPED_SOURCE)],
+    ])('Cancel stops a call that %s starts, and the focus is on Cancel after its click', async (name, proposal, makeOutOfDate) => {
+      const store = hotelStore();
+      const { held } = await sendHeldCall(store);
+      held.calls[0].resolve(proposal);
+      await flush();
+      makeOutOfDate(store);
+
+      namedButton(name).click();
+      await flush();
+      const focusOnCancel = document.activeElement === cancelButton();
+      cancelButton().click();
+
+      expect({ calls: held.calls.length, focusOnCancel: focusOnCancel, aborted: held.calls[1].signal.aborted, lines: chatLines() }).toEqual({
+        calls: 2,
+        focusOnCancel: true,
+        aborted: true,
+        lines: [expect.stringMatching(/stopped/i)],
+      });
+    });
+
+    it('after a Cancel the source panel holds its text from before the Send, no ai:apply is emitted, and the last answer that the chat told about Undo is the one from before the Send', async () => {
+      const store = hotelStore();
+      const told = [];
+      const held = heldCalls();
+      AIChat.mount(chatIn(), store, held.edit, (available) => told.push(available));
+      const viewerStandIn = (event) => writeSourcePanel(store, event.source);
+      bus.on('ai:apply', viewerStandIn);
+      onTestFinished(() => bus.off('ai:apply', viewerStandIn));
+      typeInstruction('Rename the model to Hotel Group');
+      sendButton().click();
+      await flush();
+      held.calls[0].resolve(hotelProposal());
+      await flush();
+      namedButton('Accept').click();
+      const toldBeforeSend = told[told.length - 1];
+
+      sendButton().click();
+      await flush();
+      cancelButton().click();
+      held.calls[1].resolve(hotelProposal({ source: TYPED_SOURCE }));
+      await flush();
+
+      expect({
+        source: store.dom.sourceInput.value,
+        applies: applies.map((applied) => applied.source),
+        toldBeforeSend: toldBeforeSend,
+        lastTold: told[told.length - 1],
+        lines: chatLines(),
+        acceptShown: Boolean(namedButton('Accept')),
+      }).toEqual({
+        source: HOTEL_GROUP_SOURCE,
+        applies: [HOTEL_GROUP_SOURCE],
+        toldBeforeSend: true,
+        lastTold: true,
+        lines: [expect.stringMatching(/stopped/i)],
+        acceptShown: false,
+      });
     });
   });
 

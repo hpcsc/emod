@@ -25,7 +25,7 @@
     },
     {
       "n": 2,
-      "done": false,
+      "done": true,
       "title": "Stop the call that runs in the AI panel with Cancel or Escape",
       "language": "JavaScript",
       "testable": true,

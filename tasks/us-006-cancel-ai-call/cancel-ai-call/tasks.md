@@ -203,27 +203,27 @@ focus that Cancel held goes to the instruction field. An Escape that stops a cal
 the page; an Escape while no call runs does what it does today.
 
 **Acceptance Criteria:**
-- [ ] While a call runs, the chat shows Cancel; before the first Send and after the answer of a call, it shows
+- [x] While a call runs, the chat shows Cancel; before the first Send and after the answer of a call, it shows
   no Cancel.
-- [ ] Cancel aborts the signal that the call function got for that call, and the chat then shows the line
+- [x] Cancel aborts the signal that the call function got for that call, and the chat then shows the line
   that the call stopped and the model did not change, no line that says that the model works, and no
   proposal.
-- [ ] The signal of a call that ends with its answer is not aborted.
-- [ ] Escape with the focus in the instruction field while a call runs stops the call as Cancel does, and a
+- [x] The signal of a call that ends with its answer is not aborted.
+- [x] Escape with the focus in the instruction field while a call runs stops the call as Cancel does, and a
   keydown listener on `document` does not hear that Escape. Escape while no call runs aborts nothing, and the
   listener on `document` hears it.
-- [ ] After a click of Send, the focus is on Cancel, and Escape then stops the call. After Cmd-Enter, the
+- [x] After a click of Send, the focus is on Cancel, and Escape then stops the call. After Cmd-Enter, the
   focus stays in the instruction field. After the answer of a call started by a click of Send, the focus is
   in the instruction field.
-- [ ] Right after Cancel, Send is on, and Send sends a new request while the stopped call has not answered.
+- [x] Right after Cancel, Send is on, and Send sends a new request while the stopped call has not answered.
   When the stopped call then answers with a proposal, with an error, or with a rejection, the chat shows
   nothing of it, emits no `ai:apply`, and the new call still shows Cancel with Send off.
-- [ ] A report of an attempt of the stopped call that arrives after the Cancel shows nothing, and the attempt
+- [x] A report of an attempt of the stopped call that arrives after the Cancel shows nothing, and the attempt
   lines that showed before the Cancel stay until the next Send.
-- [ ] Cancel stops a call that Try Again starts and a call that Run again on the current text starts.
-- [ ] After a Cancel, the source panel holds the text that it held before the Send, no `ai:apply` was
+- [x] Cancel stops a call that Try Again starts and a call that Run again on the current text starts.
+- [x] After a Cancel, the source panel holds the text that it held before the Send, no `ai:apply` was
   emitted, and the last answer that the chat told about Undo is the one that it told before the Send.
-- [ ] `TestServiceWireKeys` passes: no new name in `ai-chat.js` reads as a field of a service answer.
+- [x] `TestServiceWireKeys` passes: no new name in `ai-chat.js` reads as a field of a service answer.
 
 **Affected Files/Modules:**
 - `internal/frontend/desktop/ai-chat.js` — the one path of a call: its signal, Cancel, Escape in the
