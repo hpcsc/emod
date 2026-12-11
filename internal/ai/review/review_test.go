@@ -334,6 +334,130 @@ func TestReview(t *testing.T) {
 		})
 	})
 
+	t.Run("values", func(t *testing.T) {
+		t.Run("a finding with a rule ID outside the eleven review rules is dropped, and a finding of a review rule stays", func(t *testing.T) {
+			model := llm.NewFake(answer(answerOf(
+				findingText("ai/dcb-boundary-mismatch", "command", "ChargeSubscription", "warning", "0.9"),
+				findingText("ai/dcb-tag-without-concern", "event", "SubscriptionCharged", "warning", "0.9"),
+				findingText("state-obsession", "event", "SubscriptionPaused", "warning", "0.9"),
+				findingText("ai/unknown-rule", "command", "PauseSubscription", "warning", "0.9"),
+				findingText("ai/missing-event", "command", "StartSubscription", "warning", "0.8"),
+			), 5200, 300))
+
+			got, err := review.Review(context.Background(), model, billing(t), billingFile)
+			require.NoError(t, err)
+
+			require.Equal(t, []string{"ai/missing-event command StartSubscription warning 0.8"}, summaries(got.Findings))
+		})
+
+		t.Run("a finding on an element of each of the ten kinds stays", func(t *testing.T) {
+			source, err := os.ReadFile(filepath.Join("testdata", "lending.emod"))
+			require.NoError(t, err)
+			model := llm.NewFake(answer(answerOf(
+				findingText("ai/missing-slice", "translation", "SupplierFeed", "info", "0.9"),
+				findingText("ai/missing-slice", "automation", "OverdueRecaller", "info", "0.9"),
+				findingText("ai/missing-slice", "view", "LoansView", "info", "0.9"),
+				findingText("ai/missing-slice", "spec", "borrows a free copy", "info", "0.9"),
+				findingText("ai/missing-slice", "invariant", "OneDeskPerReader", "info", "0.9"),
+				findingText("ai/missing-slice", "event", "TitleAdded", "info", "0.9"),
+				findingText("ai/missing-slice", "command", "AddTitle", "info", "0.9"),
+				findingText("ai/missing-slice", "slice", "Add Title", "info", "0.9"),
+				findingText("ai/missing-slice", "aggregate", "Title", "info", "0.9"),
+				findingText("ai/missing-slice", "context", "Catalogue", "info", "0.9"),
+			), 5200, 300))
+
+			got, err := review.Review(context.Background(), model, string(source), "lending.emod")
+			require.NoError(t, err)
+
+			require.Equal(t, []string{
+				"ai/missing-slice context Catalogue info 0.9",
+				"ai/missing-slice aggregate Title info 0.9",
+				"ai/missing-slice slice Add Title info 0.9",
+				"ai/missing-slice command AddTitle info 0.9",
+				"ai/missing-slice event TitleAdded info 0.9",
+				"ai/missing-slice invariant OneDeskPerReader info 0.9",
+				"ai/missing-slice spec borrows a free copy info 0.9",
+				"ai/missing-slice view LoansView info 0.9",
+				"ai/missing-slice automation OverdueRecaller info 0.9",
+				"ai/missing-slice translation SupplierFeed info 0.9",
+			}, summaries(got.Findings))
+		})
+
+		t.Run("a finding on a screen that the model declares, or on the model, is dropped, and the other findings stay", func(t *testing.T) {
+			source := strings.Replace(billing(t), "context \"Billing\" {", "screen \"BillingPage\" {\n}\n\ncontext \"Billing\" {", 1)
+			model := llm.NewFake(answer(answerOf(
+				findingText("ai/weak-naming", "screen", "BillingPage", "info", "0.9"),
+				findingText("ai/boundary-smell", "model", "Subscription Billing", "warning", "0.9"),
+				findingText("ai/boundary-smell", "aggregate", "Subscription", "warning", "0.7"),
+			), 5200, 300))
+
+			got, err := review.Review(context.Background(), model, source, billingFile)
+			require.NoError(t, err)
+
+			require.Equal(t, []string{"ai/boundary-smell aggregate Subscription warning 0.7"}, summaries(got.Findings))
+		})
+
+		t.Run("a finding with a confidence outside 0.0 to 1.0 is dropped, and the findings at 0.0 and 1.0 stay", func(t *testing.T) {
+			model := llm.NewFake(answer(answerOf(
+				findingText("ai/missing-event", "command", "StartSubscription", "warning", "1.01"),
+				findingText("ai/missing-event", "command", "PauseSubscription", "warning", "-0.01"),
+				findingText("ai/missing-event", "command", "ChargeSubscription", "warning", "0.0"),
+				findingText("ai/hollow-event", "event", "SubscriptionCharged", "warning", "1.0"),
+			), 5200, 300))
+
+			got, err := review.Review(context.Background(), model, billing(t), billingFile)
+			require.NoError(t, err)
+
+			require.Equal(t, []string{
+				"ai/missing-event command ChargeSubscription warning 0",
+				"ai/hollow-event event SubscriptionCharged warning 1",
+			}, summaries(got.Findings))
+		})
+
+		t.Run("a finding that the answer marks error has the severity warning, and warning and info keep theirs", func(t *testing.T) {
+			model := llm.NewFake(answer(answerOf(
+				findingText("ai/missing-event", "command", "StartSubscription", "error", "0.9"),
+				findingText("ai/missing-event", "command", "PauseSubscription", "warning", "0.9"),
+				findingText("ai/missing-event", "command", "ChargeSubscription", "info", "0.9"),
+			), 5200, 300))
+
+			got, err := review.Review(context.Background(), model, billing(t), billingFile)
+			require.NoError(t, err)
+
+			require.Equal(t, []string{
+				"ai/missing-event command StartSubscription warning 0.9",
+				"ai/missing-event command PauseSubscription warning 0.9",
+				"ai/missing-event command ChargeSubscription info 0.9",
+			}, summaries(got.Findings))
+		})
+
+		t.Run("a finding with a severity outside info, warning and error is dropped", func(t *testing.T) {
+			model := llm.NewFake(answer(answerOf(
+				findingText("ai/missing-event", "command", "StartSubscription", "critical", "0.9"),
+				findingText("ai/missing-event", "command", "PauseSubscription", "", "0.9"),
+				findingText("ai/missing-event", "command", "ChargeSubscription", "warning", "0.9"),
+			), 5200, 300))
+
+			got, err := review.Review(context.Background(), model, billing(t), billingFile)
+			require.NoError(t, err)
+
+			require.Equal(t, []string{"ai/missing-event command ChargeSubscription warning 0.9"}, summaries(got.Findings))
+		})
+
+		t.Run("an answer whose every finding is dropped gives an empty list of findings and the tokens of the call", func(t *testing.T) {
+			model := llm.NewFake(answer(answerOf(
+				findingText("ai/unknown-rule", "command", "StartSubscription", "warning", "0.9"),
+				findingText("ai/missing-event", "command", "ChargeCustomer", "warning", "0.9"),
+				findingText("ai/missing-event", "command", "ChargeSubscription", "critical", "0.9"),
+			), 5200, 300))
+
+			got, err := review.Review(context.Background(), model, billing(t), billingFile)
+			require.NoError(t, err)
+
+			require.Equal(t, review.Report{Findings: []review.Finding{}, Usage: llm.Usage{InputTokens: 5200, OutputTokens: 300}}, got)
+		})
+	})
+
 	t.Run("failures", func(t *testing.T) {
 		t.Run("a source whose JSON export fails gives the error of the export, no tokens and no request", func(t *testing.T) {
 			source := strings.Replace(test.BillingPayments, "      flow = <<-FLOW", `      spec "takes a payment" {
@@ -395,6 +519,22 @@ func TestReview(t *testing.T) {
 			})
 		})
 	})
+}
+
+func findingText(ruleID, kind, name, severity, confidence string) string {
+	return `{"rule_id": "` + ruleID + `", "message": "a message", "element": {"kind": "` + kind + `", "name": "` + name + `", "scope": ""}, "severity": "` + severity + `", "confidence": ` + confidence + `, "direction": "a direction", "evidence": "an evidence"}`
+}
+
+func answerOf(findings ...string) string {
+	return `{"findings": [` + strings.Join(findings, ", ") + `]}`
+}
+
+func summaries(findings []review.Finding) []string {
+	lines := make([]string, len(findings))
+	for i, finding := range findings {
+		lines[i] = fmt.Sprintf("%s %s %s %s %v", finding.RuleName, finding.Element.Kind, finding.Element.Name, finding.Severity, finding.Confidence)
+	}
+	return lines
 }
 
 func requireListedWithMeaning(t *testing.T, prompt, term string) {

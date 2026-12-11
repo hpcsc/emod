@@ -34,11 +34,9 @@ type findingsOutput struct {
 func (o findingsOutput) findingsIn(model *ast.Model, filename string) []Finding {
 	findings := []Finding{}
 	for _, found := range o.Findings {
-		position, ok := found.Element.PositionIn(model)
-		if !ok {
-			continue
+		if finding, ok := found.findingIn(model, filename); ok {
+			findings = append(findings, finding)
 		}
-		findings = append(findings, found.at(position, filename))
 	}
 	slices.SortStableFunc(findings, func(a, b Finding) int {
 		return cmp.Or(cmp.Compare(a.Line, b.Line), cmp.Compare(a.Column, b.Column))
@@ -56,10 +54,14 @@ type outputFinding struct {
 	Evidence   string  `json:"evidence"`
 }
 
-func (f outputFinding) at(position ast.Position, filename string) Finding {
-	severity := diagnostic.Warning
-	if f.Severity == "info" {
-		severity = diagnostic.Info
+func (f outputFinding) findingIn(model *ast.Model, filename string) (Finding, bool) {
+	severity, ok := f.severity()
+	if !ok || !f.hasReviewRule() || !f.hasConfidenceInRange() {
+		return Finding{}, false
+	}
+	position, ok := f.Element.PositionIn(model)
+	if !ok {
+		return Finding{}, false
 	}
 	return Finding{
 		Entry: diagnostic.Entry{
@@ -74,7 +76,27 @@ func (f outputFinding) at(position ast.Position, filename string) Finding {
 		Confidence: f.Confidence,
 		Direction:  f.Direction,
 		Evidence:   f.Evidence,
+	}, true
+}
+
+func (f outputFinding) severity() (diagnostic.Severity, bool) {
+	if f.Severity == "error" {
+		return diagnostic.Warning, true
 	}
+	for _, known := range severities {
+		if known.name == f.Severity {
+			return known.severity, true
+		}
+	}
+	return 0, false
+}
+
+func (f outputFinding) hasReviewRule() bool {
+	return slices.ContainsFunc(reviewRules, func(rule struct{ id, meaning string }) bool { return rule.id == f.RuleID })
+}
+
+func (f outputFinding) hasConfidenceInRange() bool {
+	return f.Confidence >= 0 && f.Confidence <= 1
 }
 
 func Review(ctx context.Context, model llm.Model, source string, filename string) (Report, error) {

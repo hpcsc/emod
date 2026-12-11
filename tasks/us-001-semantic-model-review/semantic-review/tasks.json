@@ -83,7 +83,7 @@
     },
     {
       "n": 4,
-      "done": false,
+      "done": true,
       "title": "Drop a finding whose rule, kind, confidence or severity is outside the review",
       "language": "Go",
       "testable": true,

@@ -363,17 +363,17 @@ A finding that the answer marks `error` has the severity `warning`. The check re
 prompt.
 
 **Acceptance Criteria:**
-- [ ] A finding with the rule ID `ai/dcb-boundary-mismatch`, `ai/dcb-tag-without-concern`, the lint rule
+- [x] A finding with the rule ID `ai/dcb-boundary-mismatch`, `ai/dcb-tag-without-concern`, the lint rule
   `state-obsession`, or an ID outside the list such as `ai/unknown-rule`, is dropped, and a valid finding of the
   same answer stays. No finding with an unknown rule ID comes back as `ai/other`.
-- [ ] A finding with the kind `screen` on a screen that the model declares, or the kind `model`, is dropped,
+- [x] A finding with the kind `screen` on a screen that the model declares, or the kind `model`, is dropped,
   and the other findings stay.
-- [ ] A finding with the confidence 1.01 or -0.01 is dropped; a finding with the confidence 0.0 and one with
+- [x] A finding with the confidence 1.01 or -0.01 is dropped; a finding with the confidence 0.0 and one with
   1.0 stay.
-- [ ] A finding that the answer marks `error` has the severity `diagnostic.Warning`; `warning` gives
+- [x] A finding that the answer marks `error` has the severity `diagnostic.Warning`; `warning` gives
   `diagnostic.Warning` and `info` gives `diagnostic.Info`.
-- [ ] A finding with the severity `critical`, or an empty severity, is dropped.
-- [ ] An answer whose every finding is dropped gives an empty list of findings and the tokens of the call, with
+- [x] A finding with the severity `critical`, or an empty severity, is dropped.
+- [x] An answer whose every finding is dropped gives an empty list of findings and the tokens of the call, with
   no error.
 
 **Affected Files/Modules:**

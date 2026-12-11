@@ -47,11 +47,12 @@ const (
 var kinds = []string{kindContext, kindAggregate, kindSlice, kindCommand, kindEvent, kindView, kindAutomation, kindTranslation, kindInvariant, kindSpec}
 
 var severities = []struct {
-	name string
-	when string
+	name     string
+	severity diagnostic.Severity
+	when     string
 }{
-	{name: "warning", when: "the model is wrong for the domain as it stands"},
-	{name: "info", when: "the model can be clearer, or the problem depends on a fact that the model does not give"},
+	{name: "warning", severity: diagnostic.Warning, when: "the model is wrong for the domain as it stands"},
+	{name: "info", severity: diagnostic.Info, when: "the model can be clearer, or the problem depends on a fact that the model does not give"},
 }
 
 var concepts = []struct {
