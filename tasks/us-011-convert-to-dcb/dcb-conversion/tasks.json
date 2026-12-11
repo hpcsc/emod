@@ -1,0 +1,140 @@
+{
+  "story": "Convert to DCB on the context menu of a context in aggregate mode sends that context to the AI panel as a conversion",
+  "story_id": "desktop-ai-panel/US-011",
+  "tasks_file": "tasks/us-011-convert-to-dcb/dcb-conversion/tasks.md",
+  "tasks": [
+    {
+      "n": 1,
+      "done": false,
+      "title": "Name the mode of each context in the diagram document",
+      "language": "Go",
+      "testable": true,
+      "certainty": "high",
+      "blast_radius": "low",
+      "patterns_to_follow": [
+        "internal/export/diagram.go:48-73",
+        "internal/export/diagram.go:244-265",
+        "internal/export/export_test.go:3368-3395",
+        "tasks/learnings.md:41-44",
+        "tasks/learnings.md:201-204",
+        "tasks/learnings.md:256-259"
+      ],
+      "depends_on": [],
+      "affected_files": [
+        "internal/export/diagram.go",
+        "internal/export/export_test.go"
+      ]
+    },
+    {
+      "n": 2,
+      "done": false,
+      "title": "Show on the menu of a context the items that a module outside the viewer adds",
+      "language": "JavaScript",
+      "testable": true,
+      "certainty": "medium",
+      "blast_radius": "low",
+      "patterns_to_follow": [
+        "internal/frontend/static/ctx-actions.js:1-91",
+        "internal/frontend/static/ui.js:949-1012",
+        "internal/frontend/static/ui.js:1202-1262",
+        "internal/frontend/static/viewer.js:1292-1316",
+        "internal/frontend/tests/ctx-actions.test.js:1-125",
+        "internal/frontend/tests/viewer.test.js:209-220",
+        "internal/frontend/tests/viewer.test.js:2834-2837",
+        "internal/frontend/tests/construct-marks.test.js:124-129",
+        "internal/frontend/tests/construct-marks.test.js:235-244",
+        "tasks/learnings.md:526-530",
+        "tasks/learnings.md:531-535",
+        "tasks/learnings.md:1255-1260"
+      ],
+      "depends_on": [],
+      "affected_files": [
+        "internal/frontend/static/ctx-actions.js",
+        "internal/frontend/static/ui.js",
+        "internal/frontend/static/viewer.js",
+        "internal/frontend/tests/ctx-actions.test.js",
+        "internal/frontend/tests/viewer.test.js"
+      ]
+    },
+    {
+      "n": 3,
+      "done": false,
+      "title": "Send a conversion of a context to DCB from the chat",
+      "language": "JavaScript",
+      "testable": true,
+      "certainty": "high",
+      "blast_radius": "high",
+      "patterns_to_follow": [
+        "internal/frontend/desktop/ai-chat.js:185-260",
+        "internal/frontend/desktop/ai-chat.js:261-275",
+        "internal/frontend/desktop/ai-chat.js:336-373",
+        "internal/frontend/desktop/ai-chat.js:375-445",
+        "internal/frontend/desktop/ai-chat.js:523-525",
+        "internal/frontend/tests/ai-chat.test.js:199-345",
+        "internal/frontend/tests/ai-chat.test.js:1645-1680",
+        "internal/frontend/tests/ai-chat.test.js:1681-1796",
+        "internal/frontend/tests/ai-chat.test.js:1797-2011",
+        "internal/desktop/binding_names_test.go:258-265",
+        "tasks/learnings.md:2105-2110",
+        "tasks/learnings.md:2112-2117",
+        "tasks/learnings.md:2168-2173"
+      ],
+      "depends_on": [],
+      "affected_files": [
+        "internal/frontend/desktop/ai-chat.js",
+        "internal/frontend/tests/ai-chat.test.js"
+      ]
+    },
+    {
+      "n": 4,
+      "done": false,
+      "title": "Add Convert to DCB to the menu of a context in aggregate mode",
+      "language": "JavaScript",
+      "testable": true,
+      "certainty": "medium",
+      "blast_radius": "high",
+      "patterns_to_follow": [
+        "internal/frontend/desktop/ai-panel.js:61-128",
+        "internal/frontend/desktop/ai-panel.js:176-209",
+        "internal/frontend/tests/ai-panel.test.js:169-237",
+        "internal/frontend/tests/ai-panel.test.js:555-717",
+        "internal/frontend/tests/ai-panel.test.js:848-870",
+        "tasks/learnings.md:1994-1999",
+        "tasks/learnings.md:2085-2090",
+        "tasks/learnings.md:2092-2097",
+        "tasks/learnings.md:2133-2138",
+        "tasks/learnings.md:1904-1909",
+        "tasks/learnings.md:1945-1950",
+        "task:2",
+        "task:3"
+      ],
+      "depends_on": [1, 2, 3],
+      "affected_files": [
+        "internal/frontend/desktop/ai-panel.js",
+        "internal/frontend/tests/ai-panel.test.js"
+      ]
+    },
+    {
+      "n": 5,
+      "done": false,
+      "title": "Describe Convert to DCB in the AI guide",
+      "language": "Markdown",
+      "testable": true,
+      "certainty": "high",
+      "blast_radius": "low",
+      "patterns_to_follow": [
+        "internal/desktop/ai_guide_test.go:13-80",
+        "site/content/docs/ai.md:287-368",
+        "site/content/docs/ai.md:411-433",
+        "tasks/learnings.md:2203-2208",
+        "tasks/learnings.md:2287-2292"
+      ],
+      "depends_on": [4],
+      "affected_files": [
+        "site/content/docs/ai.md",
+        "internal/desktop/ai_guide_test.go"
+      ]
+    }
+  ],
+  "design_file": "tasks/us-011-convert-to-dcb/dcb-conversion/design.yaml"
+}

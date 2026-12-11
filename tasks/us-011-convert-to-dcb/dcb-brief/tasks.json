@@ -1,0 +1,117 @@
+{
+  "story": "The prompt of a change holds the DCB brief when the change converts a context to DCB or the model has a DCB context",
+  "story_id": "desktop-ai-panel/US-011",
+  "tasks_file": "tasks/us-011-convert-to-dcb/dcb-brief/tasks.md",
+  "tasks": [
+    {
+      "n": 1,
+      "done": false,
+      "title": "Write the DCB brief that the check stands behind",
+      "language": "Go",
+      "testable": true,
+      "certainty": "medium",
+      "blast_radius": "low",
+      "patterns_to_follow": [
+        "docs/dsl_reference.go:1-8",
+        "docs/dsl_reference_test.go:15-24",
+        "internal/oracle/oracle_test.go:127-141",
+        "internal/oracle/oracle_test.go:496-523",
+        "internal/linter/descriptions.go:14-30",
+        "internal/linter/descriptions.go:46-51",
+        "docs/dsl-reference.md:749-809",
+        "docs/proposals/ai/02-semantic-model-review.md:238-260",
+        "tasks/learnings.md:448-452",
+        "tasks/learnings.md:468-472",
+        "tasks/learnings.md:601-605",
+        "tasks/learnings.md:720-724",
+        "tasks/learnings.md:1506-1511"
+      ],
+      "depends_on": [],
+      "affected_files": [
+        "internal/ai/dcb/brief.md",
+        "internal/ai/dcb/prompt.go",
+        "internal/ai/dcb/prompt_test.go"
+      ]
+    },
+    {
+      "n": 2,
+      "done": false,
+      "title": "Add the rules of the DCB check and the source of each DCB context to the DCB system prompt",
+      "language": "Go",
+      "testable": true,
+      "certainty": "medium",
+      "blast_radius": "low",
+      "patterns_to_follow": [
+        "internal/ai/grounding/grounding.go:12-32",
+        "internal/ai/grounding/grounding_test.go:15-44",
+        "internal/formatter/formatter.go:15-41",
+        "internal/linter/linter.go:113-140",
+        "internal/linter/linter.go:268-280",
+        "internal/export/json.go:47-118",
+        "internal/ai/edit/edit_test.go:395-408",
+        "internal/ai/edit/changes_test.go:242-251",
+        "tasks/learnings.md:1415-1420",
+        "tasks/learnings.md:2119-2124",
+        "task:1"
+      ],
+      "depends_on": [1],
+      "affected_files": [
+        "internal/ai/dcb/prompt.go",
+        "internal/ai/dcb/prompt_test.go"
+      ]
+    },
+    {
+      "n": 3,
+      "done": false,
+      "title": "Give the DCB system prompt to a conversion and to each change of a model with a DCB context",
+      "language": "Go",
+      "testable": true,
+      "certainty": "high",
+      "blast_radius": "low",
+      "patterns_to_follow": [
+        "internal/ai/edit/edit.go:19-28",
+        "internal/ai/edit/edit.go:60-95",
+        "internal/ai/edit/edit_test.go:160-230",
+        "internal/ai/edit/edit_test.go:325-332",
+        "internal/ai/edit/edit_test.go:395-408",
+        "internal/ai/edit/changes.go:31-58",
+        "internal/ai/edit/changes_test.go:242-251",
+        "tasks/learnings.md:438-442",
+        "tasks/learnings.md:2057-2062",
+        "tasks/learnings.md:1415-1420",
+        "task:2"
+      ],
+      "depends_on": [2],
+      "affected_files": [
+        "internal/ai/edit/edit.go",
+        "internal/ai/edit/edit_test.go"
+      ]
+    },
+    {
+      "n": 4,
+      "done": false,
+      "title": "Take a conversion to DCB through `AIService.Edit`",
+      "language": "Go",
+      "testable": true,
+      "certainty": "high",
+      "blast_radius": "low",
+      "patterns_to_follow": [
+        "internal/desktop/ai_service.go:184-235",
+        "internal/desktop/ai_service.go:328-346",
+        "internal/desktop/ai_service.go:551-570",
+        "internal/desktop/ai_service_test.go:916-1000",
+        "internal/desktop/ai_service_test.go:1106-1160",
+        "internal/desktop/ai_service_test.go:2343-2350",
+        "tasks/learnings.md:1924-1929",
+        "tasks/learnings.md:1966-1971",
+        "task:3"
+      ],
+      "depends_on": [3],
+      "affected_files": [
+        "internal/desktop/ai_service.go",
+        "internal/desktop/ai_service_test.go"
+      ]
+    }
+  ],
+  "design_file": "tasks/us-011-convert-to-dcb/dcb-brief/design.yaml"
+}

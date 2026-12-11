@@ -1,0 +1,38 @@
+design: planned
+# Time: nothing new waits. A conversion is a call of the chat, which waits on its binding call; Cancel and Escape
+# stop it as they stop each change, and the 10 minutes of AIService.Edit do not change.
+types:
+  - name: jsonDiagramNode
+    package: internal/export   # diagram.go
+    change: changed
+    does: one node of the diagram document that the viewer draws and edits
+    owns:
+      - Mode is written on the node of a context only, as the context declares it (aggregate, dcb or mixed)
+      - a context that declares no mode gets no mode key, so the document of a model that declares none keeps its bytes
+    fields: [ID, Type, Label, Description, Image, ParentID, Fields, Position, Comments, Reads, Subscribes, OnEvent, Schedule, After, Command, TargetContext, ExternalSystem, Source, ExternalName, Event, CopyOf, Mode]
+functions:
+  - "CtxActions.addItem(store, nodeType, item)"   # internal/frontend/static/ctx-actions.js; new; item is { action, label, shows(node), run(node) }; the items are kept for that store, in the order added; nodeType context is the one type whose menu shows added items in this change
+  - "CtxActions.itemsFor(store, nodeType, node)"   # ctx-actions.js; new; the items added for that store and that type whose shows(node) holds, in the order added
+  - "CtxActions.runItem(store, action)"   # ctx-actions.js; new; runs the added item of that action with the node of the open menu, and answers whether it ran one; the node of a container menu is the context that the menu targets, or the context that holds the aggregate that it targets
+  - "showContextMenu(store, x, y, target)"   # internal/frontend/static/ui.js; changed; the menu of a container shows, after Add Slice, one item for each added item of type context that holds for the context of the container; the state of a menu with no added item does not change
+  - "AIChat.mount(container, store, edit, setUndoAvailable, ask) returns { showAttempt, undo, convertToDCB }"   # internal/frontend/desktop/ai-chat.js; changed; convertToDCB(contextName) switches the chat to the change mode and starts through runCall a change with the instruction Convert context "<name>" to mode dcb., the focus { kind context, name } and convert_to_dcb true; it starts nothing while a call runs or a diagram edit is unresolved, and leaves the instruction field as it is; Try Again and Run again re-send a conversion as a conversion
+  - "AIPanel.mount(store, service)"   # internal/frontend/desktop/ai-panel.js; changed; adds the item Convert to DCB with CtxActions.addItem for a context node in aggregate mode while the last status says AI is configured; its run opens the panel and calls convertToDCB of the chat with the label of the context
+# The click on a menu item stays the anonymous listener of viewer.js; it asks CtxActions.runItem first, and closes
+# the menu with no diagram:edited when an added item ran.
+words:
+  - concept: one line of the context menu that a click runs, built into the viewer or added by a module outside it
+    word: item
+    not: [entry, option, command, menu action]   # command is an element of emod; action is the name in data-action that an item runs
+  - concept: the type of the node whose menu shows an added item, as node.type of the viewer spells it
+    word: nodeType
+    not: [kind, target, scope]   # kind is the kind of an element in the focus and in internal/query
+  - concept: the mode that a context declares in its source
+    word: mode
+    not: [style, paradigm, kind]
+  - concept: a context that declares no mode or mode aggregate
+    word: aggregate mode
+    not: [default mode, classic mode, non-DCB]
+  - concept: a change that converts a context in aggregate mode to mode dcb
+    word: conversion
+    not: [migration, transformation, upgrade]
+dependencies: []

@@ -1,0 +1,58 @@
+design: planned
+# Time: nothing new waits. AIService.Edit keeps its deadline of 10 minutes, and its existing synctest leaves
+# keep it pinned. dcb.SystemPrompt reads no clock.
+types:
+  - name: Request
+    package: internal/ai/edit   # edit.go
+    change: changed
+    does: holds what the user asks to change, and the model source it is about
+    owns:
+      - ConvertToDCB says that the instruction converts the context of the focus to mode dcb; the focus names that context
+      - a request with ConvertToDCB false is a change as before
+    fields: [Instruction, Source, Filename, Focus, ConvertToDCB]
+  - name: AIService
+    package: internal/desktop   # ai_service.go
+    change: changed
+    does: 'answers the page of the desktop app about the AI configuration and the AI calls, with the {"error": "..."} envelope of ModelService'
+    owns:
+      - Edit refuses a conversion to DCB whose focus is missing or is not a context, before any model call
+      - Edit passes the conversion to edit.Propose, and changes nothing else of a request that holds no conversion
+    methods: [Edit]
+  - name: editRequest
+    package: internal/desktop   # ai_service.go
+    change: changed
+    does: holds the instruction, the model source, the file name, the focus, the call number and the conversion that the page sends to Edit
+    owns:
+      - its keys are instruction, source, filename, focus, call_number and convert_to_dcb; a request with another key is refused
+      - convert_to_dcb is a boolean; a request that leaves it out is not a conversion
+    fields: [Instruction, Source, Filename, Focus, CallNumber, ConvertToDCB]
+functions:
+  - dcb.SystemPrompt(model *ast.Model, contextName string) string   # internal/ai/dcb/prompt.go; new; the brief, then the rules of the DCB check with their descriptions, then the emod source of the context as formatter.Format prints it; an empty context name gives the source of each context in mode dcb or mixed, and an empty string for a model with none; a name that the model does not declare gives the brief and the rules
+  - edit.Propose(ctx context.Context, model llm.Model, effort llm.Effort, request edit.Request, opts ...edit.Option) (edit.Proposal, error)   # internal/ai/edit/edit.go; changed in behaviour only; the system prompt of each attempt holds, after the grounding, dcb.SystemPrompt of the context of the focus for a conversion, and dcb.SystemPrompt(model, "") for every other change
+  - (s *AIService) Edit(ctx context.Context, request string) string   # internal/desktop/ai_service.go; changed in behaviour only; the binding in the page stays Edit(request)
+# The text of brief.md reaches the package through a private string var with go:embed in prompt.go, as
+# docs/dsl_reference.go embeds dsl-reference.md; it is a value, not a type.
+words:
+  - concept: the text in internal/ai/dcb/brief.md that teaches a model how an event declares its tags, how a command declares its decides_on, how to choose the smallest boundary, and the steps of a conversion
+    word: brief
+    not: [guide, primer, knowledge, grounding, docs]   # the AI guide is site/content/docs/ai.md; grounding is internal/ai/grounding
+  - concept: a change that converts a context in aggregate mode to mode dcb
+    word: conversion
+    not: [migration, transformation, upgrade]
+  - concept: the field that marks a change as a conversion; its key on the wire is convert_to_dcb
+    word: ConvertToDCB
+    not: [DCB, Convert, ToDCB, DCBMode, Conversion]   # the name of the menu item is Convert to DCB, and the field repeats it
+  - concept: a context in mode dcb or mixed, the modes in which the linter runs the dcb/* rules
+    word: DCB context
+    not: [dcb-mode context, decision context]
+  - concept: the dcb/* rules of linter.Rules(), dcb-in-aggregate-mode, aggregate-in-dcb-mode and spec/given-outside-boundary
+    word: rules of the DCB check
+    not: [DCB lints, DCB checks, DCB diagnostics]
+  - concept: the text that the model reads as its instructions, apart from the user turn
+    word: system prompt
+    not: [preamble, context, instructions]   # context is an element of emod
+dependencies:
+  - internal/ai/dcb -> internal/ast
+  - internal/ai/dcb -> internal/linter
+  - internal/ai/dcb -> internal/formatter
+  - internal/ai/edit -> internal/ai/dcb
