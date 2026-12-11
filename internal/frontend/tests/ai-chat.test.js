@@ -2109,6 +2109,34 @@ describe('the chat of the AI panel', () => {
       return held;
     }
 
+    function viewerStandIn() {
+      const selects = [];
+      const select = (event) => {
+        selects.push(event);
+        const type = event.kind === 'screen' ? 'shows' : event.kind;
+        const node = [...event.store.nodeById.values()].find((drawn) => drawn.type === type && drawn.label === event.name);
+        if (node) {
+          event.store.interaction.selectedNodeId = node.id;
+        }
+      };
+      bus.on('node:select', select);
+      onTestFinished(() => bus.off('node:select', select));
+
+      return selects;
+    }
+
+    function links() {
+      return [...chatIn().querySelectorAll('a[href]')];
+    }
+
+    function link(name) {
+      return links().find((shown) => shown.textContent === name);
+    }
+
+    function cannotSelectLines() {
+      return chatLines().filter((line) => /cannot select/i.test(line));
+    }
+
     describe('the mode', () => {
       it('at its mount the chat is in the change mode, and Send sends an edit and no question', async () => {
         const edited = recordingEdit(hotelProposal());
@@ -2468,30 +2496,6 @@ describe('the chat of the AI panel', () => {
         return store;
       }
 
-      function viewerStandIn() {
-        const selects = [];
-        const select = (event) => {
-          selects.push(event);
-          const type = event.kind === 'screen' ? 'shows' : event.kind;
-          const node = [...event.store.nodeById.values()].find((drawn) => drawn.type === type && drawn.label === event.name);
-          if (node) {
-            event.store.interaction.selectedNodeId = node.id;
-          }
-        };
-        bus.on('node:select', select);
-        onTestFinished(() => bus.off('node:select', select));
-
-        return selects;
-      }
-
-      function link(name) {
-        return [...chatIn().querySelectorAll('a[href]')].find((shown) => shown.textContent === name);
-      }
-
-      function cannotSelectLines() {
-        return chatLines().filter((line) => /cannot select/i.test(line));
-      }
-
       function pressEnterOn(target) {
         // jsdom has no default action for a key, and a browser clicks a focused link or button on Enter.
         if (target.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true })) && target.matches('a[href], button')) {
@@ -2502,7 +2506,7 @@ describe('the chat of the AI panel', () => {
       it('an element part in the model shows as a link with its name, and a text part shows as text', async () => {
         await askFor(ROOM_HELD_ANSWER);
 
-        expect({ links: [...chatIn().querySelectorAll('a[href]')].map((shown) => shown.textContent), lines: chatLines() }).toEqual({
+        expect({ links: links().map((shown) => shown.textContent), lines: chatLines() }).toEqual({
           links: ['HoldRoom', 'RoomHeld'],
           lines: [ROOM_HELD_ANSWER_TEXT],
         });
@@ -2635,6 +2639,72 @@ describe('the chat of the AI panel', () => {
           selects: ['RoomHeld'],
           selectedNodeId: ROOM_HELD.id,
         });
+      });
+    });
+
+    describe('a name not in the model', () => {
+      const CLEANED_ANSWER = {
+        parts: [
+          { text: 'A hold ends with ', kind: '', name: '', in_model: false },
+          { text: 'RoomHeld', kind: 'event', name: 'RoomHeld', in_model: true },
+          { text: ', and housekeeping records ', kind: '', name: '', in_model: false },
+          { text: 'RoomCleaned', kind: 'event', name: 'RoomCleaned', in_model: false },
+          { text: '.', kind: '', name: '', in_model: false },
+        ],
+        usage: { input_tokens: 2400, output_tokens: 90 },
+      };
+
+      const CLEANED_ANSWER_TEXT = 'A hold ends with RoomHeld, and housekeeping records RoomCleaned (not in the model).';
+
+      function markedNames() {
+        return [...chatIn().querySelectorAll('*')].filter((shown) => shown.children.length === 0 && /\(not in the model\)$/.test(shown.textContent));
+      }
+
+      it('an element part that the model does not declare shows its name and the mark not in the model, and no link', async () => {
+        await askFor({ parts: [CLEANED_ANSWER.parts[3]], usage: CLEANED_ANSWER.usage });
+
+        expect({ lines: chatLines(), links: links() }).toEqual({ lines: ['RoomCleaned (not in the model)'], links: [] });
+      });
+
+      it('in an answer that cites one element in the model and one not, only the second has the mark, and only the first is a link', async () => {
+        await askFor(CLEANED_ANSWER);
+
+        expect({ lines: chatLines(), links: links().map((shown) => shown.textContent) }).toEqual({
+          lines: [CLEANED_ANSWER_TEXT],
+          links: ['RoomHeld'],
+        });
+      });
+
+      it('a click on a name not in the model emits no node:select and shows no line', async () => {
+        const selects = viewerStandIn();
+        await askFor(CLEANED_ANSWER);
+
+        markedNames()[0].click();
+
+        expect({ selects: selects, lines: cannotSelectLines() }).toEqual({ selects: [], lines: [] });
+      });
+
+      it('the mark comes only from in_model: an element part in the model whose node the diagram does not draw is a link with no mark', async () => {
+        await askFor({
+          parts: [
+            { text: 'HoldExtendedOnce', kind: 'invariant', name: 'HoldExtendedOnce', in_model: true },
+            { text: ' limits each hold.', kind: '', name: '', in_model: false },
+          ],
+          usage: { input_tokens: 1900, output_tokens: 40 },
+        });
+
+        expect({ lines: chatLines(), links: links().map((shown) => shown.textContent) }).toEqual({
+          lines: ['HoldExtendedOnce limits each hold.'],
+          links: ['HoldExtendedOnce'],
+        });
+      });
+
+      it('a name not in the model has a style of its own, apart from the text and the links of the answer', async () => {
+        await askFor(CLEANED_ANSWER);
+
+        const answerText = [...chatIn().querySelectorAll('p')].find((line) => line.textContent === CLEANED_ANSWER_TEXT);
+        const colours = [markedNames()[0], link('RoomHeld'), answerText].map((shown) => getComputedStyle(shown).color);
+        expect(new Set(colours).size).toBe(3);
       });
     });
 

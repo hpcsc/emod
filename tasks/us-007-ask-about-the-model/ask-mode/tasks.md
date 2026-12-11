@@ -271,11 +271,11 @@ emits `node:select` yet, and the chat must tell from the selection whether the c
 `not in the model`, in a style of its own and not as a link. A click on it emits no `node:select`.
 
 **Acceptance Criteria:**
-- [ ] An element part with `in_model` false shows its name and the mark `not in the model`, and no link.
-- [ ] A click on such a name emits no `node:select` and shows no line.
-- [ ] In an answer that cites one element in the model and one not in the model, only the second has the mark,
+- [x] An element part with `in_model` false shows its name and the mark `not in the model`, and no link.
+- [x] A click on such a name emits no `node:select` and shows no line.
+- [x] In an answer that cites one element in the model and one not in the model, only the second has the mark,
   and only the first is a link.
-- [ ] The mark comes only from `in_model` of the part: an element part in the model whose node the diagram
+- [x] The mark comes only from `in_model` of the part: an element part in the model whose node the diagram
   does not draw is a link with no mark.
 
 **Affected Files/Modules:**

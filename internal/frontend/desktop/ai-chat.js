@@ -99,6 +99,10 @@ const STYLE = `
   text-decoration: underline;
   cursor: pointer;
 }
+.ai-chat-not-in-model {
+  color: #9a4d00;
+  font-weight: 600;
+}
 .ai-chat-changes {
   display: flex;
   flex-direction: column;
@@ -653,8 +657,11 @@ function answerView(answer, selectElement) {
 }
 
 function partView(part, selectElement) {
-  if (!part.in_model) {
+  if (!part.kind) {
     return document.createTextNode(part.text);
+  }
+  if (!part.in_model) {
+    return element('span', { className: 'ai-chat-not-in-model', textContent: part.name + ' (not in the model)' });
   }
 
   const link = element('a', { href: '#', textContent: part.name });

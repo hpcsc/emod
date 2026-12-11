@@ -62,7 +62,7 @@
     },
     {
       "n": 3,
-      "done": false,
+      "done": true,
       "title": "Mark each name of an answer that the model does not declare",
       "language": "JavaScript",
       "testable": true,
