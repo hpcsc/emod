@@ -202,19 +202,19 @@ the call answered and the reason. Without `WithAssemble`, that error stops the l
 error stops the loop in both cases.
 
 **Acceptance Criteria:**
-- [ ] An answer that `assemble` refuses fails its attempt with one diagnostic that holds the error text and no rule
+- [x] An answer that `assemble` refuses fails its attempt with one diagnostic that holds the error text and no rule
   name; the next request holds the reason; a next answer that assembles and passes converges at attempt 2.
-- [ ] `Check` of text that is not JSON, and of JSON that breaks the schema, each answer an error that
+- [x] `Check` of text that is not JSON, and of JSON that breaks the schema, each answer an error that
   `errors.Is` `schema.ErrNotConforming` and that still holds "is not JSON" or "does not conform to the request
   schema".
-- [ ] Under `WithAssemble`, a model whose first call answers an error that wraps `schema.ErrNotConforming` and
+- [x] Under `WithAssemble`, a model whose first call answers an error that wraps `schema.ErrNotConforming` and
   whose second answers a passing answer converges at attempt 2; the usage holds both calls, and the second
   request holds the reason.
-- [ ] Under `WithAssemble`, non-conforming answers on every call do not converge within the bound, and
+- [x] Under `WithAssemble`, non-conforming answers on every call do not converge within the bound, and
   `Outcome.Diagnostics` holds the reason of the last.
-- [ ] Without `WithAssemble`, the same error stops the loop with that error and the usage of the call.
-- [ ] An error that does not wrap `schema.ErrNotConforming` stops the loop under `WithAssemble` too.
-- [ ] `TestIsolation` of `internal/llm` passes: the repair loop reaches no provider adapter.
+- [x] Without `WithAssemble`, the same error stops the loop with that error and the usage of the call.
+- [x] An error that does not wrap `schema.ErrNotConforming` stops the loop under `WithAssemble` too.
+- [x] `TestIsolation` of `internal/llm` passes: the repair loop reaches no provider adapter.
 
 **Affected Files/Modules:**
 - `internal/llm/repair/repair.go` — a refused answer and a non-conforming answer as a failed attempt

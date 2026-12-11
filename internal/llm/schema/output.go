@@ -8,6 +8,8 @@ import (
 	"github.com/google/jsonschema-go/jsonschema"
 )
 
+var ErrNotConforming = errors.New("the structured output does not conform to the request schema")
+
 type Output struct {
 	document map[string]any
 	resolved *jsonschema.Resolved
@@ -42,12 +44,29 @@ func (s *Output) Document() map[string]any {
 func (s *Output) Check(text string) error {
 	var instance any
 	if err := json.Unmarshal([]byte(text), &instance); err != nil {
-		return fmt.Errorf("the structured output is not JSON: %w", err)
+		return notConformingError{summary: "the structured output is not JSON", cause: err}
 	}
 
 	if err := s.resolved.Validate(instance); err != nil {
-		return fmt.Errorf("the structured output does not conform to the request schema: %w", err)
+		return notConformingError{summary: ErrNotConforming.Error(), cause: err}
 	}
 
 	return nil
+}
+
+type notConformingError struct {
+	summary string
+	cause   error
+}
+
+func (e notConformingError) Error() string {
+	return e.summary + ": " + e.cause.Error()
+}
+
+func (e notConformingError) Is(target error) bool {
+	return target == ErrNotConforming
+}
+
+func (e notConformingError) Unwrap() error {
+	return e.cause
 }

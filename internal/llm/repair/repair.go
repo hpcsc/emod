@@ -2,12 +2,14 @@ package repair
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"slices"
 	"strings"
 
 	"github.com/hpcsc/emod/internal/diagnostic"
 	"github.com/hpcsc/emod/internal/llm"
+	"github.com/hpcsc/emod/internal/llm/schema"
 	"github.com/hpcsc/emod/internal/oracle"
 )
 
@@ -88,13 +90,17 @@ func Generate(ctx context.Context, model llm.Model, request llm.GenerateRequest,
 	for outcome.Attempts < maxAttempts {
 		response, err := model.Generate(ctx, request)
 		outcome.Usage = outcome.Usage.Add(response.Usage)
-		if err != nil {
+		if err != nil && !settings.retries(err) {
 			return outcome, err
 		}
 
 		outcome.Attempts++
 		outcome.answer = response.Text
-		outcome.Source, outcome.Diagnostics = settings.checkAnswer(response.Text)
+		if err != nil {
+			outcome.Source, outcome.Diagnostics = "", unusable(err)
+		} else {
+			outcome.Source, outcome.Diagnostics = settings.checkAnswer(response.Text)
+		}
 		settings.progress(Attempt{Number: outcome.Attempts, MaxAttempts: maxAttempts, Diagnostics: outcome.Diagnostics, Usage: response.Usage})
 		if len(outcome.Diagnostics) == 0 {
 			outcome.Converged = true
@@ -118,14 +124,22 @@ func (o options) checkAnswer(answer string) (source string, failing []*diagnosti
 
 	source, err := o.assemble(answer)
 	if err != nil {
-		return "", []*diagnostic.Entry{{
-			Filename: sourceFilename,
-			Line:     1,
-			Message:  err.Error(),
-			Severity: diagnostic.Error,
-		}}
+		return "", unusable(err)
 	}
 	return source, o.failing(check(source))
+}
+
+func (o options) retries(modelErr error) bool {
+	return o.assemble != nil && errors.Is(modelErr, schema.ErrNotConforming)
+}
+
+func unusable(reason error) []*diagnostic.Entry {
+	return []*diagnostic.Entry{{
+		Filename: sourceFilename,
+		Line:     1,
+		Message:  reason.Error(),
+		Severity: diagnostic.Error,
+	}}
 }
 
 func check(source string) []*diagnostic.Entry {

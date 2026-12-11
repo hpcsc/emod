@@ -13,6 +13,7 @@ import (
 	"github.com/hpcsc/emod/internal/diagnostic"
 	"github.com/hpcsc/emod/internal/llm"
 	"github.com/hpcsc/emod/internal/llm/repair"
+	"github.com/hpcsc/emod/internal/llm/schema"
 	"github.com/hpcsc/emod/internal/oracle"
 	"github.com/hpcsc/emod/internal/test"
 	"github.com/stretchr/testify/require"
@@ -46,6 +47,32 @@ func withRule(entries []*diagnostic.Entry, rule string) []*diagnostic.Entry {
 		}
 	}
 	return matching
+}
+
+type reply struct {
+	response llm.Response
+	err      error
+}
+
+type scriptedModel struct {
+	replies  []reply
+	requests []llm.GenerateRequest
+}
+
+func (m *scriptedModel) Generate(_ context.Context, request llm.GenerateRequest) (llm.Response, error) {
+	m.requests = append(m.requests, request)
+	next := m.replies[len(m.requests)-1]
+	return next.response, next.err
+}
+
+func notConformingError(t *testing.T, text string) error {
+	t.Helper()
+
+	output, err := schema.Parse(json.RawMessage(`{"type": "object", "required": ["name", "fields"]}`))
+	require.NoError(t, err)
+	err = output.Check(text)
+	require.Error(t, err)
+	return err
 }
 
 func assembleFrom(sources map[string]string) func(string) (string, error) {
@@ -324,6 +351,17 @@ func TestGenerate(t *testing.T) {
 
 			require.ErrorIs(t, err, unavailable)
 		})
+
+		t.Run("stops at an answer that does not conform to the schema, with the usage of the call", func(t *testing.T) {
+			notConforming := notConformingError(t, `{"name": "OrderPlaced"}`)
+			model := llm.NewBroken().WithError(notConforming).WithUsage(llm.Usage{InputTokens: 40, OutputTokens: 9})
+
+			outcome, err := repair.Generate(context.Background(), model, newRequest(), 3)
+
+			require.ErrorIs(t, err, schema.ErrNotConforming)
+			require.Equal(t, 0, outcome.Attempts)
+			require.Equal(t, llm.Usage{InputTokens: 40, OutputTokens: 9}, outcome.Usage)
+		})
 	})
 
 	t.Run("baseline", func(t *testing.T) {
@@ -531,7 +569,7 @@ func TestGenerate(t *testing.T) {
 			}
 		})
 
-		t.Run("fails an answer that assemble refuses with one diagnostic that holds the reason", func(t *testing.T) {
+		t.Run("fails an answer that assemble cannot use with one diagnostic that holds the reason", func(t *testing.T) {
 			reason := `spec "refuses a sixth copy" names ReserveCopy in when, which is not the command of its gap`
 			model := llm.NewFake(answer(`{"try": 1}`), answer(`{"try": 2}`))
 			var attempts []repair.Attempt
@@ -548,25 +586,74 @@ func TestGenerate(t *testing.T) {
 
 			require.True(t, outcome.Converged)
 			require.Equal(t, 2, outcome.Attempts)
-			refusal := &diagnostic.Entry{Filename: "generated.emod", Line: 1, Message: reason, Severity: diagnostic.Error}
-			require.Equal(t, []*diagnostic.Entry{refusal}, attempts[0].Diagnostics)
-			require.Contains(t, model.Requests()[1].Messages[2].Content, refusal.String())
+			unusable := &diagnostic.Entry{Filename: "generated.emod", Line: 1, Message: reason, Severity: diagnostic.Error}
+			require.Equal(t, []*diagnostic.Entry{unusable}, attempts[0].Diagnostics)
+			require.Contains(t, model.Requests()[1].Messages[2].Content, unusable.String())
 		})
 
-		t.Run("reports the reason of the last refused answer when no answer converges", func(t *testing.T) {
+		t.Run("counts an answer that does not conform to the schema as a failed attempt whose reason the next request sends", func(t *testing.T) {
+			notConforming := notConformingError(t, `{"name": "OrderPlaced"}`)
+			model := &scriptedModel{replies: []reply{
+				{response: llm.Response{Usage: llm.Usage{InputTokens: 40, OutputTokens: 9}}, err: notConforming},
+				{response: llm.Response{Text: `{"try": 2}`, Usage: llm.Usage{InputTokens: 50, OutputTokens: 7}}},
+			}}
+
+			outcome, err := repair.Generate(context.Background(), model, newRequest(), 3,
+				repair.WithAssemble(assembleFrom(map[string]string{`{"try": 2}`: cleanSource})))
+			require.NoError(t, err)
+
+			require.True(t, outcome.Converged)
+			require.Equal(t, 2, outcome.Attempts)
+			require.Equal(t, llm.Usage{InputTokens: 90, OutputTokens: 16}, outcome.Usage)
+			require.Equal(t, llm.Message{Role: "assistant", Content: ""}, model.requests[1].Messages[1])
+			reason := diagnostic.Entry{Filename: "generated.emod", Line: 1, Message: notConforming.Error(), Severity: diagnostic.Error}
+			require.Contains(t, model.requests[1].Messages[2].Content, reason.String())
+		})
+
+		t.Run("reports the reason of the last answer that does not conform when no answer converges", func(t *testing.T) {
+			last := notConformingError(t, `{"name": "OrderPlaced"}`)
+			model := &scriptedModel{replies: []reply{
+				{err: notConformingError(t, "OrderPlaced")},
+				{err: last},
+			}}
+
+			outcome, err := repair.Generate(context.Background(), model, newRequest(), 2,
+				repair.WithAssemble(assembleFrom(map[string]string{})))
+			require.NoError(t, err)
+
+			require.False(t, outcome.Converged)
+			require.Equal(t, 2, outcome.Attempts)
+			require.Equal(t, []*diagnostic.Entry{
+				{Filename: "generated.emod", Line: 1, Message: last.Error(), Severity: diagnostic.Error},
+			}, outcome.Diagnostics)
+		})
+
+		t.Run("stops at a model error that is not about the schema", func(t *testing.T) {
+			unavailable := errors.New("the provider is unavailable")
+			model := llm.NewBroken().WithError(unavailable).WithUsage(llm.Usage{InputTokens: 40, OutputTokens: 9})
+
+			outcome, err := repair.Generate(context.Background(), model, newRequest(), 3,
+				repair.WithAssemble(assembleFrom(map[string]string{})))
+
+			require.ErrorIs(t, err, unavailable)
+			require.Equal(t, 0, outcome.Attempts)
+			require.Equal(t, llm.Usage{InputTokens: 40, OutputTokens: 9}, outcome.Usage)
+		})
+
+		t.Run("reports the reason of the last unusable answer when no answer converges", func(t *testing.T) {
 			model := llm.NewFake(answer(`{"try": 1}`), answer(`{"try": 2}`))
 
 			outcome, err := repair.Generate(context.Background(), model, newRequest(), 2,
 				repair.WithBaseline(oracle.Check(cleanSource, "billing.emod")),
 				repair.WithAssemble(func(text string) (string, error) {
-					return "", errors.New("spec 1 refused for " + text)
+					return "", errors.New("spec 1 cannot be used in " + text)
 				}))
 			require.NoError(t, err)
 
 			require.False(t, outcome.Converged)
 			require.Empty(t, outcome.Source)
 			require.Equal(t, []*diagnostic.Entry{
-				{Filename: "generated.emod", Line: 1, Message: `spec 1 refused for {"try": 2}`, Severity: diagnostic.Error},
+				{Filename: "generated.emod", Line: 1, Message: `spec 1 cannot be used in {"try": 2}`, Severity: diagnostic.Error},
 			}, outcome.Diagnostics)
 		})
 	})

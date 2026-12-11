@@ -28,7 +28,7 @@
     },
     {
       "n": 2,
-      "done": false,
+      "done": true,
       "title": "Count an answer that cannot be assembled, or that does not conform to the schema, as a failed attempt",
       "language": "Go",
       "testable": true,
