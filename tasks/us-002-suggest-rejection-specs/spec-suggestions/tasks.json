@@ -56,7 +56,7 @@
     },
     {
       "n": 3,
-      "done": false,
+      "done": true,
       "title": "Ask the language model for the specs of a slice in the answer schema of its gaps",
       "language": "Go",
       "testable": true,

@@ -256,27 +256,27 @@ source, and prints the file with `formatter.Format`. `Result` holds a `SliceResu
 the source with the specs of each slice that converged, its diff, and the usage.
 
 **Acceptance Criteria:**
-- [ ] For `test.SpecGapLibraryLending`, the answer of the worked example (the two rejection specs of the
+- [x] For `test.SpecGapLibraryLending`, the answer of the worked example (the two rejection specs of the
   proposal, as JSON in the schema) converges at attempt 1 with one request; the `SliceResult` of "Borrow a Copy"
   holds the two specs.
-- [ ] `Result.Source` is the fixture as `formatter.Format` prints it with the two spec blocks of the worked
+- [x] `Result.Source` is the fixture as `formatter.Format` prints it with the two spec blocks of the worked
   example at the end of "Borrow a Copy", written out in the test; `Result.Diff` holds only added lines.
-- [ ] The schema of the request is read by `schema.Parse`; `Check` passes the answer of the worked example, and
+- [x] The schema of the request is read by `schema.Parse`; `Check` passes the answer of the worked example, and
   fails an answer whose `when` names `ReserveCopy`, whose `rejected` names an invariant of no gap, whose `given`
   names an event of no boundary, whose payload names a field that the element does not declare, or that holds a
   key that the form does not have.
-- [ ] Each object of the schema sets `additionalProperties` to false and lists each of its properties as
+- [x] Each object of the schema sets `additionalProperties` to false and lists each of its properties as
   required, and a walk of the schema finds no `maxItems`, `minItems`, `maxLength`, `minLength`, `minimum`,
   `maximum`, `exclusiveMinimum`, `exclusiveMaximum` or `multipleOf`.
-- [ ] In the schema, the payload field `dueOn` of type `date` takes a string or null, and `reservationId` of type
+- [x] In the schema, the payload field `dueOn` of type `date` takes a string or null, and `reservationId` of type
   `uuid` takes a string or null; a field of type `int` takes an integer or null.
-- [ ] A payload of the answer states its fields in the order that the element declares them, whatever the order
+- [x] A payload of the answer states its fields in the order that the element declares them, whatever the order
   of the answer; a number keeps the digits that the answer writes; a null leaves the field out.
-- [ ] An answer whose specs close one gap of the two does not converge within the bound; the `SliceResult` holds
+- [x] An answer whose specs close one gap of the two does not converge within the bound; the `SliceResult` holds
   no spec, its diagnostics hold the finding of the open gap, and `Result.Source` and `Result.Diff` are empty.
-- [ ] For a source that already has a finding outside the gaps, an answer that closes both gaps converges at
+- [x] For a source that already has a finding outside the gaps, an answer that closes both gaps converges at
   attempt 1.
-- [ ] Each request holds the effort given and the schema of the slice.
+- [x] Each request holds the effort given and the schema of the slice.
 
 **Affected Files/Modules:**
 - `internal/ai/specs/suggest.go` — new; `Request`, `Result`, `SliceResult`, `Suggest`
