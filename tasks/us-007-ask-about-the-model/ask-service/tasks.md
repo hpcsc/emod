@@ -153,13 +153,13 @@ list and `Trace` agree: `Trace` with the kind of a listed element never answers 
 it, and a kind and name that `Trace` answers an `*UnknownNameError` for is not in the list.
 
 **Acceptance Criteria:**
-- [ ] For the trace test model, which declares an element of each kind of `query.TraceKinds`, the list holds
+- [x] For the trace test model, which declares an element of each kind of `query.TraceKinds`, the list holds
   each kind and name that the model declares, once, in the order of the trace graph, as one whole list.
-- [ ] A name that the model declares twice as one kind, and an invariant name that two scopes declare, is
+- [x] A name that the model declares twice as one kind, and an invariant name that two scopes declare, is
   in the list once.
-- [ ] A name that the model declares as two kinds is in the list once for each kind.
-- [ ] No context, slice or aggregate is in the list.
-- [ ] For each element of the list of each example model, `Trace` with its name and kind answers no
+- [x] A name that the model declares as two kinds is in the list once for each kind.
+- [x] No context, slice or aggregate is in the list.
+- [x] For each element of the list of each example model, `Trace` with its name and kind answers no
   `*UnknownNameError`.
 
 **Affected Files/Modules:**

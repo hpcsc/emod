@@ -4,8 +4,10 @@ package query_test
 
 import (
 	"errors"
+	"slices"
 	"testing"
 
+	"github.com/hpcsc/emod/examples"
 	"github.com/hpcsc/emod/internal/query"
 	"github.com/stretchr/testify/require"
 )
@@ -495,6 +497,117 @@ context "Desk" {
 			_, err := query.Trace(parse(t, hotelModel), "Sweeper", query.TraceOptions{Kind: query.KindCommand})
 
 			require.EqualError(t, err, `the model declares "Sweeper" as automation, not as command`)
+		})
+	})
+
+	t.Run("elements", func(t *testing.T) {
+		t.Run("lists each element of the model once, screens first, then the elements of each slice, then the invariants", func(t *testing.T) {
+			elements := query.Elements(parse(t, hotelModel))
+
+			require.Equal(t, []query.Element{
+				{Kind: query.KindScreen, Name: "BookingForm"},
+				{Kind: query.KindCommand, Name: "BookRoom"},
+				{Kind: query.KindEvent, Name: "RoomBooked"},
+				{Kind: query.KindView, Name: "RoomsView"},
+				{Kind: query.KindAutomation, Name: "Confirmer"},
+				{Kind: query.KindCommand, Name: "ReleaseRoom"},
+				{Kind: query.KindEvent, Name: "RoomReleased"},
+				{Kind: query.KindAutomation, Name: "Sweeper"},
+				{Kind: query.KindTranslation, Name: "PartnerImport"},
+				{Kind: query.KindEvent, Name: "BookingImported"},
+				{Kind: query.KindExternalSystem, Name: "Partner API"},
+				{Kind: query.KindCommand, Name: "SendConfirmation"},
+				{Kind: query.KindEvent, Name: "ConfirmationSent"},
+				{Kind: query.KindInvariant, Name: "RoomFree"},
+			}, elements)
+		})
+
+		t.Run("a name that two slices declare as one kind, and an invariant name that two scopes declare, is one element", func(t *testing.T) {
+			model := parse(t, `context "Stays" {
+  invariants {
+    Open = "The hotel takes stays only while it is open"
+  }
+
+  aggregate "Room" {
+    invariants {
+      Open = "A room takes stays only while it is open"
+    }
+
+    slice "Book Room" {
+      event "RoomBooked" {
+      }
+    }
+
+    slice "Rebook Room" {
+      event "RoomBooked" {
+      }
+    }
+  }
+}
+`)
+
+			require.Equal(t, []query.Element{
+				{Kind: query.KindEvent, Name: "RoomBooked"},
+				{Kind: query.KindInvariant, Name: "Open"},
+			}, query.Elements(model))
+		})
+
+		t.Run("a name that the model declares as two kinds is one element of each kind", func(t *testing.T) {
+			model := parse(t, `screen "CheckIn" {
+}
+
+context "Desk" {
+  slice "Check In" {
+    shows {
+      screen  = CheckIn
+      command = CheckIn
+    }
+
+    command "CheckIn" {
+    }
+  }
+}
+`)
+
+			require.Equal(t, []query.Element{
+				{Kind: query.KindScreen, Name: "CheckIn"},
+				{Kind: query.KindCommand, Name: "CheckIn"},
+			}, query.Elements(model))
+		})
+
+		t.Run("a context, an aggregate and a slice are not elements", func(t *testing.T) {
+			model := parse(t, `context "Booking" {
+  aggregate "Room" {
+    slice "Hold Room" {
+      event "RoomHeld" {
+      }
+    }
+  }
+}
+`)
+
+			require.Equal(t, []query.Element{
+				{Kind: query.KindEvent, Name: "RoomHeld"},
+			}, query.Elements(model))
+		})
+
+		t.Run("for each name of an example and each kind of a trace, the trace finds the name exactly when the list holds that element", func(t *testing.T) {
+			for _, example := range examples.All() {
+				model := parse(t, example.Source)
+				elements := query.Elements(model)
+				require.NotEmpty(t, elements, example.Name)
+
+				for _, listed := range elements {
+					for _, kind := range query.TraceKinds {
+						_, err := query.Trace(model, listed.Name, query.TraceOptions{Kind: kind})
+
+						var unknown *query.UnknownNameError
+						inList := slices.Contains(elements, query.Element{Kind: kind, Name: listed.Name})
+						require.Equal(t, !inList, errors.As(err, &unknown),
+							"%s: %s %q is in the list: %t; the trace answers: %v", example.Name, kind, listed.Name, inList, err)
+					}
+				}
+			}
 		})
 	})
 }

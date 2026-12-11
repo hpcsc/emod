@@ -5,7 +5,7 @@
   "tasks": [
     {
       "n": 1,
-      "done": false,
+      "done": true,
       "title": "List each element that the model declares, of the kinds that a trace starts from",
       "language": "Go",
       "testable": true,
@@ -43,7 +43,9 @@
         "tasks/learnings.md:1415-1420",
         "tasks/learnings.md:2119-2124"
       ],
-      "depends_on": [1],
+      "depends_on": [
+        1
+      ],
       "affected_files": [
         "internal/ai/ask/ask.go",
         "internal/ai/ask/ask_test.go"
@@ -65,7 +67,10 @@
         "tasks/learnings.md:2064-2069",
         "tasks/learnings.md:1415-1420"
       ],
-      "depends_on": [1, 2],
+      "depends_on": [
+        1,
+        2
+      ],
       "affected_files": [
         "internal/ai/ask/ask.go",
         "internal/ai/ask/ask_test.go"
@@ -93,7 +98,9 @@
         "tasks/learnings.md:1924-1929",
         "tasks/learnings.md:1966-1971"
       ],
-      "depends_on": [3],
+      "depends_on": [
+        3
+      ],
       "affected_files": [
         "internal/desktop/ai_service.go",
         "internal/desktop/ai_service_test.go",

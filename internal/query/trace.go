@@ -119,6 +119,18 @@ func Trace(model *ast.Model, from string, options TraceOptions) (Tree, error) {
 	return tree, nil
 }
 
+func Elements(model *ast.Model) []Element {
+	g := newGraph(model)
+	var elements []Element
+	for _, key := range g.order {
+		element := Element{Kind: key.kind, Name: key.name}
+		if !slices.Contains(elements, element) {
+			elements = append(elements, element)
+		}
+	}
+	return elements
+}
+
 // nodeKey has a scope only for an invariant: two scopes can declare one
 // invariant name, and each declaration is its own element.
 type nodeKey struct {
