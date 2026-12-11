@@ -5,6 +5,7 @@ package review_test
 import (
 	"context"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -189,6 +190,140 @@ func TestReview(t *testing.T) {
 	})
 
 	t.Run("findings", func(t *testing.T) {
+		t.Run("the three findings of the worked example are at the names of their elements, in the order of the source, with the tokens of the call", func(t *testing.T) {
+			model := llm.NewFake(answer(`{"findings": [
+				{"rule_id": "ai/spec-history-gap", "message": "spec \"charges the plan price\" has an empty given, so it charges a subscription that never started", "element": {"kind": "spec", "name": "charges the plan price", "scope": ""}, "severity": "info", "confidence": 0.81, "direction": "add SubscriptionStarted to the given of the spec", "evidence": "the spec has no given, but only a started subscription is charged"},
+				{"rule_id": "ai/missing-event", "message": "command \"ChargeSubscription\" has only the success event \"SubscriptionCharged\", but a payment provider can decline a charge", "element": {"kind": "command", "name": "ChargeSubscription", "scope": ""}, "severity": "warning", "confidence": 0.86, "direction": "add an event such as SubscriptionChargeDeclined, and a slice that reacts to it for a retry or for dunning", "evidence": "a charge against a card can fail, but SubscriptionCharged is the only event of the command, and no slice reacts to a failed charge"},
+				{"rule_id": "ai/unstated-invariant", "message": "slice \"Pause Subscription\" states two rules, \"up to three months\" and \"at most twice a year\", that no invariant declares", "element": {"kind": "slice", "name": "Pause Subscription", "scope": ""}, "severity": "warning", "confidence": 0.88, "direction": "declare invariants such as PauseAtMostThreeMonths and TwoPausesPerYear on the aggregate \"Subscription\", and add a rejection spec for each", "evidence": "the description of the slice states the two rules, and no invariant of the aggregate \"Subscription\" declares either"}
+			]}`, 5200, 640))
+
+			got, err := review.Review(context.Background(), model, billing(t), billingFile)
+			require.NoError(t, err)
+			require.Empty(t, oracle.Check(billing(t), billingFile), "the checks report a diagnostic for the worked example")
+
+			require.Equal(t, review.Report{
+				Findings: []review.Finding{
+					{
+						Entry: diagnostic.Entry{
+							Filename: "billing.emod",
+							Line:     47,
+							Column:   11,
+							Message:  `slice "Pause Subscription" states two rules, "up to three months" and "at most twice a year", that no invariant declares`,
+							Severity: diagnostic.Warning,
+							RuleName: "ai/unstated-invariant",
+						},
+						Element:    review.Element{Kind: "slice", Name: "Pause Subscription"},
+						Confidence: 0.88,
+						Direction:  `declare invariants such as PauseAtMostThreeMonths and TwoPausesPerYear on the aggregate "Subscription", and add a rejection spec for each`,
+						Evidence:   `the description of the slice states the two rules, and no invariant of the aggregate "Subscription" declares either`,
+					},
+					{
+						Entry: diagnostic.Entry{
+							Filename: "billing.emod",
+							Line:     83,
+							Column:   15,
+							Message:  `command "ChargeSubscription" has only the success event "SubscriptionCharged", but a payment provider can decline a charge`,
+							Severity: diagnostic.Warning,
+							RuleName: "ai/missing-event",
+						},
+						Element:    review.Element{Kind: "command", Name: "ChargeSubscription"},
+						Confidence: 0.86,
+						Direction:  "add an event such as SubscriptionChargeDeclined, and a slice that reacts to it for a retry or for dunning",
+						Evidence:   "a charge against a card can fail, but SubscriptionCharged is the only event of the command, and no slice reacts to a failed charge",
+					},
+					{
+						Entry: diagnostic.Entry{
+							Filename: "billing.emod",
+							Line:     102,
+							Column:   12,
+							Message:  `spec "charges the plan price" has an empty given, so it charges a subscription that never started`,
+							Severity: diagnostic.Info,
+							RuleName: "ai/spec-history-gap",
+						},
+						Element:    review.Element{Kind: "spec", Name: "charges the plan price"},
+						Confidence: 0.81,
+						Direction:  "add SubscriptionStarted to the given of the spec",
+						Evidence:   "the spec has no given, but only a started subscription is charged",
+					},
+				},
+				Usage: llm.Usage{InputTokens: 5200, OutputTokens: 640},
+			}, got)
+		})
+
+		t.Run("the finding on ChargeSubscription reads as a lint finding", func(t *testing.T) {
+			model := llm.NewFake(answer(`{"findings": [
+				{"rule_id": "ai/missing-event", "message": "command \"ChargeSubscription\" has only the success event \"SubscriptionCharged\", but a payment provider can decline a charge", "element": {"kind": "command", "name": "ChargeSubscription", "scope": ""}, "severity": "warning", "confidence": 0.86, "direction": "add an event such as SubscriptionChargeDeclined", "evidence": "SubscriptionCharged is the only event of the command"}
+			]}`, 5200, 120))
+
+			got, err := review.Review(context.Background(), model, billing(t), billingFile)
+			require.NoError(t, err)
+			require.Len(t, got.Findings, 1)
+
+			require.Equal(t, `billing.emod:83: [ai/missing-event] command "ChargeSubscription" has only the success event "SubscriptionCharged", but a payment provider can decline a charge`, got.Findings[0].String())
+		})
+
+		t.Run("a finding on an element that the model does not declare is dropped, and the other findings stay", func(t *testing.T) {
+			model := llm.NewFake(answer(`{"findings": [
+				{"rule_id": "ai/missing-event", "message": "command \"ChargeCustomer\" has no failure event", "element": {"kind": "command", "name": "ChargeCustomer", "scope": ""}, "severity": "warning", "confidence": 0.9, "direction": "add a failure event", "evidence": "a charge can fail"},
+				{"rule_id": "ai/missing-event", "message": "command \"ChargeSubscription\" has no failure event", "element": {"kind": "command", "name": "ChargeSubscription", "scope": ""}, "severity": "warning", "confidence": 0.86, "direction": "add a failure event", "evidence": "a charge can fail"}
+			]}`, 5200, 160))
+
+			got, err := review.Review(context.Background(), model, billing(t), billingFile)
+			require.NoError(t, err)
+
+			require.Equal(t, review.Report{
+				Findings: []review.Finding{{
+					Entry:      diagnostic.Entry{Filename: "billing.emod", Line: 83, Column: 15, Message: `command "ChargeSubscription" has no failure event`, Severity: diagnostic.Warning, RuleName: "ai/missing-event"},
+					Element:    review.Element{Kind: "command", Name: "ChargeSubscription"},
+					Confidence: 0.86,
+					Direction:  "add a failure event",
+					Evidence:   "a charge can fail",
+				}},
+				Usage: llm.Usage{InputTokens: 5200, OutputTokens: 160},
+			}, got)
+		})
+
+		t.Run("a finding on a spec whose name two slices share is dropped with no scope, and is at the spec of the slice that its scope names", func(t *testing.T) {
+			model := llm.NewFake(answer(`{"findings": [
+				{"rule_id": "ai/spec-history-gap", "message": "the spec refuses a cart that nothing closed", "element": {"kind": "spec", "name": "is refused when the cart is closed", "scope": ""}, "severity": "info", "confidence": 0.7, "direction": "add the event that closes the cart to the given", "evidence": "the given is empty"},
+				{"rule_id": "ai/spec-history-gap", "message": "the spec refuses a cart that nothing closed", "element": {"kind": "spec", "name": "is refused when the cart is closed", "scope": "Remove Item"}, "severity": "info", "confidence": 0.7, "direction": "add the event that closes the cart to the given", "evidence": "the given is empty"}
+			]}`, 900, 90))
+
+			got, err := review.Review(context.Background(), model, sharedSpecNames, "shop.emod")
+			require.NoError(t, err)
+
+			require.Equal(t, review.Report{
+				Findings: []review.Finding{{
+					Entry:      diagnostic.Entry{Filename: "shop.emod", Line: 22, Column: 12, Message: "the spec refuses a cart that nothing closed", Severity: diagnostic.Info, RuleName: "ai/spec-history-gap"},
+					Element:    review.Element{Kind: "spec", Name: "is refused when the cart is closed", Scope: "Remove Item"},
+					Confidence: 0.7,
+					Direction:  "add the event that closes the cart to the given",
+					Evidence:   "the given is empty",
+				}},
+				Usage: llm.Usage{InputTokens: 900, OutputTokens: 90},
+			}, got)
+		})
+
+		t.Run("sixteen findings on one element keep the order of the answer, after a finding that the source declares first", func(t *testing.T) {
+			var findings, expected []string
+			for hundredths := 51; hundredths <= 66; hundredths++ {
+				confidence := strconv.FormatFloat(float64(hundredths)/100, 'f', -1, 64)
+				findings = append(findings, `{"rule_id": "ai/missing-event", "message": "a message", "element": {"kind": "command", "name": "ChargeSubscription", "scope": ""}, "severity": "warning", "confidence": `+confidence+`, "direction": "a direction", "evidence": "an evidence"}`)
+				expected = append(expected, "83:15 "+confidence)
+			}
+			findings = append(findings, `{"rule_id": "ai/weak-naming", "message": "a message", "element": {"kind": "command", "name": "StartSubscription", "scope": ""}, "severity": "info", "confidence": 0.5, "direction": "a direction", "evidence": "an evidence"}`)
+			model := llm.NewFake(answer(`{"findings": [`+strings.Join(findings, ", ")+`]}`, 5200, 900))
+
+			got, err := review.Review(context.Background(), model, billing(t), billingFile)
+			require.NoError(t, err)
+
+			positions := make([]string, len(got.Findings))
+			for i, finding := range got.Findings {
+				positions[i] = fmt.Sprintf("%d:%d %v", finding.Line, finding.Column, finding.Confidence)
+			}
+			require.Equal(t, append([]string{"15:15 0.5"}, expected...), positions)
+		})
+
 		t.Run("an answer with no finding gives an empty list of findings and the tokens of the call", func(t *testing.T) {
 			model := llm.NewFake(answer(`{"findings": []}`, 5200, 14))
 

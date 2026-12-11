@@ -311,8 +311,8 @@ other findings stay. The findings come in the order of their position in the sou
 position keep the order of the answer.
 
 **Acceptance Criteria:**
-- [ ] `oracle.Check` reports no diagnostic for `billing.emod`.
-- [ ] For `billing.emod` and an answer of the three findings of the worked example in the reverse order of the
+- [x] `oracle.Check` reports no diagnostic for `billing.emod`.
+- [x] For `billing.emod` and an answer of the three findings of the worked example in the reverse order of the
   source (`ai/spec-history-gap` on the spec "charges the plan price", `ai/missing-event` on the command
   `ChargeSubscription`, `ai/unstated-invariant` on the slice "Pause Subscription"), with the messages, the
   confidences 0.81, 0.86 and 0.88, the directions and the evidences of the proposal, the report holds the three
@@ -320,13 +320,13 @@ position keep the order of the answer.
   name `billing.emod`, its message, its severity, its rule ID as the rule name, its element, its confidence,
   its direction and its evidence, and the tokens of the call: one `require.Equal` of the report, with the
   values written in the test.
-- [ ] The `String()` of the finding on `ChargeSubscription` is
+- [x] The `String()` of the finding on `ChargeSubscription` is
   `billing.emod:83: [ai/missing-event] command "ChargeSubscription" has only the success event "SubscriptionCharged", but a payment provider can decline a charge`.
-- [ ] A finding on the command `ChargeCustomer`, which `billing.emod` does not declare, is dropped, and the
+- [x] A finding on the command `ChargeCustomer`, which `billing.emod` does not declare, is dropped, and the
   other findings of the answer stay.
-- [ ] A finding on a spec whose name two slices share, with no scope, is dropped; with the name of one slice
+- [x] A finding on a spec whose name two slices share, with no scope, is dropped; with the name of one slice
   as the scope, it is at the spec of that slice.
-- [ ] Two findings on one element keep the order of the answer.
+- [x] Two findings on one element keep the order of the answer.
 
 **Affected Files/Modules:**
 - `internal/ai/review/review.go` — `outputFinding`, the read of each finding and the order by position

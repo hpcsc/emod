@@ -57,7 +57,7 @@
     },
     {
       "n": 3,
-      "done": false,
+      "done": true,
       "title": "Give each finding of the answer at the declaration of its element",
       "language": "Go",
       "testable": true,
