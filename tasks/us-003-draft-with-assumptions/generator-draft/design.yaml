@@ -1,0 +1,108 @@
+design: planned
+# Time: nothing new waits, and nothing reads the clock. generate.DraftModel takes the context of its caller and
+# sets no deadline; the repair loop has no timer. The leaf of a cancel runs in testing/synctest with
+# llm.NewUnresponsive, as the cancel leaf of generate.Questions does, so no test waits on a real clock and the
+# design names no clock.
+types:
+  - name: DraftRequest
+    package: internal/ai/generate   # draft.go
+    change: new
+    does: holds what the generator drafts a model from - the description, the questions with the answers of the group, and the limits of the call
+    owns:
+      - Questions are the questions that generate.Questions gave; a request with no questions is a draft with the questions skipped, and the model then states each gap of the description as an assumption
+      - each answer names the number of a question of Questions and gives either the letter of one of its choices or a free text; a question has at most one answer
+      - a question with no answer is a gap that the draft states as an assumption
+      - an Effort of llm.EffortUnset drafts at llm.EffortHigh; a MaxAttempts of 0 allows 4 attempts, and a MaxAttempts below 0 is refused before any call
+    fields: [Description, Questions, Answers, Effort, MaxAttempts]
+  - name: Answer
+    package: internal/ai/generate   # draft.go
+    change: new
+    does: holds what the group answered to one question - the letter of a choice, or a free text
+    owns:
+      - Number is the number of its question
+      - exactly one of Letter and Text is set; a blank Text is no text
+    fields: [Number, Letter, Text]
+  - name: Draft
+    package: internal/ai/generate   # draft.go
+    change: new
+    does: holds the emod source that the language model drafted, whether it passed the full check, what it assumes, and the tokens of every call
+    owns:
+      - Source is the source of the last answer of the language model, as the repair loop cut it out of the fenced block; it is not formatted and not arranged
+      - Converged is true only when the full check of the last attempt reports no diagnostic of any severity, info included
+      - Diagnostics are the diagnostics of the last attempt, and empty when it converged
+      - Assumptions are the texts of the assumption comments above model in the last answer, in their order; Rules are the rule comments above each slice of the last answer, in the order of the slices in the source, both homes of a slice included
+      - Usage is the sum of every call, the failed one included; a call that fails or that the caller cancels gives a Draft that holds the usage alone
+    fields: [Source, Converged, Attempts, Assumptions, Rules, Diagnostics, Usage]
+  - name: Rule
+    package: internal/ai/generate   # draft.go
+    change: new
+    does: holds one rule of the domain that a rule comment of the draft states, with the name of the slice below the comment
+    owns:
+      - Slice is the name of the slice that the comment leads up to, also for a slice that a context declares directly
+      - Text is the text after the colon of the comment, with the spaces around it trimmed
+    fields: [Slice, Text]
+  - name: Attempt
+    package: internal/ai/generate   # draft.go
+    change: new
+    does: reports one attempt of the repair loop to the caller as it ends
+    owns:
+      - a call that fails reports no attempt
+    fields: [Number, MaxAttempts, Diagnostics]
+  - name: Option
+    package: internal/ai/generate   # draft.go
+    change: new
+    does: sets an optional behaviour of DraftModel, as edit.Option does for Propose
+  - name: options
+    package: internal/ai/generate   # draft.go
+    change: new
+    does: holds the settings that the options of DraftModel give
+    fields: [progress]
+functions:
+  - generate.DraftModel(ctx context.Context, model llm.Model, request generate.DraftRequest, opts ...generate.Option) (generate.Draft, error)   # internal/ai/generate/draft.go; new; refuses an answer that does not fit the questions before any call; runs repair.Generate with the system prompt of the draft, the user turn and the effort and the limit of the request; reads the assumptions and the rules from the source of the last answer
+  - generate.WithProgress(report func(generate.Attempt)) generate.Option   # internal/ai/generate/draft.go; new
+  - draftPrompt() string   # internal/ai/generate/prompt.go; new; private; the system prompt of the draft - the CUE schema, the summary of the reference, each lint rule, the example all_patterns and the house rules. questions.go already declares the private systemPrompt of the questions, so the draft takes another name
+  - draftTurn(request generate.DraftRequest) string   # internal/ai/generate/prompt.go; new; private; the user turn - the description, each question with its answer, each open question as a gap to state as an assumption, or with no questions the request to state each gap of the description as an assumption
+# Values, not types: the text of prompt/dsl-summary.md reaches the package through a private string var with
+# go:embed in prompt.go, as docs/dsl_reference.go embeds dsl-reference.md. The words and the separators of the
+# two comment forms are private constants in prompt.go; the house rules write the forms from them, and the reader
+# of the comments in draft.go builds its patterns from them, as internal/ai/ask writes and reads its citations.
+# The default effort and the default limit of 4 attempts are private constants in draft.go.
+words:
+  - concept: the emod source that the language model writes from a description and the answers, with the result of its check
+    word: draft
+    not: [proposal, output, generated model]   # Proposal is the result of edit.Propose
+  - concept: what the group gives to one question - the letter of one of its choices, or a free text
+    word: answer
+    not: [reply, response, pick]   # llm.Response is the transport. In the prose of this package and its tests the text that the language model gives is "the answer of the language model", as questions.go writes it
+  - concept: 'a guess of the draft that no answer settles, written as a comment "# Assumption <n>: <text>" above model'
+    word: assumption
+    not: [guess, gap, note]   # repair.Outcome.Notes is the text outside the fenced block of an answer
+  - concept: a question that no answer settles, which the user turn gives to the language model to state as an assumption
+    word: gap
+    not: [unknown, hole, guess]
+  - concept: 'a rule of the domain that an answer states, written as a comment "# Rule: <text>" above the slice that it constrains'
+    word: rule
+    not: [invariant, constraint, policy]   # ast.Invariant is what the Specify step later makes of a rule; linter.Rule is a lint rule, and this package calls it "lint rule" in its prose and reaches it only through linter.Rules()
+  - concept: the last attempt of the draft has no diagnostic of any severity
+    word: converged
+    not: [passed, clean, valid]   # repair.Outcome.Converged and edit.Proposal.Converged; the --json key of the proposal is converged
+  - concept: one entry that the full check of a draft reports
+    word: diagnostic
+    not: [finding, issue, error]   # review.Finding is a finding of the semantic review
+  - concept: the rules of style of the draft that its system prompt states - the comments, the descriptions, the aggregate style, no spec and no invariants
+    word: house rules
+    not: [style guide, conventions, policies]
+  - concept: the short account of docs/dsl-reference.md in prompt/dsl-summary.md
+    word: summary
+    not: [reference, grammar, guide, brief]   # docs.DSLReference is the whole reference; brief is the DCB brief of internal/ai/dcb; the AI guide is site/content/docs/ai.md
+  - concept: the highest number of attempts of the repair loop
+    word: MaxAttempts
+    not: [Attempts, Limit, Bound]   # Attempts is the number of attempts made, as in repair.Outcome; MaxAttempts is the name of repair.Attempt and edit.Attempt
+dependencies:
+  - internal/ai/generate -> internal/llm/repair
+  - internal/ai/generate -> internal/oracle
+  - internal/ai/generate -> internal/diagnostic
+  - internal/ai/generate -> internal/ast
+  - internal/ai/generate -> internal/cue
+  - internal/ai/generate -> internal/linter
+  - internal/ai/generate -> examples

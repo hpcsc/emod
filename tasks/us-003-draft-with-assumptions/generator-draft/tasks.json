@@ -1,0 +1,173 @@
+{
+  "story": "The generator drafts a model that passes the check, with its assumptions",
+  "story_id": "model-from-conversation/US-003",
+  "tasks_file": "tasks/us-003-draft-with-assumptions/generator-draft/tasks.md",
+  "tasks": [
+    {
+      "n": 1,
+      "done": false,
+      "title": "Draft a model from a description through the repair loop",
+      "language": "Go",
+      "testable": true,
+      "certainty": "high",
+      "blast_radius": "low",
+      "patterns_to_follow": [
+        "internal/ai/edit/edit.go:63-98",
+        "internal/ai/edit/edit.go:19",
+        "internal/ai/edit/edit_test.go:268-393",
+        "internal/ai/edit/edit_test.go:554-565",
+        "internal/llm/repair/repair.go:60-114",
+        "internal/ai/generate/questions_test.go:19-23",
+        "tasks/learnings.md:2057-2062",
+        "tasks/learnings.md:2064-2069",
+        "tasks/learnings.md:1415-1420"
+      ],
+      "depends_on": [],
+      "affected_files": [
+        "internal/ai/generate/draft.go",
+        "internal/ai/generate/prompt.go",
+        "internal/ai/generate/draft_test.go"
+      ]
+    },
+    {
+      "n": 2,
+      "done": false,
+      "title": "Give the error and the tokens of the calls before it when a draft call fails or the caller cancels it",
+      "language": "Go",
+      "testable": true,
+      "certainty": "high",
+      "blast_radius": "low",
+      "patterns_to_follow": [
+        "internal/ai/edit/edit.go:77-79",
+        "internal/ai/edit/edit_test.go:730-741",
+        "internal/ai/generate/questions_test.go:373-407",
+        "tasks/learnings.md:1917-1922",
+        "task:1"
+      ],
+      "depends_on": [1],
+      "affected_files": [
+        "internal/ai/generate/draft.go",
+        "internal/ai/generate/draft_test.go"
+      ]
+    },
+    {
+      "n": 3,
+      "done": false,
+      "title": "Report each attempt of the draft to the caller while the loop runs",
+      "language": "Go",
+      "testable": true,
+      "certainty": "high",
+      "blast_radius": "low",
+      "patterns_to_follow": [
+        "internal/ai/edit/edit.go:45-61",
+        "internal/ai/edit/edit.go:70-76",
+        "internal/ai/edit/edit_test.go:677-728",
+        "internal/llm/repair/repair.go:30-49",
+        "task:2"
+      ],
+      "depends_on": [2],
+      "affected_files": [
+        "internal/ai/generate/draft.go",
+        "internal/ai/generate/draft_test.go"
+      ]
+    },
+    {
+      "n": 4,
+      "done": false,
+      "title": "Send each question with its answer, and each open question as a gap to state as an assumption",
+      "language": "Go",
+      "testable": true,
+      "certainty": "high",
+      "blast_radius": "low",
+      "patterns_to_follow": [
+        "internal/ai/edit/edit.go:108-119",
+        "internal/ai/generate/questions.go:77-105",
+        "internal/ai/generate/questions.go:36-51",
+        "tasks/learnings.md:1415-1420",
+        "tasks/learnings.md:2119-2124",
+        "task:3"
+      ],
+      "depends_on": [3],
+      "affected_files": [
+        "internal/ai/generate/draft.go",
+        "internal/ai/generate/prompt.go",
+        "internal/ai/generate/draft_test.go"
+      ]
+    },
+    {
+      "n": 5,
+      "done": false,
+      "title": "Hold the grammar of emod in the system prompt of the draft",
+      "language": "Go",
+      "testable": true,
+      "certainty": "medium",
+      "blast_radius": "low",
+      "patterns_to_follow": [
+        "internal/ai/dcb/prompt.go:13-14",
+        "internal/ai/dcb/prompt_test.go:90-166",
+        "internal/ai/dcb/prompt_test.go:356-410",
+        "internal/ai/grounding/grounding.go:12-32",
+        "internal/ai/grounding/grounding_test.go:16-45",
+        "examples/example.go:16-40",
+        "tasks/learnings.md:2301-2306",
+        "tasks/learnings.md:2308-2313",
+        "tasks/learnings.md:2322-2327",
+        "tasks/learnings.md:1506-1511",
+        "task:4"
+      ],
+      "depends_on": [4],
+      "affected_files": [
+        "internal/ai/generate/prompt/dsl-summary.md",
+        "internal/ai/generate/prompt.go",
+        "internal/ai/generate/draft_test.go"
+      ]
+    },
+    {
+      "n": 6,
+      "done": false,
+      "title": "State the house rules of the draft in the system prompt",
+      "language": "Go",
+      "testable": true,
+      "certainty": "medium",
+      "blast_radius": "low",
+      "patterns_to_follow": [
+        "internal/ai/ask/ask.go:24-32",
+        "internal/ai/ask/ask.go:71-72",
+        "internal/ai/generate/questions.go:140-153",
+        "tasks/learnings.md:1415-1420",
+        "tasks/learnings.md:2259-2264",
+        "task:5"
+      ],
+      "depends_on": [5],
+      "affected_files": [
+        "internal/ai/generate/prompt.go",
+        "internal/ai/generate/draft_test.go"
+      ]
+    },
+    {
+      "n": 7,
+      "done": false,
+      "title": "Read the assumptions and the rules from the comments of the draft",
+      "language": "Go",
+      "testable": true,
+      "certainty": "medium",
+      "blast_radius": "low",
+      "patterns_to_follow": [
+        "internal/ai/ask/ask.go:24-32",
+        "internal/ai/ask/ask.go:133-144",
+        "internal/parser/parser.go:80-89",
+        "internal/ast/ast.go:62-71",
+        "tasks/learnings.md:2259-2264",
+        "tasks/learnings.md:151-154",
+        "tasks/learnings.md:2057-2062",
+        "task:6"
+      ],
+      "depends_on": [6],
+      "affected_files": [
+        "internal/ai/generate/draft.go",
+        "internal/ai/generate/draft_test.go"
+      ]
+    }
+  ],
+  "design_file": "tasks/us-003-draft-with-assumptions/generator-draft/design.yaml"
+}
