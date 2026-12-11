@@ -95,13 +95,14 @@ function flush() {
 }
 
 function waitingService() {
-  const service = { saves: [], pendingSaves: [], checks: [], pendingChecks: [], sources: [], pendingSources: [], clears: [], pendingClears: [] };
+  const service = { saves: [], pendingSaves: [], checks: [], checkSignals: [], pendingChecks: [], sources: [], pendingSources: [], clears: [], pendingClears: [] };
   service.saveSettings = (values) => {
     service.saves.push(values);
     return new Promise((resolve, reject) => service.pendingSaves.push({ resolve: resolve, reject: reject }));
   };
-  service.checkSettings = (values) => {
+  service.checkSettings = (values, signal) => {
     service.checks.push(values);
+    service.checkSignals.push(signal);
     return new Promise((resolve, reject) => service.pendingChecks.push({ resolve: resolve, reject: reject }));
   };
   service.apiKeySource = (values) => {
@@ -986,6 +987,143 @@ describe('the settings dialog', () => {
 
       expect(buttonNamed('Check')).toBeUndefined();
       expect(buttonNamed('Close')).toBeDefined();
+    });
+
+    describe('cancel', () => {
+      it('shows Cancel while a check runs, and no Cancel before the first Check or after the answer', async () => {
+        const service = waitingService();
+        openDialog(openaiAnswer(), statusAnswer(), service);
+        const beforeCheck = Boolean(buttonNamed('Cancel'));
+
+        buttonNamed('Check').click();
+        const whileRunning = Boolean(buttonNamed('Cancel'));
+        service.pendingChecks[0].resolve(checkAnswer('Hello.', 5, 2));
+        await flush();
+
+        expect({ beforeCheck: beforeCheck, whileRunning: whileRunning, afterAnswer: Boolean(buttonNamed('Cancel')) }).toEqual({
+          beforeCheck: false,
+          whileRunning: true,
+          afterAnswer: false,
+        });
+      });
+
+      it('Cancel aborts the signal of the check, and the dialog says that the check stopped, with no line that the check runs, also after the answer of the stopped check arrives', async () => {
+        const service = waitingService();
+        openDialog(openaiAnswer(), statusAnswer(), service);
+        buttonNamed('Check').click();
+
+        buttonNamed('Cancel').click();
+        const afterCancel = { aborted: service.checkSignals[0].aborted, text: dialogText(), cancelShown: Boolean(buttonNamed('Cancel')) };
+        service.pendingChecks[0].resolve(checkAnswer('Hello from the stopped check.', 5, 2));
+        await flush();
+
+        expect(afterCancel).toEqual({ aborted: true, text: expect.stringMatching(/check stopped/i), cancelShown: false });
+        expect(afterCancel.text).not.toContain('Checking');
+        expect(dialogText()).toMatch(/check stopped/i);
+        expect(dialogText()).not.toContain('Hello from the stopped check.');
+      });
+
+      it('the signal of a check that ends with its answer is not aborted', async () => {
+        const service = waitingService();
+        openDialog(openaiAnswer(), statusAnswer(), service);
+
+        buttonNamed('Check').click();
+        service.pendingChecks[0].resolve(checkAnswer('Hello.', 5, 2));
+        await flush();
+
+        expect({ aborted: service.checkSignals[0].aborted, answerShown: dialogText().includes('Hello.') }).toEqual({ aborted: false, answerShown: true });
+      });
+
+      it.each([
+        ['an answer', (pending) => pending.resolve(checkAnswer('Hello from the stopped check.', 5, 2))],
+        ['an error', (pending) => pending.reject(new Error('Hello from the stopped check: model not found'))],
+      ])('right after Cancel Check sends a new request, %s of the stopped check shows nothing, and the newer check shows its own answer', async (_, answerLate) => {
+        const service = waitingService();
+        openDialog(openaiAnswer(), statusAnswer(), service);
+        buttonNamed('Check').click();
+        buttonNamed('Cancel').click();
+
+        buttonNamed('Check').click();
+        answerLate(service.pendingChecks[0]);
+        await flush();
+        const afterLateAnswer = { checks: service.checks.length, text: dialogText(), cancelShown: Boolean(buttonNamed('Cancel')) };
+        service.pendingChecks[1].resolve(checkAnswer('Hello.', 5, 2));
+        await flush();
+
+        expect(afterLateAnswer).toEqual({ checks: 2, text: expect.stringContaining('Checking'), cancelShown: true });
+        expect(afterLateAnswer.text).not.toContain('Hello from the stopped check');
+        expect(dialogText()).toContain('Hello.');
+        expect(dialogText()).not.toContain('Hello from the stopped check');
+      });
+
+      it('Cancel sends no save, and the fields keep their values', () => {
+        const service = waitingService();
+        openDialog(openaiAnswer(), statusAnswer(), service);
+        type('Model', 'qwen2.5');
+        const before = fieldValues();
+
+        buttonNamed('Check').click();
+        buttonNamed('Cancel').click();
+
+        expect({ aborted: service.checkSignals[0].aborted, saves: service.saves, fields: fieldValues() }).toEqual({ aborted: true, saves: [], fields: before });
+        expect(before).toEqual(['openai', 'http://localhost:11434/v1', 'qwen2.5', '', 'high']);
+      });
+
+      it('a Cancel that holds the focus gives it to Check', () => {
+        openDialog(openaiAnswer(), statusAnswer(), waitingService());
+        buttonNamed('Check').click();
+        buttonNamed('Cancel').focus();
+
+        buttonNamed('Cancel').click();
+
+        expect(document.activeElement).toBe(buttonNamed('Check'));
+      });
+
+      it('the answer of a check leaves the focus where it is when Cancel does not hold it', async () => {
+        const service = waitingService();
+        openDialog(openaiAnswer(), statusAnswer(), service);
+        buttonNamed('Check').click();
+        fieldLabelled('Model').focus();
+
+        service.pendingChecks[0].resolve(checkAnswer('Hello.', 5, 2));
+        await flush();
+
+        expect(document.activeElement).toBe(fieldLabelled('Model'));
+      });
+
+      it.each([
+        ['Close', async () => buttonNamed('Close').click()],
+        ['Escape', async () => press('Escape')],
+        ['an accepted Save', async (service) => {
+          buttonNamed('Save').click();
+          service.pendingSaves[0].resolve(openaiAnswer());
+          await flush();
+        }],
+        ['a second open of the dialog', async () => openDialog(openaiAnswer(), statusAnswer(), waitingService())],
+      ])('%s aborts the signal of the check that runs', async (_, closeDialog) => {
+        const service = waitingService();
+        openDialog(openaiAnswer(), statusAnswer(), service);
+        buttonNamed('Check').click();
+
+        await closeDialog(service);
+
+        expect(service.checkSignals[0].aborted).toBe(true);
+      });
+
+      it('a refused Save leaves the check running, and its answer shows', async () => {
+        const service = waitingService();
+        openDialog(openaiAnswer(), statusAnswer(), service);
+        buttonNamed('Check').click();
+
+        buttonNamed('Save').click();
+        service.pendingSaves[0].reject(new Error('EMOD_AI_MODEL is required for the openai provider'));
+        await flush();
+        const abortedAfterRefusal = service.checkSignals[0].aborted;
+        service.pendingChecks[0].resolve(checkAnswer('Hello.', 5, 2));
+        await flush();
+
+        expect({ abortedAfterRefusal: abortedAfterRefusal, answerShown: dialogText().includes('Hello.') }).toEqual({ abortedAfterRefusal: false, answerShown: true });
+      });
     });
   });
 

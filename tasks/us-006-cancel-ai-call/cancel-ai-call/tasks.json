@@ -52,7 +52,7 @@
     },
     {
       "n": 3,
-      "done": false,
+      "done": true,
       "title": "Stop the Check of the settings dialog with Cancel or a close of the dialog",
       "language": "JavaScript",
       "testable": true,

@@ -267,16 +267,16 @@ Each close of the dialog aborts the signal of the check that runs: Close, Escape
 open of the dialog that replaces it.
 
 **Acceptance Criteria:**
-- [ ] While a check runs, the dialog shows Cancel; before the first Check and after the answer of a check, it
+- [x] While a check runs, the dialog shows Cancel; before the first Check and after the answer of a check, it
   shows no Cancel.
-- [ ] Cancel aborts the signal that `checkSettings` got, and the dialog says that the check stopped and shows
+- [x] Cancel aborts the signal that `checkSettings` got, and the dialog says that the check stopped and shows
   no line that says that the check runs.
-- [ ] Right after Cancel, Check sends a new request. When the stopped check then answers, or fails, the
+- [x] Right after Cancel, Check sends a new request. When the stopped check then answers, or fails, the
   dialog shows nothing of it, and the newer check shows its own answer.
-- [ ] Close, Escape, an accepted Save and a second open of the dialog each abort the signal of the check that
+- [x] Close, Escape, an accepted Save and a second open of the dialog each abort the signal of the check that
   runs. A refused Save does not.
-- [ ] Cancel sends no save, and the fields keep their values.
-- [ ] The dialog still imports neither the Wails runtime nor the generated bindings.
+- [x] Cancel sends no save, and the fields keep their values.
+- [x] The dialog still imports neither the Wails runtime nor the generated bindings.
 
 **Affected Files/Modules:**
 - `internal/frontend/desktop/ai-settings.js` — the signal of a check, Cancel, and the abort at a close

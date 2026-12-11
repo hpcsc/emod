@@ -167,8 +167,9 @@ function addDialog(settings, status, service) {
 
   const actions = element('div', { className: 'ai-settings-actions' });
   dialog.appendChild(actions);
+  let stopCheck = function() {};
   if (controls) {
-    addCheckButton(dialog, actions, controls, service);
+    stopCheck = addCheckButton(dialog, actions, controls, service);
     addSaveButton(dialog, actions, controls, service, close);
   }
   const closeButton = element('button', { type: 'button', textContent: 'Close' });
@@ -200,6 +201,7 @@ function addDialog(settings, status, service) {
       return;
     }
     closed = true;
+    stopCheck();
     document.removeEventListener('keydown', keepKey, true);
     document.removeEventListener('focusin', keepFocus, true);
     backdrop.remove();
@@ -214,8 +216,10 @@ function addCheckButton(dialog, actions, controls, service) {
   const checkButton = element('button', { type: 'button', textContent: 'Check' });
   checkButton.addEventListener('click', check);
   actions.appendChild(checkButton);
+  const cancelButton = element('button', { type: 'button', textContent: 'Cancel' });
+  cancelButton.addEventListener('click', stopCheck);
 
-  let checking = false;
+  let runningCheck = null;
   let result = null;
   let edits = 0;
 
@@ -224,28 +228,55 @@ function addCheckButton(dialog, actions, controls, service) {
 
   function fieldsChanged() {
     edits++;
-    if (!checking && result) {
+    if (!runningCheck && result) {
       result.remove();
       result = null;
     }
   }
 
   function check() {
-    if (checking) {
+    if (runningCheck) {
       return undefined;
     }
-    checking = true;
+    const thisCheck = { controller: new AbortController() };
+    runningCheck = thisCheck;
+    checkButton.after(cancelButton);
     const editsAtCheck = edits;
     showResult('ai-settings-note', 'Checking the settings with one small request…');
 
-    return service.checkSettings(valuesOf(controls)).then(function(checked) {
+    function ifRunning(follow) {
+      return function(value) {
+        if (runningCheck === thisCheck) {
+          follow(value);
+        }
+      };
+    }
+
+    return service.checkSettings(valuesOf(controls), thisCheck.controller.signal).then(ifRunning(function(checked) {
       showResultOfCheck(editsAtCheck, 'ai-settings-answer', 'The model answered: ' + checked.text +
         '\nTokens: ' + checked.input_tokens + ' input, ' + checked.output_tokens + ' output.');
-    }, function(err) {
+    }), ifRunning(function(err) {
       showResultOfCheck(editsAtCheck, 'ai-settings-error', err.message || String(err));
-    }).finally(function() {
-      checking = false;
-    });
+    })).finally(ifRunning(endCheck));
+  }
+
+  function stopCheck() {
+    const stopped = runningCheck;
+    if (!stopped) {
+      return;
+    }
+    endCheck();
+    showResult('ai-settings-note', 'The check stopped.');
+    stopped.controller.abort();
+  }
+
+  function endCheck() {
+    const cancelHadFocus = document.activeElement === cancelButton;
+    runningCheck = null;
+    cancelButton.remove();
+    if (cancelHadFocus) {
+      checkButton.focus();
+    }
   }
 
   function showResultOfCheck(editsAtCheck, className, text) {
@@ -264,6 +295,8 @@ function addCheckButton(dialog, actions, controls, service) {
     result.className = className;
     result.textContent = text;
   }
+
+  return stopCheck;
 }
 
 function addSaveButton(dialog, actions, controls, service, close) {
