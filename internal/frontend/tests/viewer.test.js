@@ -1138,7 +1138,7 @@ describe('the appearances of a screen', () => {
   });
 });
 
-describe('the arrows around a view', () => {
+describe('the arrows around a node', () => {
   // PaymentsView reads PaymentTaken and RefundsView reads PaymentRefunded. The
   // flow arrow touches neither view.
   function twoViewsDiagram() {
@@ -1163,29 +1163,51 @@ describe('the arrows around a view', () => {
     };
   }
 
+  // ChasePayment reads a copy of each view and is woken by a copy of
+  // PaymentTaken, all three drawn in its own slice.
+  function twoViewsWithCopiesDiagram() {
+    const diagram = twoViewsDiagram();
+    diagram.nodes.push(
+      { id: 'slice-3', type: 'slice', label: 'Chase Payments', parentId: 'aggregate-1' },
+      { id: 'automation-1', type: 'automation', label: 'ChasePayment', parentId: 'slice-3' },
+      { id: 'view_copy-1', type: 'view_copy', label: 'PaymentsView', parentId: 'slice-3', copy_of: 'view-1' },
+      { id: 'view_copy-2', type: 'view_copy', label: 'RefundsView', parentId: 'slice-3', copy_of: 'view-2' },
+      { id: 'event_copy-1', type: 'event_copy', label: 'PaymentTaken', parentId: 'slice-3', copy_of: 'event-1' },
+    );
+    diagram.edges.push(
+      { source: 'view_copy-1', target: 'automation-1', type: 'reads' },
+      { source: 'view_copy-2', target: 'automation-1', type: 'reads' },
+      { source: 'event_copy-1', target: 'automation-1', type: 'automation_trigger' },
+    );
+    return diagram;
+  }
+
   const everyArrow = ['command-1--event-1', 'event-1--view-1', 'event-2--view-2'];
 
-  async function showTwoViews() {
-    globalThis.INITIAL_DATA = { diagram: twoViewsDiagram() };
+  async function show(diagram) {
+    globalThis.INITIAL_DATA = { diagram };
     await startViewer();
   }
 
-  // The arrows the canvas draws at full strength, by edge id.
-  function arrowsAtFullStrength() {
+  // The ids of the edges whose drawn elements of one kind are at full strength.
+  function edgesAtFullStrength(selector) {
     const canvas = document.getElementById('diagram-canvas');
-    return [...canvas.querySelectorAll('path.arrow')]
-      .filter((arrow) => !canvas.classList.contains('dims-arrows') || arrow.classList.contains('touches-view'))
-      .map((arrow) => arrow.getAttribute('data-edge-id'));
+    return [...canvas.querySelectorAll(selector)]
+      .filter((el) => !canvas.classList.contains('dims-arrows') || el.classList.contains('touches-selection'))
+      .map((el) => el.getAttribute('data-edge-id'))
+      .sort();
   }
 
+  const arrowsAtFullStrength = () => edgesAtFullStrength('path.arrow');
+
   it('draws every arrow at full strength while no view is hovered or selected', async () => {
-    await showTwoViews();
+    await show(twoViewsDiagram());
 
     expect(arrowsAtFullStrength()).toEqual(everyArrow);
   });
 
   it('keeps only the arrows into a view at full strength while the pointer is over it', async () => {
-    await showTwoViews();
+    await show(twoViewsDiagram());
 
     fireMouse(blockFor('view-1'), 'pointerover');
 
@@ -1193,19 +1215,7 @@ describe('the arrows around a view', () => {
   });
 
   it('keeps the arrows of a copy of a view at full strength while the pointer is over the view', async () => {
-    const diagram = twoViewsDiagram();
-    diagram.nodes.push(
-      { id: 'slice-3', type: 'slice', label: 'Chase Payments', parentId: 'aggregate-1' },
-      { id: 'automation-1', type: 'automation', label: 'ChasePayment', parentId: 'slice-3' },
-      { id: 'view_copy-1', type: 'view_copy', label: 'PaymentsView', parentId: 'slice-3', copy_of: 'view-1' },
-      { id: 'view_copy-2', type: 'view_copy', label: 'RefundsView', parentId: 'slice-3', copy_of: 'view-2' },
-    );
-    diagram.edges.push(
-      { source: 'view_copy-1', target: 'automation-1', type: 'reads' },
-      { source: 'view_copy-2', target: 'automation-1', type: 'reads' },
-    );
-    globalThis.INITIAL_DATA = { diagram };
-    await startViewer();
+    await show(twoViewsWithCopiesDiagram());
 
     fireMouse(blockFor('view-1'), 'pointerover');
 
@@ -1213,7 +1223,7 @@ describe('the arrows around a view', () => {
   });
 
   it('draws every arrow at full strength again once the pointer moves to a block that is no view', async () => {
-    await showTwoViews();
+    await show(twoViewsDiagram());
     fireMouse(blockFor('view-1'), 'pointerover');
 
     fireMouse(blockFor('command-1'), 'pointerover');
@@ -1222,15 +1232,49 @@ describe('the arrows around a view', () => {
   });
 
   it('keeps only the arrows into a view at full strength while its field editor is open', async () => {
-    await showTwoViews();
+    await show(twoViewsDiagram());
 
     openFieldEditorFor('view-1');
 
     expect(arrowsAtFullStrength()).toEqual(['event-1--view-1']);
   });
 
+  it('keeps the arrows of each copy of a view at full strength while the field editor of the view is open', async () => {
+    await show(twoViewsWithCopiesDiagram());
+
+    openFieldEditorFor('view-1');
+
+    expect(arrowsAtFullStrength()).toEqual(['event-1--view-1', 'view_copy-1--automation-1']);
+  });
+
+  it('keeps the arrows of each copy of an event at full strength while the field editor of the event is open', async () => {
+    await show(twoViewsWithCopiesDiagram());
+
+    openFieldEditorFor('event-1');
+
+    expect(arrowsAtFullStrength()).toEqual(['command-1--event-1', 'event-1--view-1', 'event_copy-1--automation-1']);
+  });
+
+  it('keeps only the arrows of a block that is no view at full strength while its field editor is open', async () => {
+    await show(twoViewsDiagram());
+
+    openFieldEditorFor('command-1');
+
+    expect(arrowsAtFullStrength()).toEqual(['command-1--event-1']);
+  });
+
+  it('dims every arrow while the field editor of a node that no arrow touches is open', async () => {
+    const diagram = twoViewsDiagram();
+    diagram.nodes.push({ id: 'command-2', type: 'command', label: 'RefundPayment', parentId: 'slice-1' });
+    await show(diagram);
+
+    openFieldEditorFor('command-2');
+
+    expect(arrowsAtFullStrength()).toEqual([]);
+  });
+
   it('goes back to the view whose field editor is open once the pointer leaves another view', async () => {
-    await showTwoViews();
+    await show(twoViewsDiagram());
     openFieldEditorFor('view-1');
     fireMouse(blockFor('view-2'), 'pointerover');
 
@@ -1239,8 +1283,20 @@ describe('the arrows around a view', () => {
     expect(arrowsAtFullStrength()).toEqual(['event-1--view-1']);
   });
 
+  it('goes back to the arrows of the block whose field editor is open once the pointer moves from a view to a block that is no view', async () => {
+    await show(twoViewsDiagram());
+    openFieldEditorFor('command-1');
+    fireMouse(blockFor('view-2'), 'pointerover');
+    const overView = arrowsAtFullStrength();
+
+    fireMouse(blockFor('event-1'), 'pointerover');
+
+    expect({ overView, overEvent: arrowsAtFullStrength() })
+      .toEqual({ overView: ['event-2--view-2'], overEvent: ['command-1--event-1'] });
+  });
+
   it('draws every arrow at full strength once the field editor closes', async () => {
-    await showTwoViews();
+    await show(twoViewsDiagram());
     openFieldEditorFor('view-1');
 
     fireMouse(document.getElementById('diagram-canvas'), 'click');
@@ -1248,18 +1304,63 @@ describe('the arrows around a view', () => {
     expect(arrowsAtFullStrength()).toEqual(everyArrow);
   });
 
-  it('draws every arrow at full strength while the field editor of a block that is no view is open', async () => {
-    await showTwoViews();
+  describe('with the field editor of each kind of node open', () => {
+    // One node of each kind that a field editor opens on, joined the way a
+    // model joins them. ChasePayment wakes an hour after PaymentTaken, so its
+    // trigger arrow carries a label.
+    function everyKindDiagram() {
+      return {
+        model_name: 'Billing',
+        nodes: [
+          { id: 'context-1', type: 'context', label: 'Payments', parentId: null },
+          { id: 'aggregate-1', type: 'aggregate', label: 'Payment', parentId: 'context-1' },
+          { id: 'slice-1', type: 'slice', label: 'Take Payment', parentId: 'aggregate-1' },
+          { id: 'shows-1', type: 'shows', label: 'CheckoutForm', parentId: 'slice-1' },
+          { id: 'command-1', type: 'command', label: 'TakePayment', parentId: 'slice-1' },
+          { id: 'event-1', type: 'event', label: 'PaymentTaken', parentId: 'slice-1' },
+          { id: 'slice-2', type: 'slice', label: 'Review Payments', parentId: 'aggregate-1' },
+          { id: 'view-1', type: 'view', label: 'PaymentsView', parentId: 'slice-2' },
+          { id: 'slice-3', type: 'slice', label: 'Chase Payments', parentId: 'aggregate-1' },
+          { id: 'automation-1', type: 'automation', label: 'ChasePayment', parentId: 'slice-3', after: '1h' },
+          { id: 'command-2', type: 'command', label: 'RemindPayer', parentId: 'slice-3' },
+          { id: 'slice-4', type: 'slice', label: 'Import Payments', parentId: 'aggregate-1' },
+          { id: 'translation-1', type: 'translation', label: 'PaymentImport', parentId: 'slice-4' },
+          { id: 'command-3', type: 'command', label: 'ImportPayment', parentId: 'slice-4' },
+        ],
+        edges: [
+          { source: 'shows-1', target: 'command-1', type: 'shows_command' },
+          { source: 'command-1', target: 'event-1', type: 'flow' },
+          { source: 'event-1', target: 'view-1', type: 'subscription' },
+          { source: 'view-1', target: 'shows-1', type: 'reads' },
+          { source: 'event-1', target: 'automation-1', type: 'automation_trigger' },
+          { source: 'automation-1', target: 'command-2', type: 'automation_command' },
+          { source: 'view-1', target: 'translation-1', type: 'reads' },
+          { source: 'translation-1', target: 'command-3', type: 'translation_command' },
+        ],
+      };
+    }
 
-    openFieldEditorFor('command-1');
+    it.each([
+      ['a shows box', 'shows-1', ['shows-1--command-1', 'view-1--shows-1'], []],
+      ['a command', 'command-1', ['command-1--event-1', 'shows-1--command-1'], []],
+      ['an event', 'event-1', ['command-1--event-1', 'event-1--automation-1', 'event-1--view-1'], ['event-1--automation-1']],
+      ['a view', 'view-1', ['event-1--view-1', 'view-1--shows-1', 'view-1--translation-1'], []],
+      ['an automation', 'automation-1', ['automation-1--command-2', 'event-1--automation-1'], ['event-1--automation-1']],
+      ['a translation', 'translation-1', ['translation-1--command-3', 'view-1--translation-1'], []],
+    ])('keeps only the arrows that touch %s, with their labels, at full strength', async (_, nodeId, arrows, labels) => {
+      await show(everyKindDiagram());
 
-    expect(arrowsAtFullStrength()).toEqual(everyArrow);
+      openFieldEditorFor(nodeId);
+
+      expect({ arrows: arrowsAtFullStrength(), labels: edgesAtFullStrength('.edge-label') })
+        .toEqual({ arrows, labels });
+    });
   });
 
   it('paints an arrow it dims faint', () => {
     const css = readFileSync(resolve(__dirname, '../static/viewer.html'), 'utf-8');
 
-    expect(css).toMatch(/#diagram-canvas\.dims-arrows \.arrow:not\(\.touches-view\)[^{]*\{\s*opacity: 0\.15;/);
+    expect(css).toMatch(/#diagram-canvas\.dims-arrows \.arrow:not\(\.touches-selection\)[^{]*\{\s*opacity: 0\.15;/);
   });
 });
 

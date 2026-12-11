@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test';
-import { open, render } from './helpers.js';
+import { open, render, block, paintOf, opacityOf } from './helpers.js';
 
 // PaymentsView subscribes to four events that the four slices before it
 // declare. Three of them are two or more slices away, so the exporter draws a
@@ -312,19 +312,6 @@ context "Outreach" {
   }
 }
 `;
-
-const block = (page, nodeId) => page.locator('.diagram-node[data-node-id="' + nodeId + '"]');
-
-function paintOf(locator) {
-  return locator.locator('rect').first().evaluate((rect) => {
-    const style = getComputedStyle(rect);
-    return { fill: style.fill, stroke: style.stroke, dash: style.strokeDasharray };
-  });
-}
-
-function opacityOf(page, edgeId) {
-  return page.locator('path.arrow[data-edge-id="' + edgeId + '"]').evaluate((arrow) => getComputedStyle(arrow).opacity);
-}
 
 test.describe('a copy of an event', () => {
   test('is drawn for each event a view reads from two or more slices away', async ({ page }) => {

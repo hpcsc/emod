@@ -239,6 +239,17 @@ function sliceDeclaring(store, copy) {
   return (original && store.nodeById.get(original.parentId)) || null;
 }
 
+function originalAndCopies(store, nodeId) {
+  const node = store.nodeById.get(nodeId);
+  if (!node) return [];
+  const originalId = isCopy(node) ? node.copy_of : node.id;
+  const ids = store.nodeById.has(originalId) ? [originalId] : [];
+  store.nodeById.forEach(function(n) {
+    if (isCopy(n) && n.copy_of === originalId) ids.push(n.id);
+  });
+  return ids;
+}
+
 function appearancesOf(store, screen) {
   const sliceOrder = new Map();
   store.nodes.forEach(function(n, i) {
@@ -305,6 +316,7 @@ export const Model = {
   isCopy,
   copiedType,
   sliceDeclaring,
+  originalAndCopies,
   appearancesOf,
   addEdge,
   removeEdge,

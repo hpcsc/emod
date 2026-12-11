@@ -113,6 +113,19 @@ export async function render(page, source) {
   await expect(page.locator('#viewport-group')).toBeAttached();
 }
 
+export const block = (page, nodeId) => page.locator('.diagram-node[data-node-id="' + nodeId + '"]');
+
+export function paintOf(locator) {
+  return locator.locator('rect').first().evaluate((rect) => {
+    const style = getComputedStyle(rect);
+    return { fill: style.fill, stroke: style.stroke, dash: style.strokeDasharray };
+  });
+}
+
+export function opacityOf(page, edgeId) {
+  return page.locator('path.arrow[data-edge-id="' + edgeId + '"]').evaluate((arrow) => getComputedStyle(arrow).opacity);
+}
+
 // diagramScreenPos reports where the diagram actually sits on screen, read off
 // a node's box. Panning is asserted through this rather than through the
 // viewport offset: that offset is in the SVG's own units, so comparing it to a

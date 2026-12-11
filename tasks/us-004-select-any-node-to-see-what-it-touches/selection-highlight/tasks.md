@@ -177,21 +177,21 @@ translation is open, each arrow that starts or ends at the node, or at the origi
 stays at full strength. Each other arrow dims, with its labels. The hover over a view behaves as before.
 
 **Acceptance Criteria:**
-- [ ] For each of the six kinds, with its field editor open, exactly the arrows that touch the node, its
+- [x] For each of the six kinds, with its field editor open, exactly the arrows that touch the node, its
   original or a copy of its element are at full strength, and every other arrow and edge label is dim.
-- [ ] With the field editor of a view open, the arrows of each copy of the view stay at full strength, as
+- [x] With the field editor of a view open, the arrows of each copy of the view stay at full strength, as
   before; with the field editor of an event that has copies, the arrows of each copy stay too.
-- [ ] With the field editor of a node that no arrow touches, every arrow is dim.
-- [ ] The class that marks an arrow that stays is `touches-selection`, and no file under
+- [x] With the field editor of a node that no arrow touches, every arrow is dim.
+- [x] The class that marks an arrow that stays is `touches-selection`, and no file under
   `internal/frontend/` names `touches-view`. A dim arrow and its labels are at 0.15 opacity, and the arrow
   under the pointer keeps its strength.
-- [ ] The hover is unchanged: a pointer over a view keeps only the arrows of the view; a pointer over a block
+- [x] The hover is unchanged: a pointer over a view keeps only the arrows of the view; a pointer over a block
   that is no view, or off the canvas, goes back to the arrows of the selection, or to no dim when nothing is
   selected. The leaf that said every arrow stays at full strength while the field editor of a block that is
   no view is open now says that the arrows of that block stay.
-- [ ] `Model.originalAndCopies` gives the original and each copy of the element that a node draws, from the
+- [x] `Model.originalAndCopies` gives the original and each copy of the element that a node draws, from the
   original or from a copy, and the dim reads it. `ui.js` holds no copy rule of its own.
-- [ ] In a real browser, on `examples/all_patterns.emod`, with the field editor of `ReserveRoom` open, the
+- [x] In a real browser, on `examples/all_patterns.emod`, with the field editor of `ReserveRoom` open, the
   computed opacity of its two arrows is 1 and the computed opacity of an arrow that does not touch it is
   0.15.
 

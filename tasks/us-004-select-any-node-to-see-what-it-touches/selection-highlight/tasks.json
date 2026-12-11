@@ -5,7 +5,7 @@
   "tasks": [
     {
       "n": 1,
-      "done": false,
+      "done": true,
       "title": "Dim the arrows that do not touch a selected node of any kind",
       "language": "JavaScript",
       "testable": true,
@@ -56,7 +56,9 @@
         "tasks/learnings.md:2104-2110",
         "task:1"
       ],
-      "depends_on": [1],
+      "depends_on": [
+        1
+      ],
       "affected_files": [
         "internal/frontend/static/ui.js",
         "internal/frontend/tests/viewer.test.js",
@@ -90,7 +92,9 @@
         "tasks/learnings.md:1680-1686",
         "task:2"
       ],
-      "depends_on": [2],
+      "depends_on": [
+        2
+      ],
       "affected_files": [
         "internal/frontend/static/ui.js",
         "internal/frontend/static/interaction.js",
@@ -115,7 +119,9 @@
         "e2e-viewer/tests/copies.spec.js:360-371",
         "task:3"
       ],
-      "depends_on": [3],
+      "depends_on": [
+        3
+      ],
       "affected_files": [
         "internal/frontend/static/ui.js",
         "internal/frontend/tests/viewer.test.js",
@@ -144,7 +150,9 @@
         "tasks/learnings.md:1007-1012",
         "task:3"
       ],
-      "depends_on": [3],
+      "depends_on": [
+        3
+      ],
       "affected_files": [
         "internal/frontend/static/viewer.js",
         "internal/frontend/static/model.js",

@@ -107,32 +107,23 @@ function markOriginalOf(store, node) {
   if (original) original.classList.add("copy-original");
 }
 
-function dimArrowsNotTouching(store, viewId) {
+function dimArrowsNotTouching(store, nodeId) {
   const svgEl = store.dom.svg;
-  svgEl.querySelectorAll(".touches-view").forEach(function(el) {
-    el.classList.remove("touches-view");
+  svgEl.querySelectorAll(".touches-selection").forEach(function(el) {
+    el.classList.remove("touches-selection");
   });
-  const view = viewId ? store.nodeById.get(viewId) : null;
-  if (!view || view.type !== "view") {
+  if (!nodeId || !store.nodeById.has(nodeId)) {
     svgEl.classList.remove("dims-arrows");
     return;
   }
-  viewAndItsCopies(store, viewId).forEach(function(id) {
+  Model.originalAndCopies(store, nodeId).forEach(function(id) {
     svgEl.querySelectorAll('.arrow[data-source="' + id + '"], .arrow[data-target="' + id + '"]').forEach(function(arrow) {
       svgEl.querySelectorAll('[data-edge-id="' + arrow.getAttribute("data-edge-id") + '"]').forEach(function(el) {
-        el.classList.add("touches-view");
+        el.classList.add("touches-selection");
       });
     });
   });
   svgEl.classList.add("dims-arrows");
-}
-
-function viewAndItsCopies(store, viewId) {
-  const ids = [viewId];
-  store.nodeById.forEach(function(node, id) {
-    if (node.copy_of === viewId) ids.push(id);
-  });
-  return ids;
 }
 
 function showOriginalOf(store, copy) {

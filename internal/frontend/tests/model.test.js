@@ -299,4 +299,44 @@ describe('Model', () => {
       expect(Model.autoDetectEdgeType(store, 'gone', 'a')).toBe('flow');
     });
   });
+
+  describe('originalAndCopies', () => {
+    // PaymentTaken has two copies and PaymentsView one, and RefundsView none.
+    function storeWithCopies(nodes) {
+      const all = nodes || [
+        { id: 'event-1', type: 'event', label: 'PaymentTaken' },
+        { id: 'view-1', type: 'view', label: 'PaymentsView' },
+        { id: 'view-2', type: 'view', label: 'RefundsView' },
+        { id: 'event_copy-1', type: 'event_copy', label: 'PaymentTaken', copy_of: 'event-1' },
+        { id: 'view_copy-1', type: 'view_copy', label: 'PaymentsView', copy_of: 'view-1' },
+        { id: 'event_copy-2', type: 'event_copy', label: 'PaymentTaken', copy_of: 'event-1' },
+      ];
+      return { nodes: all, nodeById: new Map(all.map((n) => [n.id, n])) };
+    }
+
+    it('gives the original and each of its copies from the original', () => {
+      expect(Model.originalAndCopies(storeWithCopies(), 'event-1')).toEqual(['event-1', 'event_copy-1', 'event_copy-2']);
+    });
+
+    it('gives the original and each copy of it from a copy', () => {
+      expect(Model.originalAndCopies(storeWithCopies(), 'event_copy-2')).toEqual(['event-1', 'event_copy-1', 'event_copy-2']);
+    });
+
+    it('gives the node alone when no copy of its element is drawn', () => {
+      expect(Model.originalAndCopies(storeWithCopies(), 'view-2')).toEqual(['view-2']);
+    });
+
+    it('gives the copies alone when the diagram no longer holds their original', () => {
+      const store = storeWithCopies([
+        { id: 'view_copy-1', type: 'view_copy', label: 'PaymentsView', copy_of: 'view-1' },
+        { id: 'view_copy-2', type: 'view_copy', label: 'PaymentsView', copy_of: 'view-1' },
+      ]);
+
+      expect(Model.originalAndCopies(store, 'view_copy-2')).toEqual(['view_copy-1', 'view_copy-2']);
+    });
+
+    it('gives nothing for a node the diagram does not hold', () => {
+      expect(Model.originalAndCopies(storeWithCopies(), 'event-9')).toEqual([]);
+    });
+  });
 });
