@@ -286,9 +286,9 @@ config file, the header shows the change the next time **AI ▸ Show AI Panel** 
 
 ## Change the model with an instruction
 
-In the AI panel, type what to change in the model, for example `Add the currency of the payment.` Then
-click **Send**, or press Cmd-Enter or Ctrl-Enter. The panel sends the instruction with the text that the
-source panel holds at the Send.
+The AI panel starts in **Change**, the mode for an instruction. Type what to change in the model, for
+example `Add the currency of the payment.` Then click **Send**, or press Cmd-Enter or Ctrl-Enter. The panel
+sends the instruction with the text that the source panel holds at the Send.
 
 When the detail panel of a node is open at the Send, that node is the focus of the instruction. The model
 reads the instruction as one about that element, and the result names the focus, for example
@@ -366,6 +366,48 @@ A Save, the first save of pasted source and a Save As keep Undo AI Change on. A 
 not come back: Undo AI Change has no redo, and the next Accept goes on top of the accepted changes that
 remain. Undo never writes the file: **File ▸ Save** writes it.
 
+## Ask a question about the model
+
+In the AI panel, choose **Ask** above the field. The panel keeps the mode until you choose **Change** again.
+Type a question about the model, for example `What happens after RoomHeld?` Then click **Send**, or press
+Cmd-Enter or Ctrl-Enter. The panel sends the question with the text that the source panel holds at the Send.
+
+The facts of the answer come from the exact queries of emod. For each name of the model that the question
+holds, as the model writes it, the question sends the answers of `emod references` and `emod trace`: what
+references the element, what follows from it and what leads to it. The model only orders and phrases these
+facts. A question about the paths between two names gets the tree of what follows from the first name and
+the tree of what leads to the second name.
+
+The panel shows the answer under the heading **Answer**. An answer has no Accept, no Reject, no check and no
+diff. When the model gives no text, the panel says `The model gave no answer.`
+
+Each element that the answer names is a link. A click on a link, or Enter on it, selects the node of the
+element on the diagram. The diagram highlights the node and the nodes that it touches, and moves to the
+node. In a hidden slice, the link selects the copy of the element that the diagram draws. The answer gives
+a context, an aggregate or a slice as text, with no link.
+
+The diagram cannot select an element in these cases:
+
+- The element is in a slice or a context that the visibility tree hides, and the diagram draws no copy of
+  it.
+- The diagram draws no node for the kind of the element: an invariant or an external system.
+- A field of the open field editor holds the focus.
+
+The panel then shows a line such as `The diagram cannot select invariant HoldReleasedOnce now.`, and the
+selection stays as it was. The line goes away at the next click that selects, and at the next Send.
+
+A name that the model does not declare gets the mark `(not in the model)`, for example
+`RoomCleaned (not in the model)`. It is not a link. The mark comes from the model source that the question
+sent, not from the diagram.
+
+While a question runs, the panel shows **Cancel**. Cancel and Escape in the AI panel stop a question as they
+stop a change by instruction, and the panel says `The call stopped. The model did not change.` The tokens of
+an answer count in the tokens of the session.
+
+A question never changes the text of the model. The source panel, the diagram and **AI ▸ Undo AI Change**
+stay as they were before the Send. Each Send, in either mode, replaces the result that the panel shows: a
+proposal or an answer.
+
 ## Data that leaves your machine
 
 `emod ai` sends a fixed prompt: an instruction, a small example model, and a request for a model of a
@@ -385,6 +427,10 @@ A [change by instruction](#change-the-model-with-an-instruction) sends the model
 with the diagnostics of the checks, the instruction and the focus to the host that the header of the AI
 panel names. It sends them with the API key for that host. When an attempt adds findings, the request of
 the next attempt also sends each earlier answer and its findings.
+
+A [question](#ask-a-question-about-the-model) sends the model source, its JSON export with the diagnostics
+of the checks, the facts of the exact queries for each name that the question holds, and the question to
+the host that the header of the AI panel names. It sends them with the API key for that host.
 
 ## Tested and compatible models
 

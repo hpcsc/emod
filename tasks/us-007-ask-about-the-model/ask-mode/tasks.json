@@ -121,7 +121,7 @@
     },
     {
       "n": 5,
-      "done": false,
+      "done": true,
       "title": "Describe the ask mode in the AI guide",
       "language": "Markdown",
       "testable": true,

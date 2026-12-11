@@ -388,14 +388,14 @@ stop a change, that the tokens count in the session, and that a question never c
 leaves your machine" says what a question sends to the host.
 
 **Acceptance Criteria:**
-- [ ] `TestAIGuide` fails when the section on the ask mode or `ai-chat.js` stops quoting a label of the ask mode:
+- [x] `TestAIGuide` fails when the section on the ask mode or `ai-chat.js` stops quoting a label of the ask mode:
   the control of the mode, the mark `not in the model`, the line for an element that the diagram cannot select,
   and the line of an answer with no part.
-- [ ] `TestAIGuide` fails when the section on the ask mode stops quoting Cancel, read with `sectionOf`.
-- [ ] `TestAIGuide` fails when "Data that leaves your machine" stops saying that a question sends the model
+- [x] `TestAIGuide` fails when the section on the ask mode stops quoting Cancel, read with `sectionOf`.
+- [x] `TestAIGuide` fails when "Data that leaves your machine" stops saying that a question sends the model
   source, its JSON export, the facts of the exact queries and the question to the host that the header of the
   AI panel names.
-- [ ] The section says that a question never changes the text of the model.
+- [x] The section says that a question never changes the text of the model.
 
 **Affected Files/Modules:**
 - `site/content/docs/ai.md` — the section on the ask mode, and a question in "Data that leaves your machine"

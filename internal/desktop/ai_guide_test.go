@@ -75,6 +75,46 @@ func TestAIGuide(t *testing.T) {
 			"the section on the data that leaves your machine must say what a change by instruction sends")
 	})
 
+	t.Run("quotes each label of a question in the section on a question, as the chat writes it", func(t *testing.T) {
+		section := sectionOf(t, wordsOf(t, "../../site/content/docs/ai.md"), "## Ask a question about the model", "## Data that leaves your machine")
+		chat := wordsOf(t, "../frontend/desktop/ai-chat.js")
+
+		for _, label := range []struct {
+			inChat  string
+			inGuide string
+		}{
+			{inChat: "'Change'", inGuide: "**Change**"},
+			{inChat: "'Ask'", inGuide: "**Ask**"},
+			{inChat: "'Answer'", inGuide: "**Answer**"},
+			{inChat: "The model gave no answer.", inGuide: "`The model gave no answer.`"},
+			{inChat: "'The diagram cannot select '", inGuide: "`The diagram cannot select "},
+			{inChat: "' (not in the model)'", inGuide: "`(not in the model)`"},
+			{inChat: "'Cancel'", inGuide: "**Cancel**"},
+			{inChat: "The call stopped. The model did not change.", inGuide: "`The call stopped. The model did not change.`"},
+		} {
+			require.True(t, strings.Contains(chat, label.inChat), "the AI panel no longer shows %s, a label that the AI guide quotes", label.inChat)
+			require.True(t, strings.Contains(section, label.inGuide), "the section on a question does not quote %s, a label that the AI panel shows", label.inGuide)
+		}
+	})
+
+	t.Run("says in the section on a question that Escape in the AI panel stops a question, and that a question never changes the text of the model", func(t *testing.T) {
+		section := sectionOf(t, wordsOf(t, "../../site/content/docs/ai.md"), "## Ask a question about the model", "## Data that leaves your machine")
+
+		require.True(t, strings.Contains(section, "Escape in the AI panel stop a question"),
+			"the section on a question must say that Cancel and Escape in the AI panel stop a question")
+		require.True(t, strings.Contains(section, "A question never changes the text of the model."),
+			"the section on a question must say that a question never changes the text of the model")
+	})
+
+	t.Run("says what a question sends to the host", func(t *testing.T) {
+		_, leaves, found := strings.Cut(wordsOf(t, "../../site/content/docs/ai.md"), "## Data that leaves your machine")
+		require.True(t, found, "the AI guide must have the section on the data that leaves your machine")
+
+		require.True(t, strings.Contains(leaves, "question](#ask-a-question-about-the-model) sends the model source, its JSON export with the diagnostics of the checks, "+
+			"the facts of the exact queries for each name that the question holds, and the question to the host that the header of the AI panel names"),
+			"the section on the data that leaves your machine must say what a question sends")
+	})
+
 	t.Run("names AI ▸ Undo AI Change as the AI menu writes it, and says that Undo never writes the file", func(t *testing.T) {
 		guide := wordsOf(t, "../../site/content/docs/ai.md")
 		menu := wordsOf(t, "../../cmd/emod-desktop/ai_menu.go")
