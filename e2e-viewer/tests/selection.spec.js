@@ -1,6 +1,6 @@
 import { test, expect } from '@playwright/test';
 import { readFileSync } from 'node:fs';
-import { open, render, block, paintOf, opacityOf, grabPointFor, dropPointIn, dragBetween, emptyCanvasPoint } from './helpers.js';
+import { open, render, block, paintOf, opacityOf, openFieldEditor, grabPointFor, dropPointIn, dragBetween, emptyCanvasPoint } from './helpers.js';
 
 // ReservationForm (shows-1) issues ReserveRoom (command-1), which produces
 // RoomReserved (event-1). CheckOutGuest (command-2) produces GuestCheckedOut
@@ -10,11 +10,6 @@ import { open, render, block, paintOf, opacityOf, grabPointFor, dropPointIn, dra
 // UnconfirmedReservationsView (view-3) read RoomReserved, the last two through
 // its copies event_copy-1 and event_copy-3.
 const allPatterns = readFileSync(new URL('../../examples/all_patterns.emod', import.meta.url), 'utf-8');
-
-async function openFieldEditor(page, nodeId) {
-  await block(page, nodeId).click({ button: 'right' });
-  await page.locator('.ctx-menu-item[data-action="open-field-editor"]').click();
-}
 
 function labelOpacityOf(page, edgeId) {
   return page.locator('text.edge-label[data-edge-id="' + edgeId + '"]').evaluate((label) => getComputedStyle(label).opacity);

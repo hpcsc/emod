@@ -122,6 +122,11 @@ export function paintOf(locator) {
   });
 }
 
+export async function openFieldEditor(page, nodeId) {
+  await block(page, nodeId).click({ button: 'right' });
+  await page.locator('.ctx-menu-item[data-action="open-field-editor"]').click();
+}
+
 export function opacityOf(page, edgeId) {
   return page.locator('path.arrow[data-edge-id="' + edgeId + '"]').evaluate((arrow) => getComputedStyle(arrow).opacity);
 }

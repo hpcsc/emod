@@ -109,8 +109,8 @@ function markOriginalOf(store, node) {
 
 function dimArrowsNotTouching(store, nodeId) {
   const svgEl = store.dom.svg;
-  svgEl.querySelectorAll(".touches-selection").forEach(function(el) {
-    el.classList.remove("touches-selection");
+  svgEl.querySelectorAll(".full-strength").forEach(function(el) {
+    el.classList.remove("full-strength");
   });
   if (!nodeId || !store.nodeById.has(nodeId)) {
     svgEl.classList.remove("dims-arrows");
@@ -118,7 +118,7 @@ function dimArrowsNotTouching(store, nodeId) {
   }
   arrowsTouching(store, nodeId).forEach(function(arrow) {
     svgEl.querySelectorAll('[data-edge-id="' + arrow.getAttribute("data-edge-id") + '"]').forEach(function(el) {
-      el.classList.add("touches-selection");
+      el.classList.add("full-strength");
     });
   });
   svgEl.classList.add("dims-arrows");
@@ -149,10 +149,11 @@ function highlightSelection(store, node) {
 function selectNode(store, nodeId) {
   const node = store.nodeById.get(nodeId);
   const selected = Model.isCopy(node) ? store.nodeById.get(node.copy_of) : node;
-  if (!selected) return;
+  if (!selected || fieldEditorHoldsFocus(store)) return false;
   const editing = fieldEditorNode(store);
   if (!editing || editing.id !== selected.id) hideDetailPanel(store);
   showSelection(store, selected);
+  return true;
 }
 
 function showSelection(store, node) {
@@ -162,9 +163,7 @@ function showSelection(store, node) {
 }
 
 function showOriginalOf(store, copy) {
-  if (!store.nodeById.get(copy.copy_of)) return;
-  selectNode(store, copy.id);
-  bus.emit('node:show', { store, nodeId: copy.copy_of });
+  if (selectNode(store, copy.id)) bus.emit('node:show', { store, nodeId: copy.copy_of });
 }
 
 function updateTooltipFor(store, target, evt) {
@@ -1158,12 +1157,10 @@ function initDelegation(store) {
       const node = block && store.nodeById.get(block.getAttribute("data-node-id"));
       if (block) {
         interactive = true;
-        if (node && !fieldEditorHoldsFocus(store)) {
-          if (Model.isCopy(node)) {
-            showOriginalOf(store, node);
-          } else {
-            selectNode(store, node.id);
-          }
+        if (Model.isCopy(node)) {
+          showOriginalOf(store, node);
+        } else if (node) {
+          selectNode(store, node.id);
         }
       }
     }

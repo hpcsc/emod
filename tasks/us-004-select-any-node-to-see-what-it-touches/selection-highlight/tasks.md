@@ -430,16 +430,16 @@ on it. The kinds are the kinds that `internal/query` names for elements the diag
 order of the slices. A kind or a name that the diagram does not draw changes nothing.
 
 **Acceptance Criteria:**
-- [ ] `node:select` with kind `event` and name `RoomReserved` gives the same arrows at full strength and the
+- [x] `node:select` with kind `event` and name `RoomReserved` gives the same arrows at full strength and the
   same highlight as a click on `RoomReserved`, leaves the field editor shut, and centres the canvas on
   `RoomReserved`.
-- [ ] With kind `screen`, it selects the first appearance of the screen in the order of the slices, and each
+- [x] With kind `screen`, it selects the first appearance of the screen in the order of the slices, and each
   appearance is highlighted.
-- [ ] It never selects a copy: for an element with copies, it selects the original.
-- [ ] A kind the diagram draws no node for (`invariant`, `external_system`, `context`), or a name the diagram
+- [x] It never selects a copy: for an element with copies, it selects the original.
+- [x] A kind the diagram draws no node for (`invariant`, `external_system`, `context`), or a name the diagram
   does not hold, changes nothing, and a selection that was there stays.
-- [ ] It sends no edit and leaves the source panel as it is.
-- [ ] No file under `internal/frontend/desktop/` changes, and "only the desktop app holds AI code" passes.
+- [x] It sends no edit and leaves the source panel as it is.
+- [x] No file under `internal/frontend/desktop/` changes, and "only the desktop app holds AI code" passes.
 
 **Affected Files/Modules:**
 - `internal/frontend/static/viewer.js` — handles `node:select`.

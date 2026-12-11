@@ -131,7 +131,7 @@
     },
     {
       "n": 5,
-      "done": false,
+      "done": true,
       "title": "Select a node by the kind and the name of its element from outside the canvas",
       "language": "JavaScript",
       "testable": true,

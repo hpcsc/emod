@@ -143,6 +143,11 @@ bus.on('node:show', function({ store: s, nodeId }) {
   Interaction.centreOn(s, nodeId);
 });
 
+bus.on('node:select', function({ store: s, kind, name }) {
+  const node = Model.nodeNamed(s, kind, name);
+  if (node && UI.selectNode(s, node.id)) bus.emit('node:show', { store: s, nodeId: Model.drawnIdOf(s, node.id) });
+});
+
 // ─── Init ───────────────────────────────────────────────────────────
 function init() {
   // ─── Create store and wire DOM references ────────────────────────────

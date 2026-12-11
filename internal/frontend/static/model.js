@@ -260,6 +260,20 @@ function appearancesOf(store, screen) {
     .sort(function(a, b) { return sliceOrder.get(a.parentId) - sliceOrder.get(b.parentId); });
 }
 
+// Callers pass the kinds of internal/query, so each name must stay as that package spells it.
+const NODE_TYPE_KINDS = ["command", "event", "view", "automation", "translation"];
+
+function nodeNamed(store, kind, name) {
+  const drawn = function(n) { return drawnIdOf(store, n.id) !== null; };
+  if (kind === "screen") return appearancesOf(store, name).find(drawn) || null;
+  if (NODE_TYPE_KINDS.indexOf(kind) === -1) return null;
+  return store.nodes.find(function(n) { return n.type === kind && n.label === name && drawn(n); }) || null;
+}
+
+function drawnIdOf(store, nodeId) {
+  return originalAndCopies(store, nodeId).find(function(id) { return Boolean(store.layoutPositions[id]); }) || null;
+}
+
 function addEdge(store, source, target, type) {
   store.edges.push({ source: source, target: target, type: type });
 }
@@ -318,6 +332,8 @@ export const Model = {
   sliceDeclaring,
   originalAndCopies,
   appearancesOf,
+  nodeNamed,
+  drawnIdOf,
   addEdge,
   removeEdge,
   autoDetectEdgeType,

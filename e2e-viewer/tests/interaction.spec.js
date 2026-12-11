@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test';
-import { open, render, viewport, emptyCanvasPoint, centreOf, SAMPLE, WIDE } from './helpers.js';
+import { open, render, viewport, emptyCanvasPoint, centreOf, block, paintOf, openFieldEditor, SAMPLE, WIDE } from './helpers.js';
 
 test.describe('panning', () => {
   // Asserted on screen rather than on the viewport offset: the offset is in the
@@ -219,27 +219,21 @@ context "Shop" {
 `;
 
 test.describe('the appearances of a screen', () => {
-  const box = (page, nodeId) => page.locator('.diagram-node[data-node-id="' + nodeId + '"] rect').first();
-  const paintOf = (page, nodeId) => box(page, nodeId).evaluate((rect) => {
-    const style = getComputedStyle(rect);
-    return { stroke: style.stroke, opacity: style.opacity };
-  });
-
-  async function select(page, nodeId) {
-    await page.locator('.diagram-node[data-node-id="' + nodeId + '"]').click({ button: 'right' });
-    await page.locator('.ctx-menu-item[data-action="open-field-editor"]').click();
+  async function strokeAndOpacityOf(page, nodeId) {
+    const { stroke, opacity } = await paintOf(block(page, nodeId));
+    return { stroke, opacity };
   }
 
   test('paints each appearance of the selected screen as highlighted and dims a command that only another appearance issues', async ({ page }) => {
     await open(page);
     await render(page, SCREEN_IN_TWO_SLICES);
 
-    await select(page, 'shows-2');
+    await openFieldEditor(page, 'shows-2');
 
     expect({
-      selected: await paintOf(page, 'shows-2'),
-      other: await paintOf(page, 'shows-1'),
-      command: (await paintOf(page, 'command-1')).opacity,
+      selected: await strokeAndOpacityOf(page, 'shows-2'),
+      other: await strokeAndOpacityOf(page, 'shows-1'),
+      command: (await strokeAndOpacityOf(page, 'command-1')).opacity,
     }).toEqual({
       selected: { stroke: 'rgb(52, 152, 219)', opacity: '1' },
       other: { stroke: 'rgb(52, 152, 219)', opacity: '1' },
@@ -250,13 +244,13 @@ test.describe('the appearances of a screen', () => {
   test('paints no box as highlighted once Escape clears the selection', async ({ page }) => {
     await open(page);
     await render(page, SCREEN_IN_TWO_SLICES);
-    await select(page, 'shows-1');
+    await openFieldEditor(page, 'shows-1');
 
     await page.keyboard.press('Escape');
 
     expect({
-      other: await paintOf(page, 'shows-2'),
-      command: (await paintOf(page, 'command-1')).opacity,
+      other: await strokeAndOpacityOf(page, 'shows-2'),
+      command: (await strokeAndOpacityOf(page, 'command-1')).opacity,
     }).toEqual({
       other: { stroke: expect.not.stringMatching(/^rgb\(52, 152, 219\)$/), opacity: '1' },
       command: '1',

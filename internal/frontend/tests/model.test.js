@@ -301,7 +301,6 @@ describe('Model', () => {
   });
 
   describe('originalAndCopies', () => {
-    // PaymentTaken has two copies and PaymentsView one, and RefundsView none.
     function storeWithCopies(nodes) {
       const all = nodes || [
         { id: 'event-1', type: 'event', label: 'PaymentTaken' },
@@ -337,6 +336,128 @@ describe('Model', () => {
 
     it('gives nothing for a node the diagram does not hold', () => {
       expect(Model.originalAndCopies(storeWithCopies(), 'event-9')).toEqual([]);
+    });
+  });
+
+  function storeDrawing(nodes, hidden = []) {
+    const layoutPositions = {};
+    nodes.filter((n) => !hidden.includes(n.id)).forEach((n) => { layoutPositions[n.id] = { x: 0, y: 0, w: 10, h: 10 }; });
+    return { nodes, nodeById: new Map(nodes.map((n) => [n.id, n])), layoutPositions };
+  }
+
+  describe('drawnIdOf', () => {
+    const element = [
+      { id: 'event-1', type: 'event', label: 'PaymentTaken' },
+      { id: 'event_copy-1', type: 'event_copy', label: 'PaymentTaken', copy_of: 'event-1' },
+      { id: 'event_copy-2', type: 'event_copy', label: 'PaymentTaken', copy_of: 'event-1' },
+    ];
+
+    it('gives the original when the diagram draws it', () => {
+      expect(Model.drawnIdOf(storeDrawing(element), 'event_copy-2')).toBe('event-1');
+    });
+
+    it('gives the first copy that the diagram draws when it does not draw the original', () => {
+      expect(Model.drawnIdOf(storeDrawing(element, ['event-1', 'event_copy-1']), 'event-1')).toBe('event_copy-2');
+    });
+
+    it('gives nothing when the diagram draws neither the original nor a copy', () => {
+      expect(Model.drawnIdOf(storeDrawing(element, ['event-1', 'event_copy-1', 'event_copy-2']), 'event-1')).toBeNull();
+    });
+  });
+
+  describe('nodeNamed', () => {
+
+    it('finds the node of an element by the kind and the name that internal/query gives it', () => {
+      const store = storeDrawing([
+        { id: 'slice-1', type: 'slice', label: 'Take Payment' },
+        { id: 'command-1', type: 'command', label: 'PaymentTaken', parentId: 'slice-1' },
+        { id: 'event-1', type: 'event', label: 'PaymentTaken', parentId: 'slice-1' },
+        { id: 'view-1', type: 'view', label: 'PaymentsView', parentId: 'slice-1' },
+        { id: 'translation-1', type: 'translation', label: 'PaymentImport', parentId: 'slice-1' },
+      ]);
+      const names = { command: 'PaymentTaken', event: 'PaymentTaken', view: 'PaymentsView', translation: 'PaymentImport' };
+
+      expect(Object.entries(names).map(([kind, name]) => Model.nodeNamed(store, kind, name).id))
+        .toEqual(['command-1', 'event-1', 'view-1', 'translation-1']);
+    });
+
+    it('finds no node of an element that the diagram does not draw', () => {
+      const store = storeDrawing([{ id: 'event-1', type: 'event', label: 'PaymentTaken' }], ['event-1']);
+
+      expect(Model.nodeNamed(store, 'event', 'PaymentTaken')).toBeNull();
+    });
+
+    it('finds the drawn node when a node of the same kind and name that the document lists first is not drawn', () => {
+      const store = storeDrawing([
+        { id: 'automation-1', type: 'automation', label: 'ChasePayment' },
+        { id: 'automation-2', type: 'automation', label: 'ChasePayment' },
+      ], ['automation-1']);
+
+      expect(Model.nodeNamed(store, 'automation', 'ChasePayment').id).toBe('automation-2');
+    });
+
+    it('finds the element whose original is not drawn when a copy of it is', () => {
+      const store = storeDrawing([
+        { id: 'event-1', type: 'event', label: 'PaymentTaken' },
+        { id: 'event_copy-1', type: 'event_copy', label: 'PaymentTaken', copy_of: 'event-1' },
+      ], ['event-1']);
+
+      expect(Model.nodeNamed(store, 'event', 'PaymentTaken').id).toBe('event-1');
+    });
+
+    it('finds the first appearance of a screen that the diagram draws', () => {
+      const store = storeDrawing([
+        { id: 'slice-1', type: 'slice', label: 'Take Payment' },
+        { id: 'slice-2', type: 'slice', label: 'Reorder' },
+        { id: 'shows-1', type: 'shows', label: 'CheckoutForm', parentId: 'slice-1' },
+        { id: 'shows-2', type: 'shows', label: 'CheckoutForm', parentId: 'slice-2' },
+      ], ['slice-1', 'shows-1']);
+
+      expect(Model.nodeNamed(store, 'screen', 'CheckoutForm').id).toBe('shows-2');
+    });
+
+    it('finds the element and not a copy of it that the document lists first', () => {
+      const store = storeDrawing([
+        { id: 'event_copy-1', type: 'event_copy', label: 'PaymentTaken', copy_of: 'event-1' },
+        { id: 'event-1', type: 'event', label: 'PaymentTaken' },
+      ]);
+
+      expect(Model.nodeNamed(store, 'event', 'PaymentTaken').id).toBe('event-1');
+    });
+
+    it('finds the first node that the document lists when two contexts hold an element of one kind and one name', () => {
+      const store = storeDrawing([
+        { id: 'automation-1', type: 'automation', label: 'ChasePayment', parentId: 'slice-1' },
+        { id: 'automation-2', type: 'automation', label: 'ChasePayment', parentId: 'slice-2' },
+      ]);
+
+      expect(Model.nodeNamed(store, 'automation', 'ChasePayment').id).toBe('automation-1');
+    });
+
+    it('finds the first appearance of a screen in the order of the slices, whatever the order of the nodes', () => {
+      const store = storeDrawing([
+        { id: 'slice-1', type: 'slice', label: 'Take Payment' },
+        { id: 'slice-2', type: 'slice', label: 'Reorder' },
+        { id: 'shows-2', type: 'shows', label: 'CheckoutForm', parentId: 'slice-2' },
+        { id: 'shows-1', type: 'shows', label: 'CheckoutForm', parentId: 'slice-1' },
+      ]);
+
+      expect(Model.nodeNamed(store, 'screen', 'CheckoutForm').id).toBe('shows-1');
+    });
+
+    it.each([
+      ['context', 'Payments'],
+      ['shows', 'CheckoutForm'],
+      ['translation', 'PaymentImport'],
+      ['screen', 'CartPage'],
+    ])('finds nothing for the kind %s and the name %s', (kind, name) => {
+      const store = storeDrawing([
+        { id: 'context-1', type: 'context', label: 'Payments' },
+        { id: 'slice-1', type: 'slice', label: 'Take Payment', parentId: 'context-1' },
+        { id: 'shows-1', type: 'shows', label: 'CheckoutForm', parentId: 'slice-1' },
+      ]);
+
+      expect(Model.nodeNamed(store, kind, name)).toBeNull();
     });
   });
 });

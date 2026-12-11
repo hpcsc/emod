@@ -226,11 +226,10 @@ function fieldEditor() {
   };
 }
 
-// The ids of the edges whose drawn elements of one kind are at full strength.
 function edgesAtFullStrength(selector) {
   const canvas = document.getElementById('diagram-canvas');
   return [...canvas.querySelectorAll(selector)]
-    .filter((el) => !canvas.classList.contains('dims-arrows') || el.classList.contains('touches-selection'))
+    .filter((el) => !canvas.classList.contains('dims-arrows') || el.classList.contains('full-strength'))
     .map((el) => el.getAttribute('data-edge-id'))
     .sort();
 }
@@ -239,6 +238,16 @@ const arrowsAtFullStrength = () => edgesAtFullStrength('path.arrow');
 
 const highlightedBlocks = () =>
   [...document.querySelectorAll('.diagram-node.hl')].map((el) => el.dataset.nodeId).sort();
+
+const selectionShown = () => ({ arrows: arrowsAtFullStrength(), highlighted: highlightedBlocks() });
+const dimsArrows = () => document.getElementById('diagram-canvas').classList.contains('dims-arrows');
+const viewportTransform = () => document.querySelector('#viewport-group').getAttribute('transform');
+const pressEscape = () => document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+
+function sentFieldNames(nodeId) {
+  const calls = platform.applyDiagram.mock.calls;
+  return calls[calls.length - 1][2].nodes.find((n) => n.id === nodeId).fields.map((f) => f.name);
+}
 
 // Every viewer adds its listeners to the one document, so without this a key
 // pressed in one test also reaches the viewers that earlier tests started.
@@ -1217,8 +1226,6 @@ describe('the arrows around a node', () => {
     };
   }
 
-  // ChasePayment reads a copy of each view and is woken by a copy of
-  // PaymentTaken, all three drawn in its own slice.
   function twoViewsWithCopiesDiagram() {
     const diagram = twoViewsDiagram();
     diagram.nodes.push(
@@ -1368,7 +1375,7 @@ describe('the arrows around a node', () => {
   it('paints an arrow it dims faint', () => {
     const css = readFileSync(resolve(__dirname, '../static/viewer.html'), 'utf-8');
 
-    expect(css).toMatch(/#diagram-canvas\.dims-arrows \.arrow:not\(\.touches-selection\)[^{]*\{\s*opacity: 0\.15;/);
+    expect(css).toMatch(/#diagram-canvas\.dims-arrows \.arrow:not\(\.full-strength\)[^{]*\{\s*opacity: 0\.15;/);
   });
 });
 
@@ -1426,8 +1433,6 @@ describe('the nodes around a selection', () => {
     await startViewer();
   }
 
-  const dimsArrows = () => document.getElementById('diagram-canvas').classList.contains('dims-arrows');
-
   it('highlights the event, each copy of it and the node at the other end of each of their arrows, and no other node', async () => {
     await showReservations();
 
@@ -1480,7 +1485,7 @@ describe('the nodes around a selection', () => {
   });
 
   it.each([
-    ['Escape', () => document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))],
+    ['Escape', pressEscape],
     ['the close button of the field editor', () => document.getElementById('dp-close').click()],
     ['a click on the canvas', () => fireMouse(document.getElementById('diagram-canvas'), 'click')],
   ])('leaves no node highlighted and no arrow dim after %s', async (_, clear) => {
@@ -1517,8 +1522,6 @@ describe('selecting a node with a click', () => {
     await startViewer();
   }
 
-  // TakePayment and PaymentTaken each carry a field, and the model is open as
-  // a file, so a field edit is written back to the source.
   async function openEveryKindWithFields() {
     const diagram = everyKindDiagram();
     diagram.nodes.find((n) => n.id === 'command-1').fields = [{ name: 'amount', type: 'int', modifier: 'required' }];
@@ -1530,12 +1533,7 @@ describe('selecting a node with a click', () => {
     await flush();
   }
 
-  const pressEscape = () => document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
-  const shown = () => ({ arrows: arrowsAtFullStrength(), highlighted: highlightedBlocks() });
-  const dimsArrows = () => document.getElementById('diagram-canvas').classList.contains('dims-arrows');
   const applies = () => platform.applyDiagram.mock.calls.length;
-  const sentFields = (nodeId) => platform.applyDiagram.mock.calls[applies() - 1][2].nodes
-    .find((n) => n.id === nodeId).fields.map((f) => f.name);
 
   it.each([
     ['a shows box', 'shows-1'],
@@ -1547,12 +1545,12 @@ describe('selecting a node with a click', () => {
   ])('gives %s the arrows at full strength and the highlight of its field editor, and leaves the field editor shut', async (_, nodeId) => {
     await showEveryKind();
     openFieldEditorFor(nodeId);
-    const byFieldEditor = shown();
+    const byFieldEditor = selectionShown();
     pressEscape();
 
     fireMouse(blockFor(nodeId), 'click');
 
-    expect({ ...shown(), open: fieldEditor().open }).toEqual({ ...byFieldEditor, open: false });
+    expect({ ...selectionShown(), open: fieldEditor().open }).toEqual({ ...byFieldEditor, open: false });
   });
 
   it('moves the dim and the highlight to a second block it clicks', async () => {
@@ -1561,7 +1559,7 @@ describe('selecting a node with a click', () => {
 
     fireMouse(blockFor('translation-1'), 'click');
 
-    expect(shown()).toEqual({
+    expect(selectionShown()).toEqual({
       arrows: ['translation-1--command-3', 'view-1--translation-1'],
       highlighted: ['command-3', 'translation-1', 'view-1'],
     });
@@ -1573,7 +1571,7 @@ describe('selecting a node with a click', () => {
 
     fireMouse(blockFor('automation-1'), 'click');
 
-    expect({ open: fieldEditor().open, ...shown() }).toEqual({
+    expect({ open: fieldEditor().open, ...selectionShown() }).toEqual({
       open: false,
       arrows: ['automation-1--command-2', 'event-1--automation-1'],
       highlighted: ['automation-1', 'command-2', 'event-1'],
@@ -1583,11 +1581,11 @@ describe('selecting a node with a click', () => {
   it('keeps the field editor open and its selection when the click lands on the block it edits', async () => {
     await showEveryKind();
     openFieldEditorFor('command-1');
-    const byFieldEditor = shown();
+    const byFieldEditor = selectionShown();
 
     fireMouse(blockFor('command-1'), 'click');
 
-    expect({ open: fieldEditor().open, ...shown() }).toEqual({ open: true, ...byFieldEditor });
+    expect({ open: fieldEditor().open, ...selectionShown() }).toEqual({ open: true, ...byFieldEditor });
   });
 
   it.each([
@@ -1616,10 +1614,10 @@ describe('selecting a node with a click', () => {
   it('keeps the selection through a pan of the canvas as short as a drag, and clears it on a press and a release closer together', async () => {
     await showEveryKind();
     fireMouse(blockFor('event-1'), 'click');
-    const selected = shown();
+    const selected = selectionShown();
 
     pressAndRelease({ x: 100, y: 100 }, { x: 100 + DRAG_THRESHOLD, y: 100 });
-    const afterPan = shown();
+    const afterPan = selectionShown();
     pressAndRelease({ x: 100, y: 100 }, { x: 100 + DRAG_THRESHOLD - 1, y: 100 });
 
     expect({ afterPan, afterClick: { highlighted: highlightedBlocks(), dimsArrows: dimsArrows() } })
@@ -1633,17 +1631,17 @@ describe('selecting a node with a click', () => {
   ])('changes nothing on %s while a field of the open field editor holds the focus, and writes the typed value to that node only', async (_, gesture) => {
     await openEveryKindWithFields();
     openFieldEditorFor('command-1');
-    const byFieldEditor = shown();
+    const byFieldEditor = selectionShown();
     const field = document.querySelector('#dp-content .dp-field-name-input[data-idx="0"]');
     field.focus();
     field.value = 'total';
 
     gesture();
-    const afterClick = { open: fieldEditor().open, header: document.querySelector('#dp-content .dp-header').textContent, ...shown() };
+    const afterClick = { open: fieldEditor().open, header: document.querySelector('#dp-content .dp-header').textContent, ...selectionShown() };
     field.blur();
     await flush();
 
-    expect({ afterClick, command: sentFields('command-1'), event: sentFields('event-1') }).toEqual({
+    expect({ afterClick, command: sentFieldNames('command-1'), event: sentFieldNames('event-1') }).toEqual({
       afterClick: { open: true, header: 'TakePayment (command)', ...byFieldEditor },
       command: ['total'],
       event: ['amount'],
@@ -1662,6 +1660,163 @@ describe('selecting a node with a click', () => {
       applies: applies(),
       source: document.getElementById('source-input').value,
     }).toEqual({ highlighted: true, applies: before, source: billingSource });
+  });
+});
+
+describe('selecting a node from outside the canvas', () => {
+  function diagramWithCopyAndSecondAppearance() {
+    const diagram = everyKindDiagram();
+    const original = diagram.nodes.findIndex((n) => n.id === 'event-1');
+    diagram.nodes.splice(original, 0,
+      { id: 'event_copy-1', type: 'event_copy', label: 'PaymentTaken', parentId: 'slice-4', copy_of: 'event-1' });
+    diagram.nodes.push(
+      { id: 'slice-5', type: 'slice', label: 'Reorder', parentId: 'aggregate-1' },
+      { id: 'shows-2', type: 'shows', label: 'CheckoutForm', parentId: 'slice-5' },
+    );
+    return diagram;
+  }
+
+  async function showWithPageStore() {
+    let pageStore = null;
+    platform.mountAIPanel.mockImplementationOnce((s) => { pageStore = s; });
+    globalThis.INITIAL_DATA = { diagram: diagramWithCopyAndSecondAppearance() };
+    await startViewer();
+    return pageStore;
+  }
+
+  function centredOn(nodeId) {
+    const canvas = document.getElementById('diagram-canvas');
+    const [, offsetX, offsetY, scale] = /translate\(([-\d.]+), ([-\d.]+)\) scale\(([-\d.]+)\)/
+      .exec(viewportTransform()).map(Number);
+    const box = blockFor(nodeId).querySelector('rect');
+    const [vx, vy, vw, vh] = canvas.getAttribute('viewBox').split(' ').map(Number);
+    const centreX = (Number(box.getAttribute('x')) + Number(box.getAttribute('width')) / 2) * scale + offsetX;
+    const centreY = (Number(box.getAttribute('y')) + Number(box.getAttribute('height')) / 2) * scale + offsetY;
+    return Math.abs(centreX - (vx + vw / 2)) < 0.01 && Math.abs(centreY - (vy + vh / 2)) < 0.01;
+  }
+
+  it('gives an event the arrows at full strength and the highlight of a click on it, leaves the field editor shut, and moves the canvas to it', async () => {
+    const store = await showWithPageStore();
+    fireMouse(blockFor('event-1'), 'click');
+    const byClick = selectionShown();
+    pressEscape();
+    const centredBefore = centredOn('event-1');
+
+    bus.emit('node:select', { store, kind: 'event', name: 'PaymentTaken' });
+
+    expect({ ...selectionShown(), open: fieldEditor().open, centredBefore, centred: centredOn('event-1') })
+      .toEqual({ ...byClick, open: false, centredBefore: false, centred: true });
+  });
+
+  it('selects the element, never a copy of it, when a copy comes first in the document', async () => {
+    const store = await showWithPageStore();
+
+    bus.emit('node:select', { store, kind: 'event', name: 'PaymentTaken' });
+
+    expect({ selected: store.interaction.selectedNodeId, centred: centredOn('event-1'), copyHighlighted: highlightedBlocks().includes('event_copy-1') })
+      .toEqual({ selected: 'event-1', centred: true, copyHighlighted: true });
+  });
+
+  it('selects the first appearance of a screen in the order of the slices, and highlights each appearance', async () => {
+    const store = await showWithPageStore();
+
+    bus.emit('node:select', { store, kind: 'screen', name: 'CheckoutForm' });
+
+    expect({ selected: store.interaction.selectedNodeId, highlighted: highlightedBlocks() })
+      .toEqual({ selected: 'shows-1', highlighted: ['command-1', 'shows-1', 'shows-2', 'view-1'] });
+  });
+
+  it.each([
+    ['invariant', 'PaymentTakenOnce'],
+    ['external_system', 'Card Gateway'],
+    ['context', 'Payments'],
+    ['shows', 'CheckoutForm'],
+    ['event', 'PaymentVoided'],
+  ])('changes nothing for the kind %s and the name %s, and keeps the selection that was there', async (kind, name) => {
+    const store = await showWithPageStore();
+    fireMouse(blockFor('command-1'), 'click');
+    const before = { ...selectionShown(), selected: store.interaction.selectedNodeId, transform: viewportTransform() };
+
+    bus.emit('node:select', { store, kind, name });
+
+    expect({ ...selectionShown(), selected: store.interaction.selectedNodeId, transform: viewportTransform() })
+      .toEqual({ ...before, selected: 'command-1' });
+  });
+
+  it('changes nothing for an element in a slice that the visibility tree hides, and keeps the selection that was there', async () => {
+    const store = await showWithPageStore();
+    document.getElementById('visibility-toggle').click();
+    hideFromVisibilityTree('slice-4');
+    fireMouse(blockFor('command-1'), 'click');
+    const before = { ...selectionShown(), selected: store.interaction.selectedNodeId, transform: viewportTransform() };
+
+    bus.emit('node:select', { store, kind: 'translation', name: 'PaymentImport' });
+
+    expect({ hidden: blockFor('translation-1'), ...selectionShown(), selected: store.interaction.selectedNodeId, transform: viewportTransform() })
+      .toEqual({ hidden: null, ...before, selected: 'command-1' });
+  });
+
+  it('selects an element whose original a hidden slice holds as a click on its drawn copy does, and moves the canvas to the copy', async () => {
+    const store = await showWithPageStore();
+    document.getElementById('visibility-toggle').click();
+    hideFromVisibilityTree('slice-1');
+    fireMouse(blockFor('event_copy-1'), 'click');
+    const byClick = { ...selectionShown(), selected: store.interaction.selectedNodeId };
+    pressEscape();
+
+    bus.emit('node:select', { store, kind: 'event', name: 'PaymentTaken' });
+
+    expect({ ...selectionShown(), selected: store.interaction.selectedNodeId, centred: centredOn('event_copy-1') })
+      .toEqual({ ...byClick, selected: 'event-1', centred: true });
+  });
+
+  it('changes nothing while a field of the open field editor holds the focus, and writes the typed value to that node only', async () => {
+    let store = null;
+    platform.mountAIPanel.mockImplementationOnce((s) => { store = s; });
+    const diagram = diagramWithCopyAndSecondAppearance();
+    diagram.nodes.find((n) => n.id === 'command-1').fields = [{ name: 'amount', type: 'int', modifier: 'required' }];
+    diagram.nodes.find((n) => n.id === 'event-1').fields = [{ name: 'amount', type: 'int', modifier: 'required' }];
+    globalThis.INITIAL_DATA = null;
+    parseResult = { diagnostics: [], diagram };
+    await startViewer();
+    deliverFile({ name: 'billing.emod', path: '/models/billing.emod', content: billingSource });
+    await flush();
+    openFieldEditorFor('command-1');
+    const before = { ...selectionShown(), transform: viewportTransform() };
+    const field = document.querySelector('#dp-content .dp-field-name-input[data-idx="0"]');
+    field.focus();
+    field.value = 'total';
+
+    bus.emit('node:select', { store, kind: 'event', name: 'PaymentTaken' });
+    const after = { open: fieldEditor().open, header: document.querySelector('#dp-content .dp-header').textContent, ...selectionShown(), transform: viewportTransform() };
+    field.blur();
+    await flush();
+
+    expect({ after, command: sentFieldNames('command-1'), event: sentFieldNames('event-1') }).toEqual({
+      after: { open: true, header: 'TakePayment (command)', ...before },
+      command: ['total'],
+      event: ['amount'],
+    });
+  });
+
+  it('sends no edit and leaves the source panel as it is', async () => {
+    let store = null;
+    platform.mountAIPanel.mockImplementationOnce((s) => { store = s; });
+    globalThis.INITIAL_DATA = null;
+    parseResult = { diagnostics: [], diagram: diagramWithCopyAndSecondAppearance() };
+    await startViewer();
+    deliverFile({ name: 'billing.emod', path: '/models/billing.emod', content: billingSource });
+    await flush();
+    const before = platform.applyDiagram.mock.calls.length;
+
+    bus.emit('node:select', { store, kind: 'event', name: 'PaymentTaken' });
+    await flush();
+
+    expect({
+      selected: store.interaction.selectedNodeId,
+      applies: platform.applyDiagram.mock.calls.length,
+      source: document.getElementById('source-input').value,
+    }).toEqual({ selected: 'event-1', applies: before, source: billingSource });
   });
 });
 
@@ -3083,18 +3238,15 @@ describe('a diagram edit reaching the source panel', () => {
       expect(document.getElementById('tooltip').textContent).toContain(tooltipWithoutOriginal);
     });
 
-    const shown = () => ({ arrows: arrowsAtFullStrength(), highlighted: highlightedBlocks() });
-    const viewportTransform = () => document.querySelector('#viewport-group').getAttribute('transform');
-
     it(`gives the arrows at full strength and the highlight of a click on the ${copiedType} it copies, the copy highlighted too, when clicked`, async () => {
       await openWithCopy();
       fireMouse(blockFor(original), 'click');
-      const byOriginal = shown();
-      document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+      const byOriginal = selectionShown();
+      pressEscape();
 
       fireMouse(blockFor(copy.id), 'click');
 
-      expect({ byCopy: shown(), both: [original, copy.id].every((id) => byOriginal.highlighted.includes(id)) })
+      expect({ byCopy: selectionShown(), both: [original, copy.id].every((id) => byOriginal.highlighted.includes(id)) })
         .toEqual({ byCopy: byOriginal, both: true });
     });
 
@@ -3113,12 +3265,12 @@ describe('a diagram edit reaching the source panel', () => {
       diagram.nodes.find((n) => n.id === 'event-2').fields = [{ name: 'amount', type: 'int', modifier: 'required' }];
       await openWithCopy(diagram);
       openFieldEditorFor('event-2');
-      const before = { ...shown(), transform: viewportTransform() };
+      const before = { ...selectionShown(), transform: viewportTransform() };
       document.querySelector('#dp-content .dp-field-name-input').focus();
 
       fireMouse(blockFor(copy.id), 'click');
 
-      expect({ open: fieldEditor().open, header: document.querySelector('#dp-content .dp-header').textContent, ...shown(), transform: viewportTransform() })
+      expect({ open: fieldEditor().open, header: document.querySelector('#dp-content .dp-header').textContent, ...selectionShown(), transform: viewportTransform() })
         .toEqual({ open: true, header: 'PaymentRefunded (event)', ...before });
     });
 
@@ -3128,11 +3280,11 @@ describe('a diagram edit reaching the source panel', () => {
       diagram.edges = diagram.edges.filter((e) => e.source !== original && e.target !== original);
       await openWithCopy(diagram);
       fireMouse(blockFor('event-2'), 'click');
-      const before = { ...shown(), transform: viewportTransform() };
+      const before = { ...selectionShown(), transform: viewportTransform() };
 
       fireMouse(blockFor(copy.id), 'click');
 
-      expect({ selected: before.highlighted.includes('event-2'), ...shown(), transform: viewportTransform() })
+      expect({ selected: before.highlighted.includes('event-2'), ...selectionShown(), transform: viewportTransform() })
         .toEqual({ selected: true, ...before });
     });
 
@@ -6697,25 +6849,22 @@ describe('clicking a diagnostic', () => {
       return diagram;
     }
 
-    function selectionShown() {
-      const canvas = document.getElementById('diagram-canvas');
-      return {
-        highlighted: [...canvas.querySelectorAll('.diagram-node.hl')].map((el) => el.dataset.nodeId).sort(),
-        dimsBlocks: canvas.classList.contains('has-highlights'),
-        dimsArrows: canvas.classList.contains('dims-arrows'),
-      };
-    }
+    const selectionPainted = () => ({
+      highlighted: highlightedBlocks(),
+      dimsBlocks: document.getElementById('diagram-canvas').classList.contains('has-highlights'),
+      dimsArrows: dimsArrows(),
+    });
 
     const selected = { highlighted: ['command-1', 'event-1'], dimsBlocks: true, dimsArrows: true };
 
     it('leaves the highlight and the dim of the selection when the close button hides the panel', async () => {
       await openBillingReporting([atModel], billingWithEvent());
       openFieldEditorFor('command-1');
-      const before = selectionShown();
+      const before = selectionPainted();
 
       document.getElementById('diagnostics-close').click();
 
-      expect({ before, after: selectionShown() }).toEqual({ before: selected, after: selected });
+      expect({ before, after: selectionPainted() }).toEqual({ before: selected, after: selected });
     });
 
     it('leaves the highlight and the dim of the selection when a diagnostic is clicked while the diagram is out of date', async () => {
@@ -6726,11 +6875,11 @@ describe('clicking a diagnostic', () => {
       typeIntoPanel(billingSource + 'context "Refunds" {\n');
       document.getElementById('render-btn').click();
       await flush();
-      const before = selectionShown();
+      const before = selectionPainted();
 
       itemFor(syntaxError).click();
 
-      expect({ before, after: selectionShown() }).toEqual({ before: selected, after: selected });
+      expect({ before, after: selectionPainted() }).toEqual({ before: selected, after: selected });
     });
   });
 });
