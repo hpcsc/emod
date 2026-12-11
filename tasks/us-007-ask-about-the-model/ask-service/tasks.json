@@ -53,7 +53,7 @@
     },
     {
       "n": 3,
-      "done": false,
+      "done": true,
       "title": "Cut an answer into its text and the elements that it cites",
       "language": "Go",
       "testable": true,

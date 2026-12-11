@@ -75,6 +75,30 @@ func traceOf(t *testing.T, model *ast.Model, name string, options query.TraceOpt
 	return jsonOf(t, tree, err)
 }
 
+func partsOfAnswer(t *testing.T, source, text string) []ask.Part {
+	t.Helper()
+	model := llm.NewFake(answer(text, 1, 1))
+	got, err := ask.Question(context.Background(), model, llm.EffortMedium, ask.Request{Question: "What happens?", Source: source, Filename: hotelFile})
+	require.NoError(t, err)
+	return got.Parts
+}
+
+const checkInModel = `screen "CheckIn" {
+}
+
+context "Desk" {
+  slice "Check In" {
+    shows {
+      screen  = CheckIn
+      command = CheckIn
+    }
+
+    command "CheckIn" {
+    }
+  }
+}
+`
+
 func TestQuestion(t *testing.T) {
 	t.Run("facts", func(t *testing.T) {
 		t.Run("a question that names an event holds the references of the event and what follows from it and what leads to it, as emod prints them in JSON", func(t *testing.T) {
@@ -121,24 +145,9 @@ func TestQuestion(t *testing.T) {
 		})
 
 		t.Run("a name that the model declares as two kinds gets the facts of each kind", func(t *testing.T) {
-			source := `screen "CheckIn" {
-}
+			model := parsed(t, checkInModel)
 
-context "Desk" {
-  slice "Check In" {
-    shows {
-      screen  = CheckIn
-      command = CheckIn
-    }
-
-    command "CheckIn" {
-    }
-  }
-}
-`
-			model := parsed(t, source)
-
-			content := userTurnOf(t, source, "What does CheckIn do?")
+			content := userTurnOf(t, checkInModel, "What does CheckIn do?")
 
 			require.Contains(t, content, referencesOf(t, model, "CheckIn", query.KindScreen))
 			require.Contains(t, content, referencesOf(t, model, "CheckIn", query.KindCommand))
@@ -202,6 +211,26 @@ context "Desk" {
 
 			require.Contains(t, content, traceErr.Error())
 			require.Contains(t, content, referencesOf(t, model, "Open", query.KindInvariant))
+		})
+
+		t.Run("a source that does not parse gives the parse errors as each fact, as emod prints them, and no answer of a query", func(t *testing.T) {
+			source := hotel(t) + "\ncontext \"Broken\" {\n  slice \"Half {\n"
+			recovered, diagnostics := oracle.Parse(source, hotelFile)
+			require.GreaterOrEqual(t, len(diagnostics), 2)
+			require.NotEqual(t, diagnostics[0].String(), diagnostics[1].String())
+			_, err := query.Trace(recovered, "RoomHeld", query.TraceOptions{Kind: query.KindEvent})
+			require.NoError(t, err)
+
+			content := userTurnOf(t, source, "What reads RoomHeld?")
+
+			printed := make([]string, len(diagnostics))
+			for i, entry := range diagnostics {
+				printed[i] = entry.String()
+			}
+			require.Contains(t, content, strings.Join(printed, "\n"))
+			require.NotContains(t, content, traceOf(t, recovered, "RoomHeld", query.TraceOptions{Kind: query.KindEvent}))
+			require.NotContains(t, content, traceOf(t, recovered, "RoomHeld", query.TraceOptions{Kind: query.KindEvent, Upstream: true}))
+			require.NotContains(t, content, referencesOf(t, recovered, "RoomHeld", query.KindEvent))
 		})
 	})
 
@@ -272,6 +301,140 @@ context "Desk" {
 
 			require.ErrorIs(t, err, unavailable)
 			require.Equal(t, ask.Answer{Usage: llm.Usage{InputTokens: 300, OutputTokens: 5}}, got)
+		})
+	})
+
+	t.Run("parts", func(t *testing.T) {
+		t.Run("a citation of an element that the model declares is a part of that element, in the model, with its name as the text", func(t *testing.T) {
+			parts := partsOfAnswer(t, hotel(t), "[[event:RoomHeld]] leads to [[automation:ExpiredHoldReleaser]].")
+
+			require.Equal(t, []ask.Part{
+				{Text: "RoomHeld", Element: query.Element{Kind: query.KindEvent, Name: "RoomHeld"}, InModel: true},
+				{Text: " leads to "},
+				{Text: "ExpiredHoldReleaser", Element: query.Element{Kind: query.KindAutomation, Name: "ExpiredHoldReleaser"}, InModel: true},
+				{Text: "."},
+			}, parts)
+		})
+
+		t.Run("a citation with spaces around its kind and its name is a part of the element that it names", func(t *testing.T) {
+			parts := partsOfAnswer(t, hotel(t), "[[event: RoomHeld]] starts [[ automation : ExpiredHoldReleaser ]]")
+
+			require.Equal(t, []ask.Part{
+				{Text: "RoomHeld", Element: query.Element{Kind: query.KindEvent, Name: "RoomHeld"}, InModel: true},
+				{Text: " starts "},
+				{Text: "ExpiredHoldReleaser", Element: query.Element{Kind: query.KindAutomation, Name: "ExpiredHoldReleaser"}, InModel: true},
+			}, parts)
+		})
+
+		t.Run("a citation of a kind and a name that the model does not declare is a part of that element, not in the model", func(t *testing.T) {
+			parts := partsOfAnswer(t, hotel(t), "Nothing reads [[event:RoomCleaned]]")
+
+			require.Equal(t, []ask.Part{
+				{Text: "Nothing reads "},
+				{Text: "RoomCleaned", Element: query.Element{Kind: query.KindEvent, Name: "RoomCleaned"}},
+			}, parts)
+		})
+
+		t.Run("a citation of a name that the model declares only as another kind is a part of the element that the model declares", func(t *testing.T) {
+			parts := partsOfAnswer(t, hotel(t), "[[command:RoomHeld]]")
+
+			require.Equal(t, []ask.Part{
+				{Text: "RoomHeld", Element: query.Element{Kind: query.KindEvent, Name: "RoomHeld"}, InModel: true},
+			}, parts)
+		})
+
+		t.Run("a citation resolves by its kind and its name first, then by its name alone to the first element of the list, as a whole word does", func(t *testing.T) {
+			parts := partsOfAnswer(t, checkInModel, "[[event:CheckIn]] and [[command:CheckIn]], or CheckIn")
+
+			require.Equal(t, []ask.Part{
+				{Text: "CheckIn", Element: query.Element{Kind: query.KindScreen, Name: "CheckIn"}, InModel: true},
+				{Text: " and "},
+				{Text: "CheckIn", Element: query.Element{Kind: query.KindCommand, Name: "CheckIn"}, InModel: true},
+				{Text: ", or "},
+				{Text: "CheckIn", Element: query.Element{Kind: query.KindScreen, Name: "CheckIn"}, InModel: true},
+			}, parts)
+		})
+
+		t.Run("a citation of a context or a slice stays text as the model wrote it", func(t *testing.T) {
+			parts := partsOfAnswer(t, hotel(t), "Ask [[context:Reservations]] about [[slice:Hold a Room]].")
+
+			require.Equal(t, []ask.Part{
+				{Text: "Ask [[context:Reservations]] about [[slice:Hold a Room]]."},
+			}, parts)
+		})
+
+		t.Run("a citation that does not close stays text, and a name of the model in it is a part as in any text", func(t *testing.T) {
+			parts := partsOfAnswer(t, hotel(t), "See [[event:RoomCleaned and [[event:RoomHeld")
+
+			require.Equal(t, []ask.Part{
+				{Text: "See [[event:RoomCleaned and [[event:"},
+				{Text: "RoomHeld", Element: query.Element{Kind: query.KindEvent, Name: "RoomHeld"}, InModel: true},
+			}, parts)
+		})
+
+		t.Run("the name of an element as a whole word outside a citation is a part of that element, and inside a longer word it stays text", func(t *testing.T) {
+			parts := partsOfAnswer(t, hotel(t), "RoomHeld comes before ReleaseHold, not RoomHeldLate or LateRoomHeld")
+
+			require.Equal(t, []ask.Part{
+				{Text: "RoomHeld", Element: query.Element{Kind: query.KindEvent, Name: "RoomHeld"}, InModel: true},
+				{Text: " comes before "},
+				{Text: "ReleaseHold", Element: query.Element{Kind: query.KindCommand, Name: "ReleaseHold"}, InModel: true},
+				{Text: ", not RoomHeldLate or LateRoomHeld"},
+			}, parts)
+		})
+
+		t.Run("a name that starts with a shorter name is one part, and a shorter name inside it is no part of its own", func(t *testing.T) {
+			source := `screen "Partner API" {
+}
+
+screen "API" {
+}
+
+context "Booking" {
+  slice "Import Booking" {
+    translation "PartnerImport" {
+      external_system = "Partner"
+    }
+  }
+}
+`
+
+			parts := partsOfAnswer(t, source, "Partner API calls API and Partner")
+
+			require.Equal(t, []ask.Part{
+				{Text: "Partner API", Element: query.Element{Kind: query.KindScreen, Name: "Partner API"}, InModel: true},
+				{Text: " calls "},
+				{Text: "API", Element: query.Element{Kind: query.KindScreen, Name: "API"}, InModel: true},
+				{Text: " and "},
+				{Text: "Partner", Element: query.Element{Kind: query.KindExternalSystem, Name: "Partner"}, InModel: true},
+			}, parts)
+		})
+
+		t.Run("joined, the texts of the parts give the answer with each citation replaced by the name it cites", func(t *testing.T) {
+			parts := partsOfAnswer(t, hotel(t), "[[event:RoomHeld]][[command:HoldRoom]] come before [[view:RoomsLeft]]")
+
+			var joined strings.Builder
+			for _, part := range parts {
+				joined.WriteString(part.Text)
+			}
+			require.Equal(t, "RoomHeldHoldRoom come before RoomsLeft", joined.String())
+		})
+
+		t.Run("an empty answer has no part", func(t *testing.T) {
+			require.Empty(t, partsOfAnswer(t, hotel(t), ""))
+		})
+
+		t.Run("an answer written in the citation form that the system prompt shows is cut into the elements it cites", func(t *testing.T) {
+			first := llm.NewFake(answer("An answer.", 1, 1))
+			_, err := ask.Question(context.Background(), first, llm.EffortMedium, ask.Request{Question: "What happens?", Source: hotel(t), Filename: hotelFile})
+			require.NoError(t, err)
+			system := first.Requests()[0].System
+
+			parts := partsOfAnswer(t, hotel(t), system)
+
+			require.True(t, slices.ContainsFunc(parts, func(part ask.Part) bool {
+				return slices.Contains(query.TraceKinds, part.Element.Kind)
+			}), "the system prompt shows no citation that the cut reads: %q", system)
 		})
 	})
 }

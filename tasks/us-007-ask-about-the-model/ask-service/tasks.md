@@ -252,20 +252,20 @@ citation of a kind outside `query.TraceKinds`, and a citation that does not clos
 wrote them. The system prompt shows the citation form that the cut reads.
 
 **Acceptance Criteria:**
-- [ ] A citation of an element that the model declares is a part of that element, in the model, whose text is
+- [x] A citation of an element that the model declares is a part of that element, in the model, whose text is
   its name.
-- [ ] A citation of a kind and a name that the model does not declare is a part of that element, not in the
+- [x] A citation of a kind and a name that the model does not declare is a part of that element, not in the
   model.
-- [ ] A citation of a name that the model declares only as another kind is a part of the element that the
+- [x] A citation of a name that the model declares only as another kind is a part of the element that the
   model declares, in the model.
-- [ ] A citation of a context or a slice, and a citation that does not close, stay text as the model wrote
+- [x] A citation of a context or a slice, and a citation that does not close, stay text as the model wrote
   them.
-- [ ] The name of an element of the model, as a whole word in the text outside a citation, is a part of that
+- [x] The name of an element of the model, as a whole word in the text outside a citation, is a part of that
   element; inside a longer word it stays text.
-- [ ] Joined, the texts of the parts give the answer with each citation replaced by the name it cites, for an
+- [x] Joined, the texts of the parts give the answer with each citation replaced by the name it cites, for an
   answer with citations at its start, its end and side by side.
-- [ ] An answer with no citation and no name of the model is one text part; an empty answer has no part.
-- [ ] An answer written in the citation form that the system prompt shows is cut into the element it cites.
+- [x] An answer with no citation and no name of the model is one text part; an empty answer has no part.
+- [x] An answer written in the citation form that the system prompt shows is cut into the element it cites.
 
 **Affected Files/Modules:**
 - `internal/ai/ask/ask.go` — the cut of an answer, and the citation form in the system prompt
