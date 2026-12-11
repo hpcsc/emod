@@ -65,10 +65,11 @@ US-004 is the bottleneck: six stories use its proposal of a change, its diff and
 path is four stories deep: the settings, the panel, the change by instruction, then any of the six stories
 after it.
 
-US-008 to US-011 also need the logic of other AI proposals: the review and the DCB knowledge of
+US-008 to US-010 also need the logic of other AI proposals: the review of
 [02](../docs/proposals/ai/02-semantic-model-review.md), the questions and the draft of
 [04](../docs/proposals/ai/04-model-from-conversation.md), and the spec suggestions of
-[05](../docs/proposals/ai/05-spec-suggestions.md).
+[05](../docs/proposals/ai/05-spec-suggestions.md). US-011 delivers the DCB brief of 02 itself, so it needs
+no other proposal.
 
 ## User Stories
 
@@ -337,10 +338,17 @@ accept or reject.
   other change: the list of changes, the diff, the check result, Accept and Reject.
 - [ ] The check of the result holds the `dcb/*` rules and the mode rules `dcb-in-aggregate-mode` and
   `aggregate-in-dcb-mode`, so a result that breaks them shows the new findings.
+- [ ] The prompt of a conversion, and of each change to a context in DCB mode, holds the DCB brief: how an
+  event declares its tags, how a command declares its `decides_on` clause, how to choose the smallest
+  boundary that still protects each invariant, and the steps of a conversion. Each rule that the brief names
+  is a rule of the check, and its example passes the check.
 
-**Context:** The DCB knowledge in the prompt comes from the
-[semantic model review](../docs/proposals/ai/02-semantic-model-review.md#dcb-knowledge). Plan this story
-after that knowledge exists.
+**Context:** The DCB brief is the one described in
+[DCB knowledge](../docs/proposals/ai/02-semantic-model-review.md#dcb-knowledge) of the semantic model
+review. This story delivers the brief, and the review reuses it later. The rest of the DCB knowledge of that
+proposal (the suggestions for one finding, their check and their render) belongs to the review. The check
+keeps the tags and the `decides_on` clauses valid, but it cannot tell a correct boundary from a wrong one.
+The brief tells the model how to choose the boundary.
 
 **Depends on:** US-004
 
@@ -358,8 +366,9 @@ after that knowledge exists.
 
 ## Open Questions
 
-- US-008 to US-011 need logic from proposals 02, 04 and 05, which have no stories files. `clerk feature`
-  cannot see a dependency on another feature, so it reports these stories as ready after US-004. Plan each
-  of them only after its proposal delivers that logic.
+- US-008 to US-010 need logic from proposals 02, 04 and 05. `clerk feature` cannot see a dependency on
+  another feature, so it reports these stories as ready after US-004. Plan each of them only after its
+  proposal delivers that logic: US-008 after the core review of 02, US-009 after the generator of 04, and
+  US-010 after the gap list and the suggestions of 05.
 - The open questions of [the proposal](../docs/proposals/ai/03-desktop-ai-panel.md#open-questions) apply: a
   command that prints the key, a CLI for edits, the chat history, the served viewer, and a large model.
