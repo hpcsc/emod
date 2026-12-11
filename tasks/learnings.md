@@ -2325,3 +2325,45 @@ in this repo; append only learnings that generalise beyond the task that surface
 - Observed: task 1 — us-011-dcb-brief
 - Learning: The audit raised the only example of the DCB brief, a cut of examples/dcb_model.emod, because it declares no invariant but gives a command a decides_on, against the brief's own rule. The fix kept the cut for its form and added a worked conversion with two invariants, specs and ||, which oracle.Check and an emod fmt equality guard. Neither examples/dcb_model.emod nor the Reading Room model of docs/dsl-reference.md section 4, which joins two invariants about two entities with &&, is a worked example of choosing a DCB boundary.
 - Apply when: choosing or writing an example for a system prompt, a brief or a guide in internal/ai, especially one about DCB boundaries, or citing examples/dcb_model.emod or the Reading Room model as a model of a boundary
+
+## A per-slice list over a model-wide lint rule needs two scopes: the items a finding joins, and the slice that owes it an item
+- Type: recurring-finding
+- Recorded: 2026-12-11
+- Observed: us-002-spec-gaps
+- Learning: spec/no-rejection-path matches a command by name across the model, so the spec of a gap in one slice closes the finding of a same-named command in another slice or context. The spec-gaps breakdown used one model-wide rule for both questions, and round 1 of the audit raised it as medium: the story wants a finding to join every gap whose spec closes it, and still to belong to a gap of its own slice.
+- Apply when: decomposing a story that turns the findings of a lint rule into a per-slice list (gaps, suggestions, a panel row per slice), when the rule matches constructs by name across the model
+
+## model.AllSlices allocates and sorts on each call, so a per-element linter predicate must not call it
+- Type: constraint
+- Recorded: 2026-12-11
+- Observed: us-002-spec-gaps
+- Learning: Model.AllSlices and Context.SliceRefs build a new list and sort it by position on each call. linter.NoRejectionPath called AllSlices once for each command that Lint visits, and Lint took 1.0 ms instead of 0.11 ms at 200 commands; a walk over context.Slices and aggregate.Slices with no sort brought it to 0.13 ms.
+- Apply when: exporting a predicate for one element from internal/linter, or calling AllSlices or SliceRefs inside a loop over commands, events or specs
+
+## A new library fixture owes internal/test/models.go its Model function, and its written form a leaf of TestFormatHCL
+- Type: convention
+- Recorded: 2026-12-11
+- Observed: us-002-spec-gaps
+- Learning: Each *LibraryLending constant has a <Name>Model(t) in internal/test/models.go, and the audit raised test.SpecGapLibraryLending for parsing by hand. A leaf that the fixture is in the form that emod fmt writes belongs in TestFormatHCL of internal/formatter, not in TestCheck of internal/oracle. Put both in the task that adds the fixture: clerk fixup mark refuses models.go and formatter_test.go later, because no commit of the run touches them.
+- Apply when: adding a constant to internal/test/fixtures.go, or writing a criterion that formatter.Format gives a fixture back byte for byte
+
+## A result type that holds a slice with its context and its aggregate embeds ast.SliceRef
+- Type: convention
+- Recorded: 2026-12-11
+- Observed: us-002-spec-gaps
+- Learning: specs.Gap first held a field Slice of type ast.SliceRef, so callers wrote gap.Slice.Slice, and the final pass of the audit raised it under one word for one concept. Embedding ast.SliceRef lets a caller read gap.Slice, gap.Context and gap.Aggregate.
+- Apply when: adding a type that carries an ast.SliceRef, such as a gap, a suggestion result or a panel row for a slice
+
+## clerk mutants leaves a mutant of the Lint walk alive that only TestCheck in internal/oracle kills
+- Type: constraint
+- Recorded: 2026-12-11
+- Observed: us-002-spec-gaps
+- Learning: For internal/linter/linter.go, clerk mutants runs the tests of internal/linter and not those of internal/oracle or internal/specs. A break in the context or invariant loop of checkInvariantNeverExercised lived, while the leaf 'names every invariant a model of lending declares without a rejection' of TestCheck failed when the same fault was put in by hand.
+- Apply when: closing a LIVED row of clerk mutants in internal/linter/linter.go, or removing linter leaves that an audit calls duplicates of oracle leaves
+
+## Audit fixes in one file that several tasks share fold by hunk group, one --onto at a time
+- Type: pattern
+- Recorded: 2026-12-11
+- Observed: us-002-spec-gaps
+- Learning: Tasks 2 to 6 of spec-gaps all changed internal/specs/gaps.go and gaps_test.go. The fold worked when each intermediate file was the committed file plus the hunks of the tasks marked so far (git diff -U0, applied from the bottom up), marked with clerk fixup mark --onto the task's commit, and the files outside the fold were set aside in /tmp and not stashed before clerk fixup replay.
+- Apply when: folding audit fixes with clerk fixup when one file holds work of several tasks, or when clerk fixup mark refuses because several commits touch a file
