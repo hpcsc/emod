@@ -97,15 +97,11 @@ func Lint(model *ast.Model) []*diagnostic.Entry {
 
 	hasSpec := false
 	exercisedCommands := make(map[string]bool)
-	commandsWithRejection := make(map[string]bool)
 	for _, slice := range model.AllSlices() {
 		for _, spec := range slice.Specs {
 			hasSpec = true
 			if spec.When != nil {
 				exercisedCommands[spec.When.Name] = true
-			}
-			if _, ok := spec.Then.(*ast.ThenRejected); ok && spec.When != nil {
-				commandsWithRejection[spec.When.Name] = true
 			}
 		}
 	}
@@ -144,7 +140,7 @@ func Lint(model *ast.Model) []*diagnostic.Entry {
 			if ref.Aggregate != nil {
 				aggregateName = ref.Aggregate.Name
 			}
-			diags = append(diags, checkSlice(ref.Slice, aggregateName, flowCount, hasSpec, exercisedCommands, commandsWithRejection, readViews, readsUnresolved)...)
+			diags = append(diags, checkSlice(model, ref.Slice, aggregateName, flowCount, hasSpec, exercisedCommands, readViews, readsUnresolved)...)
 		}
 	}
 
@@ -172,7 +168,7 @@ func byPosition(a, b *diagnostic.Entry) int {
 
 // checkSlice applies all existing lint checks to a single slice.
 // aggregateName is used for property-sourcing detection; pass "" for context-level slices.
-func checkSlice(slice *ast.Slice, aggregateName string, flowCount map[string]int, hasSpec bool, exercisedCommands map[string]bool, commandsWithRejection map[string]bool, readViews map[string]bool, readsUnresolved bool) []*diagnostic.Entry {
+func checkSlice(model *ast.Model, slice *ast.Slice, aggregateName string, flowCount map[string]int, hasSpec bool, exercisedCommands map[string]bool, readViews map[string]bool, readsUnresolved bool) []*diagnostic.Entry {
 	var diags []*diagnostic.Entry
 	for _, evt := range slice.Events {
 		diags = append(diags, checkEvent(evt, aggregateName)...)
@@ -204,11 +200,15 @@ func checkSlice(slice *ast.Slice, aggregateName string, flowCount map[string]int
 		if d := checkCommandWithoutSpec(cmd, hasSpec, exercisedCommands); d != nil {
 			diags = append(diags, d)
 		}
-		if d := checkNoRejectionPath(cmd, exercisedCommands, commandsWithRejection); d != nil {
+		if d := NoRejectionPath(model, cmd); d != nil {
 			diags = append(diags, d)
 		}
 	}
-	diags = append(diags, checkRejectionsWithoutSpec(slice)...)
+	for _, rejection := range slice.Rejections {
+		if d := RejectionWithoutSpec(slice, rejection); d != nil {
+			diags = append(diags, d)
+		}
+	}
 	for _, view := range slice.Views {
 		if d := checkViewNaming(view); d != nil {
 			diags = append(diags, d)
@@ -228,26 +228,20 @@ func checkSlice(slice *ast.Slice, aggregateName string, flowCount map[string]int
 	return diags
 }
 
-// checkRejectionsWithoutSpec reports each rejection edge whose own slice states
-// no spec exercising it. The search is slice-local on purpose: a rejection edge
-// is declared inside one slice's flow block, so that slice is its scope and a
-// spec written in an unrelated slice must not silence it.
-func checkRejectionsWithoutSpec(slice *ast.Slice) []*diagnostic.Entry {
-	var diags []*diagnostic.Entry
-	for _, rejection := range slice.Rejections {
-		if rejection == nil || exercisesRejection(slice, rejection) {
-			continue
-		}
-		diags = append(diags, info(rejection.InvariantPos, "flow/rejection-without-spec",
-			fmt.Sprintf("command %q can be rejected by invariant %q, but no spec on this slice exercises that rejection",
-				rejection.CommandName, rejection.InvariantName)))
+// RejectionWithoutSpec answers the finding of flow/rejection-without-spec for one
+// rejection entry of slice, or nil when a spec of that slice exercises the entry.
+func RejectionWithoutSpec(slice *ast.Slice, rejection *ast.Rejection) *diagnostic.Entry {
+	if rejection == nil || exercisesRejection(slice, rejection) {
+		return nil
 	}
 
-	return diags
+	return info(rejection.InvariantPos, "flow/rejection-without-spec",
+		fmt.Sprintf("command %q can be rejected by invariant %q, but no spec on this slice exercises that rejection",
+			rejection.CommandName, rejection.InvariantName))
 }
 
-// exercisesRejection matches both halves of the edge. Matching the invariant
-// alone would let one command's rejection spec silence another command's edge.
+// exercisesRejection matches both halves of the entry. Matching the invariant
+// alone would let one command's rejection spec silence another command's entry.
 // The outcome is asked whether it is a rejection through an ok-guarded
 // assertion, so a variant added to ThenClause later is neither counted as one
 // nor treated as an error.
@@ -704,14 +698,34 @@ func checkCommandWithoutSpec(cmd *ast.Command, hasSpec bool, exercisedCommands m
 	return info(cmd.NamePos, "spec/command-without-spec", fmt.Sprintf("command %q is not exercised by any spec", cmd.Name))
 }
 
-func checkNoRejectionPath(cmd *ast.Command, exercisedCommands map[string]bool, commandsWithRejection map[string]bool) *diagnostic.Entry {
-	if !exercisedCommands[cmd.Name] {
+// NoRejectionPath answers the finding of spec/no-rejection-path for command, or
+// nil when no spec of model exercises it or a spec states its rejection.
+func NoRejectionPath(model *ast.Model, command *ast.Command) *diagnostic.Entry {
+	exercised, rejected := false, false
+	readSpecs := func(homeSlices []*ast.Slice) {
+		for _, slice := range homeSlices {
+			for _, spec := range slice.Specs {
+				if spec.When == nil || spec.When.Name != command.Name {
+					continue
+				}
+				exercised = true
+				if _, isRejection := spec.Then.(*ast.ThenRejected); isRejection {
+					rejected = true
+				}
+			}
+		}
+	}
+	for _, context := range model.Contexts {
+		readSpecs(context.Slices)
+		for _, aggregate := range context.Aggregates {
+			readSpecs(aggregate.Slices)
+		}
+	}
+	if !exercised || rejected {
 		return nil
 	}
-	if commandsWithRejection[cmd.Name] {
-		return nil
-	}
-	return info(cmd.NamePos, "spec/no-rejection-path", fmt.Sprintf("command %q is exercised by specs but none states a rejection", cmd.Name))
+
+	return info(command.NamePos, "spec/no-rejection-path", fmt.Sprintf("command %q is exercised by specs but none states a rejection", command.Name))
 }
 
 func checkMissingTodoList(auto *ast.Automation) *diagnostic.Entry {
@@ -813,9 +827,17 @@ func checkInvariantNeverExercised(model *ast.Model) []*diagnostic.Entry {
 	var diags []*diagnostic.Entry
 
 	for _, ctx := range model.Contexts {
-		diags = append(diags, scopeUnexercisedInvariants(ctx.Invariants, ctx.Slices, "context", ctx.Name)...)
+		for _, inv := range ctx.Invariants {
+			if d := InvariantNeverExercised(ctx, nil, inv); d != nil {
+				diags = append(diags, d)
+			}
+		}
 		for _, agg := range ctx.Aggregates {
-			diags = append(diags, scopeUnexercisedInvariants(agg.Invariants, agg.Slices, "aggregate", agg.Name)...)
+			for _, inv := range agg.Invariants {
+				if d := InvariantNeverExercised(ctx, agg, inv); d != nil {
+					diags = append(diags, d)
+				}
+			}
 		}
 	}
 
@@ -826,49 +848,37 @@ func checkInvariantNeverExercised(model *ast.Model) []*diagnostic.Entry {
 	return diags
 }
 
-func rejectionReferences(slices []*ast.Slice, invariants []*ast.Invariant) map[string]bool {
-	declared := make(map[string]bool, len(invariants))
-	for _, inv := range invariants {
-		declared[inv.Name] = true
+// InvariantNeverExercised answers the finding of spec/invariant-never-exercised
+// for one invariant of aggregate, or of context when aggregate is nil, or nil
+// when a rejection spec or a rejection entry of a slice of that scope names it.
+func InvariantNeverExercised(context *ast.Context, aggregate *ast.Aggregate, invariant *ast.Invariant) *diagnostic.Entry {
+	scopeKind, scopeName, scopeSlices := "context", context.Name, context.Slices
+	if aggregate != nil {
+		scopeKind, scopeName, scopeSlices = "aggregate", aggregate.Name, aggregate.Slices
 	}
-
-	referenced := make(map[string]bool)
-	for _, sl := range slices {
-		for _, spec := range sl.Specs {
-			rejection, ok := spec.Then.(*ast.ThenRejected)
-			if !ok {
-				continue
-			}
-			if declared[rejection.InvariantName] {
-				referenced[rejection.InvariantName] = true
-			}
-		}
-		for _, rejection := range sl.Rejections {
-			if declared[rejection.InvariantName] {
-				referenced[rejection.InvariantName] = true
-			}
-		}
-	}
-	return referenced
-}
-
-func scopeUnexercisedInvariants(invariants []*ast.Invariant, slices []*ast.Slice, scopeKind, scopeName string) []*diagnostic.Entry {
-	if len(invariants) == 0 {
+	if namedByRejection(scopeSlices, invariant.Name) {
 		return nil
 	}
 
-	referenced := rejectionReferences(slices, invariants)
+	return warning(invariant.NamePos, "spec/invariant-never-exercised",
+		fmt.Sprintf("invariant %q in %s %q is not referenced by any rejection", invariant.Name, scopeKind, scopeName))
+}
 
-	var diags []*diagnostic.Entry
-	for _, inv := range invariants {
-		if referenced[inv.Name] {
-			continue
+func namedByRejection(scopeSlices []*ast.Slice, invariantName string) bool {
+	for _, slice := range scopeSlices {
+		for _, spec := range slice.Specs {
+			if rejected, ok := spec.Then.(*ast.ThenRejected); ok && rejected.InvariantName == invariantName {
+				return true
+			}
 		}
-		diags = append(diags, warning(inv.NamePos, "spec/invariant-never-exercised",
-			fmt.Sprintf("invariant %q in %s %q is not referenced by any rejection", inv.Name, scopeKind, scopeName)))
+		for _, rejection := range slice.Rejections {
+			if rejection.InvariantName == invariantName {
+				return true
+			}
+		}
 	}
 
-	return diags
+	return false
 }
 
 type eventDeclaration struct {

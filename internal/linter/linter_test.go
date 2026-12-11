@@ -4953,6 +4953,46 @@ func TestLint(t *testing.T) {
 			require.Empty(t, diags)
 		})
 
+		t.Run("a rejection spec in a later slice, in another aggregate or in another context silences it, as the rule matches a command by its name", func(t *testing.T) {
+			commandAt := func(name string, line int) *ast.Command {
+				return &ast.Command{Name: name, NamePos: ast.Position{Filename: "lending.emod", Line: line, Column: 13}}
+			}
+			happyPath := func(command string) *ast.Spec {
+				return &ast.Spec{Name: "accepts it", When: &ast.SpecElement{Name: command}, Then: &ast.ThenEvents{}}
+			}
+			rejection := func(command string) *ast.Spec {
+				return &ast.Spec{Name: "refuses it", When: &ast.SpecElement{Name: command}, Then: &ast.ThenRejected{InvariantName: "OneCopyPerLoan"}}
+			}
+			model := &ast.Model{Contexts: []*ast.Context{
+				{
+					Name: "Lending",
+					Aggregates: []*ast.Aggregate{
+						{Name: "Loan", Slices: []*ast.Slice{
+							{
+								Name:     "Borrow Copy",
+								Commands: []*ast.Command{commandAt("BorrowCopy", 5), commandAt("RenewLoan", 6), commandAt("ReturnCopy", 7), commandAt("RecallCopy", 8)},
+								Specs:    []*ast.Spec{happyPath("BorrowCopy"), happyPath("RenewLoan"), happyPath("ReturnCopy"), happyPath("RecallCopy")},
+							},
+							{Name: "Review Loans", Specs: []*ast.Spec{rejection("BorrowCopy")}},
+						}},
+						{Name: "Reservation", Slices: []*ast.Slice{
+							{Name: "Hold Copy", Specs: []*ast.Spec{rejection("RenewLoan")}},
+						}},
+					},
+				},
+				{
+					Name: "Archive",
+					Aggregates: []*ast.Aggregate{{Name: "Shelf", Slices: []*ast.Slice{
+						{Name: "Shelve Copy", Specs: []*ast.Spec{rejection("ReturnCopy")}},
+					}}},
+				},
+			}}
+
+			require.Equal(t, []string{
+				`lending.emod:8: [spec/no-rejection-path] command "RecallCopy" is exercised by specs but none states a rejection`,
+			}, linesReportedBy(linter.Lint(model), "spec/no-rejection-path"))
+		})
+
 		t.Run("reports both commands in declaration order when neither has a rejection spec", func(t *testing.T) {
 			model := &ast.Model{
 				Contexts: []*ast.Context{
@@ -5347,6 +5387,61 @@ func TestLint(t *testing.T) {
 				`lending.emod:5: [spec/invariant-never-exercised] invariant "OneCopyPerLoan" in aggregate "Loan" is not referenced by any rejection`,
 				`lending.emod:26: [spec/invariant-never-exercised] invariant "DeskFreeAtClosing" in context "Lending" is not referenced by any rejection`,
 			}, reportedLines(diags))
+		})
+
+		t.Run("an invariant that only the second rejection entry of a later slice of its scope names is not reported", func(t *testing.T) {
+			entryAt := func(invariant string, line int) *ast.Rejection {
+				return &ast.Rejection{
+					CommandName:   "ReturnCopy",
+					InvariantName: invariant,
+					InvariantPos:  ast.Position{Filename: "lending.emod", Line: line, Column: 41},
+				}
+			}
+			model := &ast.Model{Contexts: []*ast.Context{{
+				Name: "Lending",
+				Aggregates: []*ast.Aggregate{{
+					Name: "Loan",
+					Invariants: []*ast.Invariant{
+						{Name: "OneCopyPerLoan", NamePos: ast.Position{Filename: "lending.emod", Line: 5}},
+						{Name: "FiveCopiesPerMember", NamePos: ast.Position{Filename: "lending.emod", Line: 6}},
+					},
+					Slices: []*ast.Slice{
+						{Name: "Borrow Copy"},
+						{
+							Name:       "Return Copy",
+							Rejections: []*ast.Rejection{entryAt("OneCopyPerLoan", 20), entryAt("FiveCopiesPerMember", 21)},
+						},
+					},
+				}},
+			}}}
+
+			require.Equal(t, []string{
+				`lending.emod:20: [flow/rejection-without-spec] command "ReturnCopy" can be rejected by invariant "OneCopyPerLoan", but no spec on this slice exercises that rejection`,
+				`lending.emod:21: [flow/rejection-without-spec] command "ReturnCopy" can be rejected by invariant "FiveCopiesPerMember", but no spec on this slice exercises that rejection`,
+			}, reportedLines(linter.Lint(model)))
+		})
+
+		t.Run("reports the invariants of each aggregate of a context", func(t *testing.T) {
+			model := &ast.Model{Contexts: []*ast.Context{{
+				Name: "Lending",
+				Aggregates: []*ast.Aggregate{
+					{
+						Name:       "Loan",
+						Invariants: []*ast.Invariant{{Name: "OneCopyPerLoan", NamePos: ast.Position{Filename: "lending.emod", Line: 5}}},
+						Slices:     []*ast.Slice{{Name: "Borrow Copy"}},
+					},
+					{
+						Name:       "Reservation",
+						Invariants: []*ast.Invariant{{Name: "OneHoldPerCopy", NamePos: ast.Position{Filename: "lending.emod", Line: 30}}},
+						Slices:     []*ast.Slice{{Name: "Hold Copy"}},
+					},
+				},
+			}}}
+
+			require.Equal(t, []string{
+				`lending.emod:5: [spec/invariant-never-exercised] invariant "OneCopyPerLoan" in aggregate "Loan" is not referenced by any rejection`,
+				`lending.emod:30: [spec/invariant-never-exercised] invariant "OneHoldPerCopy" in aggregate "Reservation" is not referenced by any rejection`,
+			}, reportedLines(linter.Lint(model)))
 		})
 
 		t.Run("a rejection edge references an invariant as much as a spec's rejection does", func(t *testing.T) {

@@ -135,16 +135,16 @@ nil aggregate for an invariant of the context. `Lint` reports the three rules on
 reports the same findings as before.
 
 **Acceptance Criteria:**
-- [ ] `Lint` decides `flow/rejection-without-spec`, `spec/invariant-never-exercised` and `spec/no-rejection-path`
+- [x] `Lint` decides `flow/rejection-without-spec`, `spec/invariant-never-exercised` and `spec/no-rejection-path`
   only through the three exported functions; no other function of the package decides them.
-- [ ] Each leaf of the groups `flow/rejection-without-spec`, `spec/no-rejection-path` and
+- [x] Each leaf of the groups `flow/rejection-without-spec`, `spec/no-rejection-path` and
   `spec/invariant-never-exercised` of `TestLint`, each leaf of `TestCheck` in `internal/oracle`, and
   `TestRuleDescription` pass with no change to their expected values.
-- [ ] For `test.WithoutSpecs` of `test.RejectionLibraryLending`, for `test.InvariantLibraryLending`, and for a model
+- [x] For `test.WithoutSpecs` of `test.RejectionLibraryLending`, for `test.InvariantLibraryLending`, and for a model
   of the test in which two commands have only happy-path specs, the non-nil answers of each function over every
   element of its kind are, as whole formatted lines, the findings of its rule that `Lint` reports for the model;
   each of the three rules reports at least one finding across these models.
-- [ ] Each function answers nil for an element that its rule does not report: a rejection entry that a spec of
+- [x] Each function answers nil for an element that its rule does not report: a rejection entry that a spec of
   its slice exercises, an invariant that a rejection names, a command that no spec exercises, and a command with
   a rejection spec.
 
