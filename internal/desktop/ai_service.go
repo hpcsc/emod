@@ -185,19 +185,8 @@ func (s *AIService) Edit(ctx context.Context, request string) string {
 		return pipeline.ErrorJSON(err.Error())
 	}
 
-	read, err := s.readSettings()
+	cfg, err := s.configForCall()
 	if err != nil {
-		return pipeline.ErrorJSON(err.Error())
-	}
-	keys, err := s.keyStore()
-	if err != nil {
-		return pipeline.ErrorJSON(err.Error())
-	}
-	cfg, err := config.ResolveSettings(read, s.getenv, keys)
-	if err != nil {
-		return pipeline.ErrorJSON(err.Error())
-	}
-	if err := config.RequireAPIKey(cfg, keys); err != nil {
 		return pipeline.ErrorJSON(err.Error())
 	}
 
@@ -336,6 +325,26 @@ func (s *AIService) reportAttempt(callNumber int, attempt edit.Attempt) {
 		Added:       diagnostic.Records(attempt.Added),
 	})
 	s.progress.AttemptEnded(string(b))
+}
+
+func (s *AIService) configForCall() (config.Config, error) {
+	read, err := s.readSettings()
+	if err != nil {
+		return config.Config{}, err
+	}
+	keys, err := s.keyStore()
+	if err != nil {
+		return config.Config{}, err
+	}
+	cfg, err := config.ResolveSettings(read, s.getenv, keys)
+	if err != nil {
+		return config.Config{}, err
+	}
+	if err := config.RequireAPIKey(cfg, keys); err != nil {
+		return config.Config{}, err
+	}
+
+	return cfg, nil
 }
 
 func (s *AIService) keySourceOf(settings config.Settings, keys config.KeyStore) string {
