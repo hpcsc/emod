@@ -2248,3 +2248,31 @@ in this repo; append only learnings that generalise beyond the task that surface
 - Observed: task 3 — us-004-selection-highlight
 - Learning: RunDiagramServe in internal/cli/diagram.go serves on a random port, prints no address, and opens the default browser of the machine. To drive the served page with Playwright, put a scratch main inside the module that runs oracle.Run, export.ExportDiagramJSONDiagnostics and viewer.ServeViewer(0, json) and prints the address, run it in the background, and point a node script under e2e-viewer at the address; move the scratch files out of the repo afterwards, because .scratches is not gitignored here.
 - Apply when: checking a viewer change in the page that emod diagram --serve serves, such as a story criterion that names --serve beside the web viewer and the desktop app
+
+## A criterion that an answer equals what an emod command prints must cover a source that does not parse
+- Type: recurring-finding
+- Recorded: 2026-12-11
+- Observed: task 2 — us-007-ask-service
+- Learning: The page sends the text of the source panel, which can fail to parse, and every file-taking emod command refuses such a source with its parse errors (parseModelFile in internal/cli/parse.go), while oracle.Parse still recovers a partial model. The US-007 ask-service breakdown said facts are what emod references and emod trace print and left this case out, so its first build gave query answers of the recovered model and audit round 1 raised it; the fix gives the parse errors, one on each line, as each fact.
+- Apply when: decomposing a story whose criterion says that an AI call, an MCP tool or a desktop service answers the same as emod references, emod trace or another file-taking command, for a source that the page or a caller sends
+
+## A form that the prompt asks a model to write is read back with spaces allowed around its parts
+- Type: convention
+- Recorded: 2026-12-11
+- Observed: task 3 — us-007-ask-service
+- Learning: internal/ai/ask cuts citations of the form [[kind:Name]] out of a model answer; audit round 1 reproduced that [[event: RoomHeld]], with one space, marked a declared element not in the model. The pattern now allows spaces and tabs around the kind and the name, and a name starts with no space and holds no newline or bracket; the prompt writes the form and the cut reads it from the same constants.
+- Apply when: writing code in internal/ai or internal/llm that reads back a marker, a tag, a citation or another inline form that a system prompt asks the model to write
+
+## A NotContains of an API key fragment over an answer that holds a t.TempDir path fails by chance
+- Type: constraint
+- Recorded: 2026-12-11
+- Observed: us-007-ask-service
+- Learning: The leaf of TestAIService/clear/refusals for a credentials file that does not parse requires that the answer holds no 4417, but the answer names the credentials file under t.TempDir, whose random folder name can hold 4417; on 2026-12-11 the folder was ...cr3023441715 and task test failed with no change to that code, then passed on the next run. A failure of that leaf alone is this chance, not a regression.
+- Apply when: reading a failure of a NotContains of 4417 or another short key fragment in internal/desktop/ai_service_test.go, or writing a leaf that an answer which names a file under t.TempDir hides the API key
+
+## clerk mutants with the base of the run shows caller gaps that the runs of each task never showed
+- Type: constraint
+- Recorded: 2026-12-11
+- Observed: us-007-ask-service
+- Learning: Each task's clerk mutants compares with the commit before it, so a package that one task writes and a later task calls from another package (internal/ai/ask, then AIService.Ask in internal/desktop) shows no caller gap until the audit step runs clerk mutants --base <the base of the run>; it then listed five lines of internal/ai/ask that the tests of internal/desktop do not run. Close each one with clerk mutants accept <file>:<function> and a reason that names the leaf of the package's own tests that runs the line, when the caller passes the value through with no branch of its own.
+- Apply when: running clerk mutants --base <the base of the run> at the audit step of a run where an early task adds a package and a later task wires it into a caller in another package
