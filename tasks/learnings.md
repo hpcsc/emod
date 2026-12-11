@@ -1916,11 +1916,10 @@ in this repo; append only learnings that generalise beyond the task that surface
 
 ## A Wails v3 bound method whose first parameter is context.Context gets the context of the call, and its JS binding leaves it out
 - Type: constraint
-- Recorded: 2026-12-02
-- Observed: task 4
-- Learning: AIService.CheckSettings(ctx, request) generates CheckSettings(request) in cmd/emod-desktop/frontend/bindings/github.com/hpcsc/emod/internal/desktop/aiservice.js (read after task build:desktop), so bindings-stub.js and platform.desktop.js call it with the request alone, and the context ends when the page cancels the promise. The breakdown rated this medium certainty because no bound method took a context before; it was routine.
-- Apply when: adding a bound method to a service in internal/desktop that waits on a model or on the network
-
+- Recorded: 2026-12-11
+- Observed: task 4 — us-006-cancel-ai-call
+- Learning: AIService.CheckSettings(ctx, request) generates CheckSettings(request) in cmd/emod-desktop/frontend/bindings/github.com/hpcsc/emod/internal/desktop/aiservice.js (read after task build:desktop), so the page calls it with the request alone, and the context ends when the page calls cancel() on the CancellablePromise that the binding answers. platform.desktop.js calls each such method only through cancelOnAbort(call, signal), which TestCancellableCalls enforces, and bindings-stub.js answers it through cancellableCall, whose cancel() records ['CancelCall', name]. In us-006-cancel-ai-call the built app closed the held provider request within 7 ms of a Cancel, so a task that cancels such a call is routine.
+- Apply when: adding a bound method to a service in internal/desktop that waits on a model or on the network, or rating the certainty of a task that cancels one from the page
 ## testing/synctest pins a deadline and a cancel of a model call with no real clock
 - Type: pattern
 - Recorded: 2026-12-02
@@ -2192,3 +2191,24 @@ in this repo; append only learnings that generalise beyond the task that surface
 - Observed: task 5 — us-005-undo-ai-change
 - Learning: In us-005-undo-ai-change task 4 added a fresh-module group 'telling the shell whether Undo can go back' to platform.desktop.test.js and task 5 added 'the shell asking for an Undo' beside it; each defined the same vi.resetModules beforeEach, the same Status and Edit answers and the same writeSourcePanel, mountPage, sendAndAccept and told helpers. The final audit pass raised it, and the fix was one describe('Undo AI Change') that owns the fixtures once, with the two groups nested under it.
 - Apply when: decomposing a story where two tasks each add frontend or Go tests for one feature to the same test file, or building the second such task
+
+## An httptest handler sees a client cancel only after it reads the request body
+- Type: constraint
+- Recorded: 2026-12-11
+- Observed: task 1 — us-006-cancel-ai-call
+- Learning: net/http starts the background read that ends r.Context() on a closed connection only when the handler has read the request body to its end. A scratch program showed it: a handler that read the body saw the cancel at once, and one that did not saw nothing in 2 s. The held-request gateway of internal/llm/provider/provider_test.go reads the body first for this reason.
+- Apply when: writing an httptest gateway or a stand-in server in Go that holds a request until the client cancels it, or a test that waits on r.Context().Done()
+
+## A built-app check of a Cancel holds marked requests at the stand-in server and logs when the client closes each one
+- Type: pattern
+- Recorded: 2026-12-11
+- Observed: task 4 — us-006-cancel-ai-call
+- Learning: A python3 ThreadingHTTPServer on port 11434 reads the body, holds only a request whose body holds a marker (HOLD-REQUEST in the instruction, or in the Model and Cheap model fields of the settings dialog for Check), and sees the close with select on the connection and recv(1, MSG_PEEK) == b''. It logs a timestamp for each arrival and each close, and the probe module records Date.now() / 1000 at each Cancel, so the two logs line up. An unmarked request gets an answer with the source of the request in a fenced hcl block, so the proposal adds no finding.
+- Apply when: checking in the built desktop app that a Cancel, an Escape or a close of a dialog ends the request at the provider
+
+## A label that the AI guide quotes in two sections needs sectionOf in TestAIGuide
+- Type: convention
+- Recorded: 2026-12-11
+- Observed: task 5 — us-006-cancel-ai-call
+- Learning: TestAIGuide first matched each label against the whole of site/content/docs/ai.md, so a quote of Cancel in 'Set up AI in the desktop app' satisfied the row for the Cancel of the AI panel, and the audit found that the row could not fail for its own section. sectionOf(t, guide, heading, nextHeading) cuts the guide at its headings, and the rows for Cancel read only their own section.
+- Apply when: adding a label to TestAIGuide that another section of site/content/docs/ai.md quotes too, such as a button name of the AI panel that the settings dialog also has
