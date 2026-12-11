@@ -22,7 +22,7 @@ import (
 func TestGaps(t *testing.T) {
 	t.Run("rejection entries", func(t *testing.T) {
 		t.Run("the slice of the worked example gets a gap for each rejection entry, in the order of the flow, and no gap for the finding of its command, which each gap closes too", func(t *testing.T) {
-			model := parsed(t, test.SpecGapLibraryLending, "spec-gaps.emod")
+			model := test.SpecGapLibraryLendingModel(t)
 
 			require.Equal(t, []gapRecord{
 				{
@@ -1036,7 +1036,7 @@ context "Lending" {
 
 	t.Run("boundary", func(t *testing.T) {
 		t.Run("each gap of the worked example has each event of its aggregate, an event of another slice among them, in declaration order", func(t *testing.T) {
-			model := parsed(t, test.SpecGapLibraryLending, "spec-gaps.emod")
+			model := test.SpecGapLibraryLendingModel(t)
 
 			require.Equal(t, [][]string{
 				{"CopyBorrowed", "ReservationCollected", "CopyReserved"},
@@ -1279,7 +1279,7 @@ context "Lending" {
 		t.Run("a spec whose given names each event of the boundary adds no finding of spec/given-outside-boundary", func(t *testing.T) {
 			for name, model := range map[string]func(t *testing.T) *ast.Model{
 				"the worked example": func(t *testing.T) *ast.Model {
-					return parsed(t, test.SpecGapLibraryLending, "spec-gaps.emod")
+					return test.SpecGapLibraryLendingModel(t)
 				},
 				"a lending model with no spec": func(t *testing.T) *ast.Model {
 					return test.WithoutSpecs(test.RejectionLibraryLendingModel(t))
@@ -1409,7 +1409,7 @@ context "Lending" {
 		})
 
 		t.Run("the check names the finding of a gap that the gap list lacks", func(t *testing.T) {
-			model := parsed(t, test.SpecGapLibraryLending, "spec-gaps.emod")
+			model := test.SpecGapLibraryLendingModel(t)
 			gaps := specs.Gaps(model)
 
 			require.Equal(t, []string{

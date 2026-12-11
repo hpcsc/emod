@@ -195,12 +195,6 @@ func TestCheck(t *testing.T) {
 				`spec-gaps.emod:43: [flow/rejection-without-spec] command "BorrowCopy" can be rejected by invariant "FiveLoansPerMember", but no spec on this slice exercises that rejection`,
 			}, reportedLines(diagnostics))
 		})
-
-		t.Run("the model is written as emod fmt writes it", func(t *testing.T) {
-			model, _ := oracle.Parse(test.SpecGapLibraryLending, "spec-gaps.emod")
-
-			require.Equal(t, test.SpecGapLibraryLending, formatter.Format(model))
-		})
 	})
 
 	t.Run("a misspelled view name", func(t *testing.T) {

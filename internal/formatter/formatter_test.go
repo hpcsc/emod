@@ -57,6 +57,14 @@ func TestFormatHCL(t *testing.T) {
 		}
 	})
 
+	t.Run("written form", func(t *testing.T) {
+		t.Run("the spec gap library is written back byte for byte", func(t *testing.T) {
+			model := test.SpecGapLibraryLendingModel(t)
+
+			require.Equal(t, test.SpecGapLibraryLending, formatter.Format(model))
+		})
+	})
+
 	t.Run("screen image", func(t *testing.T) {
 		t.Run("is read back as the paths the fixture states", func(t *testing.T) {
 			read, diags := parser.Parse(formatter.Format(test.ScreenImageLibraryLendingModel(t)), "test.emod")

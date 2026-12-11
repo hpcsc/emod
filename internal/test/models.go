@@ -57,6 +57,12 @@ func RejectionLibraryLendingModel(t *testing.T) *ast.Model {
 	return parseFixture(t, RejectionLibraryLending, "rejections.emod")
 }
 
+func SpecGapLibraryLendingModel(t *testing.T) *ast.Model {
+	t.Helper()
+
+	return parseFixture(t, SpecGapLibraryLending, "spec-gaps.emod")
+}
+
 func SlicePatternLibraryLendingModel(t *testing.T) *ast.Model {
 	t.Helper()
 
