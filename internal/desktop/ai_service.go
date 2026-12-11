@@ -8,6 +8,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/hpcsc/emod/internal/ai/ask"
 	"github.com/hpcsc/emod/internal/ai/edit"
 	"github.com/hpcsc/emod/internal/diagnostic"
 	"github.com/hpcsc/emod/internal/llm"
@@ -19,6 +20,7 @@ const (
 	checkPrompt  = "Say hello in five words or fewer."
 	checkTimeout = 2 * time.Minute
 	editTimeout  = 10 * time.Minute
+	askTimeout   = 5 * time.Minute
 
 	shortestAPIKeyToHide = 8
 )
@@ -121,12 +123,12 @@ func (s *AIService) SaveSettings(request string) string {
 }
 
 func (s *AIService) Status() string {
-	answer, err := s.currentStatus()
+	current, err := s.currentStatus()
 	if err != nil {
 		return pipeline.ErrorJSON(err.Error())
 	}
 
-	b, _ := json.Marshal(answer)
+	b, _ := json.Marshal(current)
 
 	return string(b)
 }
@@ -232,6 +234,45 @@ func (s *AIService) Edit(ctx context.Context, request string) string {
 	return string(b)
 }
 
+func (s *AIService) Ask(ctx context.Context, request string) string {
+	sent, err := s.askRequestIn(request)
+	if err != nil {
+		return pipeline.ErrorJSON(err.Error())
+	}
+
+	cfg, err := s.configForCall()
+	if err != nil {
+		return pipeline.ErrorJSON(err.Error())
+	}
+
+	ctx, cancel := context.WithTimeout(ctx, askTimeout)
+	defer cancel()
+
+	model, err := s.connect(ctx, cfg)
+	if err != nil {
+		return pipeline.ErrorJSON(err.Error())
+	}
+
+	answered, err := ask.Question(ctx, model, cfg.Effort, ask.Request{
+		Question: sent.Question,
+		Source:   sent.Source,
+		Filename: sent.Filename,
+	})
+	if err != nil {
+		if errors.Is(ctx.Err(), context.DeadlineExceeded) {
+			return pipeline.ErrorJSON(fmt.Sprintf("the provider did not answer in %s", askTimeout))
+		}
+		return pipeline.ErrorJSON(err.Error())
+	}
+
+	b, _ := json.Marshal(answer{
+		Parts: s.answerPartsOf(answered.Parts),
+		Usage: usage{InputTokens: answered.Usage.InputTokens, OutputTokens: answered.Usage.OutputTokens},
+	})
+
+	return string(b)
+}
+
 func (s *AIService) APIKeySource(request string) string {
 	values, err := s.fieldValuesIn(request)
 	if err != nil {
@@ -304,6 +345,23 @@ func (s *AIService) editRequestIn(request string) (editRequest, error) {
 	return sent, nil
 }
 
+func (s *AIService) askRequestIn(request string) (askRequest, error) {
+	var sent askRequest
+	decoder := json.NewDecoder(strings.NewReader(request))
+	decoder.DisallowUnknownFields()
+	if err := decoder.Decode(&sent); err != nil {
+		return askRequest{}, fmt.Errorf("reading the question: %w", err)
+	}
+	if strings.TrimSpace(sent.Question) == "" {
+		return askRequest{}, errors.New("the question is empty: write what to ask about the model")
+	}
+	if strings.TrimSpace(sent.Source) == "" {
+		return askRequest{}, errors.New("the model source is empty: there is no model to ask about")
+	}
+
+	return sent, nil
+}
+
 func (s *AIService) changesOf(proposed []edit.Change) []change {
 	changes := make([]change, 0, len(proposed))
 	for _, c := range proposed {
@@ -311,6 +369,15 @@ func (s *AIService) changesOf(proposed []edit.Change) []change {
 	}
 
 	return changes
+}
+
+func (s *AIService) answerPartsOf(parts []ask.Part) []answerPart {
+	answered := make([]answerPart, 0, len(parts))
+	for _, p := range parts {
+		answered = append(answered, answerPart{Text: p.Text, Kind: string(p.Element.Kind), Name: p.Element.Name, InModel: p.InModel})
+	}
+
+	return answered
 }
 
 func (s *AIService) reportAttempt(callNumber int, attempt edit.Attempt) {
@@ -414,8 +481,8 @@ func (s *AIService) showMenu() {
 	if s.menu == nil {
 		return
 	}
-	answer, err := s.currentStatus()
-	s.menu.Show(err == nil && answer.Configured)
+	current, err := s.currentStatus()
+	s.menu.Show(err == nil && current.Configured)
 }
 
 type apiKey string
@@ -529,6 +596,24 @@ type proposal struct {
 type failedEdit struct {
 	Error string `json:"error"`
 	Usage usage  `json:"usage"`
+}
+
+type askRequest struct {
+	Question string `json:"question"`
+	Source   string `json:"source"`
+	Filename string `json:"filename"`
+}
+
+type answerPart struct {
+	Text    string `json:"text"`
+	Kind    string `json:"kind"`
+	Name    string `json:"name"`
+	InModel bool   `json:"in_model"`
+}
+
+type answer struct {
+	Parts []answerPart `json:"parts"`
+	Usage usage        `json:"usage"`
 }
 
 type attemptReport struct {

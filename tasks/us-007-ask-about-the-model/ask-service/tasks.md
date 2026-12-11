@@ -302,22 +302,22 @@ deadline and a cancel answer the error envelope, with no model call for a refuse
 no report to the progress listener.
 
 **Acceptance Criteria:**
-- [ ] With a fake model, `Ask` answers the parts and the tokens of the answer; the keys of the answer are
+- [x] With a fake model, `Ask` answers the parts and the tokens of the answer; the keys of the answer are
   exactly `parts` and `usage`, and the keys of a part are exactly `text`, `kind`, `name` and `in_model`.
-- [ ] A citation of a name that the model source does not declare answers a part with `in_model` false.
-- [ ] An answer with no part answers `[]` for `parts`.
-- [ ] A request with an unknown key, an empty question or an empty source answers an error and makes no model
+- [x] A citation of a name that the model source does not declare answers a part with `in_model` false.
+- [x] An answer with no part answers `[]` for `parts`.
+- [x] A request with an unknown key, an empty question or an empty source answers an error and makes no model
   call.
-- [ ] With no provider configured, or no API key for a provider that needs one, `Ask` answers the error that
+- [x] With no provider configured, or no API key for a provider that needs one, `Ask` answers the error that
   `Edit` answers, and makes no model call.
-- [ ] Inside `synctest.Test`, a model that does not answer ends the call after exactly 5 minutes, with the
+- [x] Inside `synctest.Test`, a model that does not answer ends the call after exactly 5 minutes, with the
   error that the provider did not answer in 5m0s.
-- [ ] A cancel of the context before the deadline answers `context canceled`.
-- [ ] The answer hides the API key in the text of the model and in the error of a failed call.
-- [ ] The progress listener hears nothing during a question.
-- [ ] `TestCancellableCalls` finds `Ask` among the methods of `AIService` that take `context.Context` first,
+- [x] A cancel of the context before the deadline answers `context canceled`.
+- [x] The answer hides the API key in the text of the model and in the error of a failed call.
+- [x] The progress listener hears nothing during a question.
+- [x] `TestCancellableCalls` finds `Ask` among the methods of `AIService` that take `context.Context` first,
   and `TestBindingNames` passes.
-- [ ] Each new leaf sets HOME.
+- [x] Each new leaf sets HOME.
 
 **Affected Files/Modules:**
 - `internal/desktop/ai_service.go` — `Ask`, its deadline, and the wire types of its request, its answer and

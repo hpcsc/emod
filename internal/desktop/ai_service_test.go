@@ -145,6 +145,19 @@ type editAnswer struct {
 	Error     string         `json:"error"`
 }
 
+type partAnswer struct {
+	Text    string `json:"text"`
+	Kind    string `json:"kind"`
+	Name    string `json:"name"`
+	InModel bool   `json:"in_model"`
+}
+
+type askAnswer struct {
+	Parts []partAnswer `json:"parts"`
+	Usage *usageAnswer `json:"usage"`
+	Error string       `json:"error"`
+}
+
 func TestAIService(t *testing.T) {
 	t.Run("settings", func(t *testing.T) {
 		t.Run("answers each setting of the config file in the home directory with its value, its variable and its defaults", func(t *testing.T) {
@@ -1264,6 +1277,250 @@ func TestAIService(t *testing.T) {
 		})
 	})
 
+	t.Run("ask", func(t *testing.T) {
+		const localOpenAI = "EMOD_AI_PROVIDER=openai\nEMOD_AI_MODEL=llama3.1\nEMOD_AI_ENDPOINT=http://localhost:11434/v1\n"
+
+		t.Run("answers the parts and the tokens of the answer to the question", func(t *testing.T) {
+			configFileInHome(t, localOpenAI)
+			model := llm.NewFake(llm.Response{
+				Text:  "[[command:TakePayment]] produces [[event:PaymentTaken]].",
+				Usage: llm.Usage{InputTokens: 900, OutputTokens: 40},
+			})
+			service := desktop.NewAIService(environment(map[string]string{}), (&connection{model: model}).connect, nil, nil)
+
+			answer := askOf(t, service, askRequestOf(t, "What does TakePayment produce?", paymentSource, "billing.emod"))
+
+			require.Equal(t, askAnswer{
+				Parts: []partAnswer{
+					{Text: "TakePayment", Kind: "command", Name: "TakePayment", InModel: true},
+					{Text: " produces "},
+					{Text: "PaymentTaken", Kind: "event", Name: "PaymentTaken", InModel: true},
+					{Text: "."},
+				},
+				Usage: &usageAnswer{InputTokens: 900, OutputTokens: 40},
+			}, answer)
+			require.Contains(t, model.Requests()[0].Messages[0].Content, "What does TakePayment produce?")
+		})
+
+		t.Run("answers exactly the keys parts and usage, and the keys text, kind, name and in_model on each part", func(t *testing.T) {
+			configFileInHome(t, localOpenAI)
+			model := llm.NewFake(llm.Response{Text: "Nothing reads [[event:PaymentTaken]]"})
+			service := desktop.NewAIService(environment(map[string]string{}), (&connection{model: model}).connect, nil, nil)
+
+			raw := service.Ask(context.Background(), askRequestOf(t, "What reads PaymentTaken?", paymentSource, "billing.emod"))
+
+			var keys map[string]json.RawMessage
+			require.NoError(t, json.Unmarshal([]byte(raw), &keys))
+			require.ElementsMatch(t, []string{"parts", "usage"}, mapKeys(keys))
+			var parts []map[string]json.RawMessage
+			require.NoError(t, json.Unmarshal(keys["parts"], &parts))
+			require.Len(t, parts, 2)
+			for _, part := range parts {
+				require.ElementsMatch(t, []string{"text", "kind", "name", "in_model"}, mapKeys(part))
+			}
+		})
+
+		t.Run("answers a part with in_model false for a citation of a name that the model source does not declare", func(t *testing.T) {
+			configFileInHome(t, localOpenAI)
+			model := llm.NewFake(llm.Response{Text: "[[event:PaymentRefunded]]"})
+			service := desktop.NewAIService(environment(map[string]string{}), (&connection{model: model}).connect, nil, nil)
+
+			answer := askOf(t, service, askRequestOf(t, "What follows a refund?", paymentSource, "billing.emod"))
+
+			require.Equal(t, []partAnswer{{Text: "PaymentRefunded", Kind: "event", Name: "PaymentRefunded"}}, answer.Parts)
+		})
+
+		t.Run("answers an empty list and not null for an answer with no part", func(t *testing.T) {
+			configFileInHome(t, localOpenAI)
+			model := llm.NewFake(llm.Response{Text: ""})
+			service := desktop.NewAIService(environment(map[string]string{}), (&connection{model: model}).connect, nil, nil)
+
+			raw := service.Ask(context.Background(), askRequestOf(t, "What reads PaymentTaken?", paymentSource, "billing.emod"))
+
+			var keys map[string]json.RawMessage
+			require.NoError(t, json.Unmarshal([]byte(raw), &keys))
+			require.JSONEq(t, `[]`, string(keys["parts"]))
+		})
+
+		t.Run("reads the configuration at the call, and asks the question with its effort", func(t *testing.T) {
+			path := configFileInHome(t, "")
+			model := llm.NewFake(llm.Response{Text: "Nothing reads it."})
+			connection := &connection{model: model}
+			service := desktop.NewAIService(environment(map[string]string{}), connection.connect, nil, nil)
+			require.NoError(t, os.WriteFile(path, []byte(localOpenAI+"EMOD_AI_EFFORT=high\n"), 0o600))
+
+			answer := askOf(t, service, askRequestOf(t, "What reads PaymentTaken?", paymentSource, "billing.emod"))
+
+			require.Empty(t, answer.Error)
+			require.Equal(t, []config.Config{{
+				Provider:   "openai",
+				Model:      "llama3.1",
+				CheapModel: "llama3.1",
+				Effort:     llm.EffortHigh,
+				Endpoint:   "http://localhost:11434/v1",
+			}}, connection.configs)
+			require.Len(t, model.Requests(), 1)
+			require.Equal(t, llm.EffortHigh, model.Requests()[0].Effort)
+		})
+
+		t.Run("sends the model the diagnostics of the source with the file name of the request", func(t *testing.T) {
+			configFileInHome(t, localOpenAI)
+			model := llm.NewFake(llm.Response{Text: "Nothing reads it."})
+			service := desktop.NewAIService(environment(map[string]string{}), (&connection{model: model}).connect, nil, nil)
+			warnedSource := strings.ReplaceAll(paymentSource, "PaymentTaken", "PaymentUpdated")
+
+			askOf(t, service, askRequestOf(t, "What reads PaymentUpdated?", warnedSource, "march-payments.emod"))
+
+			require.Contains(t, model.Requests()[0].Messages[0].Content, "march-payments.emod")
+		})
+
+		t.Run("gives the progress listener no report during a question", func(t *testing.T) {
+			configFileInHome(t, localOpenAI)
+			model := llm.NewFake(llm.Response{Text: "[[event:PaymentTaken]] follows [[command:TakePayment]]."})
+			progress := &heardProgress{}
+			service := desktop.NewAIService(environment(map[string]string{}), (&connection{model: model}).connect, nil, progress)
+
+			answer := askOf(t, service, askRequestOf(t, "What follows TakePayment?", paymentSource, "billing.emod"))
+
+			require.Len(t, answer.Parts, 4)
+			require.Empty(t, progress.reports)
+		})
+
+		t.Run("refusals", func(t *testing.T) {
+			cases := []struct {
+				name    string
+				config  string
+				request func(t *testing.T) string
+				refusal string
+			}{
+				{name: "no AI configured", config: "", request: func(t *testing.T) string {
+					return askRequestOf(t, "What reads PaymentTaken?", paymentSource, "billing.emod")
+				}, refusal: "AI is not configured"},
+				{name: "the anthropic provider with no API key", config: "EMOD_AI_PROVIDER=anthropic\n", request: func(t *testing.T) string {
+					return askRequestOf(t, "What reads PaymentTaken?", paymentSource, "billing.emod")
+				}, refusal: "an API key is required"},
+				{name: "a request with a key that the service does not read", config: localOpenAI, request: func(*testing.T) string {
+					return `{"question": "What reads PaymentTaken?", "source": "emod = 1\n", "filename": "billing.emod", "focus": {"kind": "event", "name": "PaymentTaken"}}`
+				}, refusal: "reading the question"},
+				{name: "a request that is not valid JSON", config: localOpenAI, request: func(*testing.T) string {
+					return `{"question": "What reads PaymentTaken?"`
+				}, refusal: "reading the question"},
+				{name: "an empty question", config: localOpenAI, request: func(t *testing.T) string {
+					return askRequestOf(t, "", paymentSource, "billing.emod")
+				}, refusal: "the question is empty"},
+				{name: "a question of spaces", config: localOpenAI, request: func(t *testing.T) string {
+					return askRequestOf(t, " \n\t", paymentSource, "billing.emod")
+				}, refusal: "the question is empty"},
+				{name: "an empty source", config: localOpenAI, request: func(t *testing.T) string {
+					return askRequestOf(t, "What reads PaymentTaken?", "", "billing.emod")
+				}, refusal: "the model source is empty"},
+				{name: "a source of spaces", config: localOpenAI, request: func(t *testing.T) string {
+					return askRequestOf(t, "What reads PaymentTaken?", "\n  \n", "billing.emod")
+				}, refusal: "the model source is empty"},
+			}
+
+			for _, tc := range cases {
+				t.Run("answers the error envelope for "+tc.name+" and connects to no model", func(t *testing.T) {
+					configFileInHome(t, tc.config)
+					model := llm.NewFake(llm.Response{Text: "Nothing reads it."})
+					connection := &connection{model: model}
+					service := desktop.NewAIService(environment(map[string]string{}), connection.connect, nil, nil)
+
+					answer := askOf(t, service, tc.request(t))
+
+					require.Contains(t, answer.Error, tc.refusal)
+					require.Equal(t, askAnswer{Error: answer.Error}, answer)
+					require.Empty(t, connection.configs)
+					require.Empty(t, model.Requests())
+				})
+			}
+		})
+
+		t.Run("errors", func(t *testing.T) {
+			t.Run("answers the error envelope of a connection that fails", func(t *testing.T) {
+				configFileInHome(t, localOpenAI)
+				service := desktop.NewAIService(environment(map[string]string{}), (&connection{err: errors.New("no model for the OpenAI-compatible API")}).connect, nil, nil)
+
+				answer := askOf(t, service, askRequestOf(t, "What reads PaymentTaken?", paymentSource, "billing.emod"))
+
+				require.Equal(t, askAnswer{Error: "no model for the OpenAI-compatible API"}, answer)
+			})
+
+			t.Run("answers the error envelope of a model call that fails, with no part and no tokens", func(t *testing.T) {
+				configFileInHome(t, localOpenAI)
+				model := llm.NewBroken().WithError(errors.New("the provider is unavailable")).WithUsage(llm.Usage{InputTokens: 300, OutputTokens: 5})
+				service := desktop.NewAIService(environment(map[string]string{}), (&connection{model: model}).connect, nil, nil)
+
+				answer := askOf(t, service, askRequestOf(t, "What reads PaymentTaken?", paymentSource, "billing.emod"))
+
+				require.Equal(t, askAnswer{Error: "the provider is unavailable"}, answer)
+			})
+		})
+
+		t.Run("deadline", func(t *testing.T) {
+			t.Run("answers that the provider did not answer when the model does not answer in five minutes", func(t *testing.T) {
+				configFileInHome(t, localOpenAI)
+				synctest.Test(t, func(t *testing.T) {
+					service := desktop.NewAIService(environment(map[string]string{}), (&connection{model: llm.NewUnresponsive()}).connect, nil, nil)
+					start := time.Now()
+
+					answer := askOf(t, service, askRequestOf(t, "What reads PaymentTaken?", paymentSource, "billing.emod"))
+
+					require.Equal(t, askAnswer{Error: "the provider did not answer in 5m0s"}, answer)
+					require.Equal(t, 5*time.Minute, time.Since(start))
+				})
+			})
+
+			t.Run("stops the call when its context is cancelled before the deadline", func(t *testing.T) {
+				configFileInHome(t, localOpenAI)
+				synctest.Test(t, func(t *testing.T) {
+					service := desktop.NewAIService(environment(map[string]string{}), (&connection{model: llm.NewUnresponsive()}).connect, nil, nil)
+					request := askRequestOf(t, "What reads PaymentTaken?", paymentSource, "billing.emod")
+					ctx, cancel := context.WithCancel(context.Background())
+					answered := make(chan string, 1)
+					go func() { answered <- service.Ask(ctx, request) }()
+					synctest.Wait()
+
+					cancel()
+					answer := askAnswerOf(t, <-answered)
+
+					require.Equal(t, askAnswer{Error: "context canceled"}, answer)
+				})
+			})
+		})
+
+		t.Run("hides the API key", func(t *testing.T) {
+			cases := []struct {
+				name  string
+				model llm.Model
+				shown func(askAnswer) string
+			}{
+				{name: "that the model writes in its answer", model: llm.NewFake(llm.Response{Text: "Your key is sk-ant-key-4417."}), shown: func(answer askAnswer) string {
+					var text strings.Builder
+					for _, part := range answer.Parts {
+						text.WriteString(part.Text)
+					}
+					return text.String()
+				}},
+				{name: "in the error of a failed call", model: llm.NewBroken().WithError(errors.New("the gateway refused the key sk-ant-key-4417")), shown: func(answer askAnswer) string {
+					return answer.Error
+				}},
+			}
+
+			for _, tc := range cases {
+				t.Run(tc.name, func(t *testing.T) {
+					configFileInHome(t, "EMOD_AI_PROVIDER=anthropic\n")
+					service := desktop.NewAIService(environment(map[string]string{"ANTHROPIC_API_KEY": "sk-ant-key-4417"}), (&connection{model: tc.model}).connect, nil, nil)
+
+					raw := service.Ask(context.Background(), askRequestOf(t, "What reads PaymentTaken?", paymentSource, "billing.emod"))
+
+					require.Contains(t, tc.shown(askAnswerOf(t, raw)), "[API key]")
+					require.NotContains(t, raw, "4417")
+				})
+			}
+		})
+	})
+
 	t.Run("status", func(t *testing.T) {
 		t.Run("answers that AI is not configured with no AI setting in the environment or the config file", func(t *testing.T) {
 			configFileInHome(t, "# no AI setting\n")
@@ -2049,6 +2306,30 @@ context "Refunds" {
   }
 }
 `
+
+func askRequestOf(t *testing.T, question, source, filename string) string {
+	t.Helper()
+
+	b, err := json.Marshal(map[string]string{"question": question, "source": source, "filename": filename})
+	require.NoError(t, err)
+
+	return string(b)
+}
+
+func askOf(t *testing.T, service *desktop.AIService, request string) askAnswer {
+	t.Helper()
+
+	return askAnswerOf(t, service.Ask(context.Background(), request))
+}
+
+func askAnswerOf(t *testing.T, raw string) askAnswer {
+	t.Helper()
+
+	var answer askAnswer
+	require.NoError(t, json.Unmarshal([]byte(raw), &answer))
+
+	return answer
+}
 
 func editRequestOfCall(t *testing.T, callNumber int, instruction, source, filename string) string {
 	t.Helper()
