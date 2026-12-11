@@ -116,14 +116,34 @@ function dimArrowsNotTouching(store, nodeId) {
     svgEl.classList.remove("dims-arrows");
     return;
   }
-  Model.originalAndCopies(store, nodeId).forEach(function(id) {
-    svgEl.querySelectorAll('.arrow[data-source="' + id + '"], .arrow[data-target="' + id + '"]').forEach(function(arrow) {
-      svgEl.querySelectorAll('[data-edge-id="' + arrow.getAttribute("data-edge-id") + '"]').forEach(function(el) {
-        el.classList.add("touches-selection");
-      });
+  arrowsTouching(store, nodeId).forEach(function(arrow) {
+    svgEl.querySelectorAll('[data-edge-id="' + arrow.getAttribute("data-edge-id") + '"]').forEach(function(el) {
+      el.classList.add("touches-selection");
     });
   });
   svgEl.classList.add("dims-arrows");
+}
+
+function arrowsTouching(store, nodeId) {
+  const svgEl = store.dom.svg;
+  const arrows = [];
+  Model.originalAndCopies(store, nodeId).forEach(function(id) {
+    svgEl.querySelectorAll('.arrow[data-source="' + id + '"], .arrow[data-target="' + id + '"]').forEach(function(arrow) {
+      arrows.push(arrow);
+    });
+  });
+  return arrows;
+}
+
+function highlightSelection(store, node) {
+  const ids = Model.originalAndCopies(store, node.id);
+  if (node.type === "shows") {
+    Model.appearancesOf(store, node.label).forEach(function(appearance) { ids.push(appearance.id); });
+  }
+  arrowsTouching(store, node.id).forEach(function(arrow) {
+    ids.push(arrow.getAttribute("data-source"), arrow.getAttribute("data-target"));
+  });
+  highlightElements(store, ids);
 }
 
 function showOriginalOf(store, copy) {
@@ -344,7 +364,7 @@ function handleDiagnosticClick(store, evt) {
   }
 
   if (store.diagramStale) {
-    clearHighlights(store);
+    clearHighlightsUnlessSelected(store);
     item.classList.add('not-rendered');
     return;
   }
@@ -390,7 +410,7 @@ function hideDiagnosticsPanel(store) {
   panelEl.classList.add("hidden");
   store.interaction.diagnosticsClosed = true;
   badgeEl.classList.remove("active");
-  clearHighlights(store);
+  clearHighlightsUnlessSelected(store);
   // Reset not-rendered markers on all items
   if (store.dom.diagnosticsList) {
     store.dom.diagnosticsList.querySelectorAll('.diag-item.not-rendered').forEach(function(el) {
@@ -458,8 +478,7 @@ function showDetailPanel(store, node) {
   if (!el || !content) return;
 
   store.interaction.selectedNodeId = node.id;
-  const appearances = node.type === 'shows' ? Model.appearancesOf(store, node.label) : [];
-  highlightElements(store, appearances.map(function(n) { return n.id; }));
+  highlightSelection(store, node);
   dimArrowsNotTouching(store, node.id);
 
   const deletable = isDeletableNodeType(node.type);
@@ -521,7 +540,7 @@ function showDetailPanel(store, node) {
     html += '<div class="dp-section">';
     html += '<div class="dp-section-title">Shown in</div>';
     html += '<ul class="dp-shown-in">';
-    appearances.forEach(function(appearance) {
+    Model.appearancesOf(store, node.label).forEach(function(appearance) {
       const slice = store.nodeById.get(appearance.parentId);
       html += '<li><button class="dp-shown-in-slice" data-appearance-id="' + Renderer.esc(appearance.id) + '">' +
         Renderer.esc(slice ? slice.label : '') + '</button></li>';
@@ -789,6 +808,10 @@ function addHighlight(store, nodeId) {
   const el = store.dom.svg.querySelector('[data-node-id="' + nodeId + '"]');
   if (el) el.classList.add("hl");
   store.dom.svg.classList.add("has-highlights");
+}
+
+function clearHighlightsUnlessSelected(store) {
+  if (!store.interaction.selectedNodeId) clearHighlights(store);
 }
 
 function highlightElements(store, ids) {

@@ -230,15 +230,15 @@ test.describe('the appearances of a screen', () => {
     await page.locator('.ctx-menu-item[data-action="open-field-editor"]').click();
   }
 
-  test('paints each appearance of the selected screen as highlighted and dims the other boxes', async ({ page }) => {
+  test('paints each appearance of the selected screen as highlighted and dims a command that only another appearance issues', async ({ page }) => {
     await open(page);
     await render(page, SCREEN_IN_TWO_SLICES);
 
-    await select(page, 'shows-1');
+    await select(page, 'shows-2');
 
     expect({
-      selected: await paintOf(page, 'shows-1'),
-      other: await paintOf(page, 'shows-2'),
+      selected: await paintOf(page, 'shows-2'),
+      other: await paintOf(page, 'shows-1'),
       command: (await paintOf(page, 'command-1')).opacity,
     }).toEqual({
       selected: { stroke: 'rgb(52, 152, 219)', opacity: '1' },

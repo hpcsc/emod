@@ -239,21 +239,21 @@ screen stays highlighted too. Each other node dims, as for each highlight of the
 another node moves the highlight, and a clear removes it.
 
 **Acceptance Criteria:**
-- [ ] In a diagram shaped like `examples/all_patterns.emod` around `RoomReserved`, the field editor of
+- [x] In a diagram shaped like `examples/all_patterns.emod` around `RoomReserved`, the field editor of
   `RoomReserved` highlights exactly `RoomReserved`, its two copies, `ReserveRoom`, `AvailableRoomsView`,
   `PendingConfirmationsView`, `UnconfirmedReservationsView` and `ConfirmationEmailReactor`.
-- [ ] The nodes at the other end are the ends of the arrows that the dim of Task 1 keeps. A copy at the
+- [x] The nodes at the other end are the ends of the arrows that the dim of Task 1 keeps. A copy at the
   other end is highlighted where the diagram draws it.
-- [ ] A selection of a node that no arrow touches highlights that node and its copies only.
-- [ ] A selection of a `shows` node highlights each appearance of its screen, the node at the other end of
+- [x] A selection of a node that no arrow touches highlights that node and its copies only.
+- [x] A selection of a `shows` node highlights each appearance of its screen, the node at the other end of
   each of its arrows, and itself. The leaves of "the appearances of a screen" that expect no highlight for a
   selection of a node of another kind now state the new rule: the selected node and the ends of its arrows
   are highlighted, and no appearance is highlighted for it.
-- [ ] Opening the field editor of another node moves the highlight and the dim to that node. Escape, the
+- [x] Opening the field editor of another node moves the highlight and the dim to that node. Escape, the
   close button and a click on the canvas leave no node highlighted and no arrow dim.
-- [ ] A selection sends no edit and leaves the source panel as it is, in a leaf that opens the model as a
+- [x] A selection sends no edit and leaves the source panel as it is, in a leaf that opens the model as a
   file.
-- [ ] In a real browser, on `examples/all_patterns.emod`, with the field editor of `RoomReserved` open, the
+- [x] In a real browser, on `examples/all_patterns.emod`, with the field editor of `RoomReserved` open, the
   seven nodes and the two copies above take the computed stroke of the highlight, and a node that is not
   highlighted takes the computed opacity of a dim block.
 

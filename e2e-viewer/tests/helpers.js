@@ -118,7 +118,7 @@ export const block = (page, nodeId) => page.locator('.diagram-node[data-node-id=
 export function paintOf(locator) {
   return locator.locator('rect').first().evaluate((rect) => {
     const style = getComputedStyle(rect);
-    return { fill: style.fill, stroke: style.stroke, dash: style.strokeDasharray };
+    return { fill: style.fill, stroke: style.stroke, dash: style.strokeDasharray, opacity: style.opacity };
   });
 }
 

@@ -226,6 +226,17 @@ function fieldEditor() {
   };
 }
 
+// The ids of the edges whose drawn elements of one kind are at full strength.
+function edgesAtFullStrength(selector) {
+  const canvas = document.getElementById('diagram-canvas');
+  return [...canvas.querySelectorAll(selector)]
+    .filter((el) => !canvas.classList.contains('dims-arrows') || el.classList.contains('touches-selection'))
+    .map((el) => el.getAttribute('data-edge-id'))
+    .sort();
+}
+
+const arrowsAtFullStrength = () => edgesAtFullStrength('path.arrow');
+
 // Every viewer adds its listeners to the one document, so without this a key
 // pressed in one test also reaches the viewers that earlier tests started.
 const documentListeners = [];
@@ -1035,21 +1046,29 @@ describe('the appearances of a screen', () => {
       expect(highlightedBlocks()).toEqual(['shows-2']);
     });
 
-    it('highlights nothing when the selection is a node of another type that shares the name of a screen', async () => {
+    it('highlights the node at the other end of each arrow of the selected appearance beside each appearance of its screen', async () => {
+      await showCheckoutDiagram();
+
+      openFieldEditorFor('shows-1');
+
+      expect(highlightedBlocks()).toEqual(['shows-1', 'command-1', 'shows-3']);
+    });
+
+    it('highlights the selection alone, and no appearance, when it is a node of another type that shares the name of a screen', async () => {
       await showCheckoutDiagram();
 
       openFieldEditorFor('command-2');
 
-      expect(highlightedBlocks()).toEqual([]);
+      expect(highlightedBlocks()).toEqual(['command-2']);
     });
 
-    it('leaves no appearance highlighted when the next selection is not an appearance', async () => {
+    it('highlights the next selection and the ends of its arrows, and no other appearance, when it is not an appearance', async () => {
       await showCheckoutDiagram();
-      openFieldEditorFor('shows-1');
+      openFieldEditorFor('shows-3');
 
       openFieldEditorFor('command-1');
 
-      expect(highlightedBlocks()).toEqual([]);
+      expect(highlightedBlocks()).toEqual(['shows-1', 'command-1']);
     });
   });
 
@@ -1188,17 +1207,6 @@ describe('the arrows around a node', () => {
     globalThis.INITIAL_DATA = { diagram };
     await startViewer();
   }
-
-  // The ids of the edges whose drawn elements of one kind are at full strength.
-  function edgesAtFullStrength(selector) {
-    const canvas = document.getElementById('diagram-canvas');
-    return [...canvas.querySelectorAll(selector)]
-      .filter((el) => !canvas.classList.contains('dims-arrows') || el.classList.contains('touches-selection'))
-      .map((el) => el.getAttribute('data-edge-id'))
-      .sort();
-  }
-
-  const arrowsAtFullStrength = () => edgesAtFullStrength('path.arrow');
 
   it('draws every arrow at full strength while no view is hovered or selected', async () => {
     await show(twoViewsDiagram());
@@ -1361,6 +1369,147 @@ describe('the arrows around a node', () => {
     const css = readFileSync(resolve(__dirname, '../static/viewer.html'), 'utf-8');
 
     expect(css).toMatch(/#diagram-canvas\.dims-arrows \.arrow:not\(\.touches-selection\)[^{]*\{\s*opacity: 0\.15;/);
+  });
+});
+
+describe('the nodes around a selection', () => {
+  // Shaped like examples/all_patterns.emod around RoomReserved. The exporter
+  // draws a copy of RoomReserved in Send Confirmation Email and one in View
+  // Unconfirmed Reservations, and the arrows to PendingConfirmationsView,
+  // ConfirmationEmailReactor and UnconfirmedReservationsView start at a copy.
+  // ArchivedStaysView and its copy touch no arrow.
+  function reservationsDiagram() {
+    return {
+      model_name: 'Hotel Reservation',
+      nodes: [
+        { id: 'context-1', type: 'context', label: 'Reservations', parentId: null },
+        { id: 'aggregate-1', type: 'aggregate', label: 'Reservation', parentId: 'context-1' },
+        { id: 'slice-1', type: 'slice', label: 'Reserve a Room', parentId: 'aggregate-1' },
+        { id: 'shows-1', type: 'shows', label: 'ReservationForm', parentId: 'slice-1' },
+        { id: 'command-1', type: 'command', label: 'ReserveRoom', parentId: 'slice-1' },
+        { id: 'event-1', type: 'event', label: 'RoomReserved', parentId: 'slice-1' },
+        { id: 'slice-2', type: 'slice', label: 'View Available Rooms', parentId: 'aggregate-1' },
+        { id: 'view-1', type: 'view', label: 'AvailableRoomsView', parentId: 'slice-2' },
+        { id: 'slice-3', type: 'slice', label: 'Check Out Guest', parentId: 'aggregate-1' },
+        { id: 'command-2', type: 'command', label: 'CheckOutGuest', parentId: 'slice-3' },
+        { id: 'event-2', type: 'event', label: 'GuestCheckedOut', parentId: 'slice-3' },
+        { id: 'slice-4', type: 'slice', label: 'Send Confirmation Email', parentId: 'aggregate-1' },
+        { id: 'view-2', type: 'view', label: 'PendingConfirmationsView', parentId: 'slice-4' },
+        { id: 'auto-1', type: 'automation', label: 'ConfirmationEmailReactor', parentId: 'slice-4' },
+        { id: 'event_copy-1', type: 'event_copy', label: 'RoomReserved', parentId: 'slice-4', copy_of: 'event-1' },
+        { id: 'slice-5', type: 'slice', label: 'View Unconfirmed Reservations', parentId: 'aggregate-1' },
+        { id: 'view-3', type: 'view', label: 'UnconfirmedReservationsView', parentId: 'slice-5' },
+        { id: 'event_copy-3', type: 'event_copy', label: 'RoomReserved', parentId: 'slice-5', copy_of: 'event-1' },
+        { id: 'event_copy-4', type: 'event_copy', label: 'GuestCheckedOut', parentId: 'slice-5', copy_of: 'event-2' },
+        { id: 'view_copy-4', type: 'view_copy', label: 'ArchivedStaysView', parentId: 'slice-5', copy_of: 'view-4' },
+        { id: 'slice-6', type: 'slice', label: 'View Archived Stays', parentId: 'aggregate-1' },
+        { id: 'view-4', type: 'view', label: 'ArchivedStaysView', parentId: 'slice-6' },
+      ],
+      edges: [
+        { source: 'command-1', target: 'event-1', type: 'flow' },
+        { source: 'view-1', target: 'shows-1', type: 'reads' },
+        { source: 'shows-1', target: 'command-1', type: 'shows_command' },
+        { source: 'event-1', target: 'view-1', type: 'subscription' },
+        { source: 'event-2', target: 'view-1', type: 'subscription' },
+        { source: 'command-2', target: 'event-2', type: 'flow' },
+        { source: 'event_copy-1', target: 'view-2', type: 'subscription' },
+        { source: 'event_copy-1', target: 'auto-1', type: 'automation_trigger' },
+        { source: 'view-2', target: 'auto-1', type: 'reads' },
+        { source: 'event_copy-3', target: 'view-3', type: 'subscription' },
+        { source: 'event_copy-4', target: 'view-3', type: 'subscription' },
+      ],
+    };
+  }
+
+  async function showReservations() {
+    globalThis.INITIAL_DATA = { diagram: reservationsDiagram() };
+    await startViewer();
+  }
+
+  const highlightedBlocks = () =>
+    [...document.querySelectorAll('.diagram-node.hl')].map((el) => el.dataset.nodeId).sort();
+  const dimsArrows = () => document.getElementById('diagram-canvas').classList.contains('dims-arrows');
+
+  it('highlights the event, each copy of it and the node at the other end of each of their arrows, and no other node', async () => {
+    await showReservations();
+
+    openFieldEditorFor('event-1');
+
+    expect(highlightedBlocks())
+      .toEqual(['auto-1', 'command-1', 'event-1', 'event_copy-1', 'event_copy-3', 'view-1', 'view-2', 'view-3']);
+  });
+
+  it.each([
+    ['command-1', ['command-1']],
+    ['event-1', ['event-1', 'event_copy-1', 'event_copy-3']],
+    ['event-2', ['event-2', 'event_copy-4']],
+    ['view-1', ['view-1']],
+    ['view-3', ['view-3']],
+    ['auto-1', ['auto-1']],
+  ])('highlights besides %s exactly the ends of the arrows it keeps at full strength', async (nodeId, element) => {
+    await showReservations();
+
+    openFieldEditorFor(nodeId);
+
+    const ends = arrowsAtFullStrength().flatMap((edgeId) => edgeId.split('--'));
+    expect(highlightedBlocks()).toEqual([...new Set([...element, ...ends])].sort());
+  });
+
+  it('highlights a copy at the other end where the diagram draws it, and not the element it copies', async () => {
+    await showReservations();
+
+    openFieldEditorFor('view-3');
+
+    expect(highlightedBlocks()).toEqual(['event_copy-3', 'event_copy-4', 'view-3']);
+  });
+
+  it('highlights the node and each copy of it alone when no arrow touches them', async () => {
+    await showReservations();
+
+    openFieldEditorFor('view-4');
+
+    expect(highlightedBlocks()).toEqual(['view-4', 'view_copy-4']);
+  });
+
+  it('moves the highlight and the dim to the node whose field editor opens next', async () => {
+    await showReservations();
+    openFieldEditorFor('event-1');
+
+    openFieldEditorFor('command-2');
+
+    expect({ highlighted: highlightedBlocks(), arrows: arrowsAtFullStrength() })
+      .toEqual({ highlighted: ['command-2', 'event-2'], arrows: ['command-2--event-2'] });
+  });
+
+  it.each([
+    ['Escape', () => document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))],
+    ['the close button of the field editor', () => document.getElementById('dp-close').click()],
+    ['a click on the canvas', () => fireMouse(document.getElementById('diagram-canvas'), 'click')],
+  ])('leaves no node highlighted and no arrow dim after %s', async (_, clear) => {
+    await showReservations();
+    openFieldEditorFor('event-1');
+
+    clear();
+
+    expect({ highlighted: highlightedBlocks(), dimsArrows: dimsArrows() }).toEqual({ highlighted: [], dimsArrows: false });
+  });
+
+  it('sends no edit and leaves the source panel as it is', async () => {
+    globalThis.INITIAL_DATA = null;
+    parseResult = { diagnostics: [], diagram: reservationsDiagram() };
+    await startViewer();
+    deliverFile({ name: 'hotel.emod', path: '/models/hotel.emod', content: billingSource });
+    await flush();
+    const before = platform.applyDiagram.mock.calls.length;
+
+    openFieldEditorFor('event-1');
+    await flush();
+
+    expect({
+      highlighted: highlightedBlocks().length,
+      applies: platform.applyDiagram.mock.calls.length,
+      source: document.getElementById('source-input').value,
+    }).toEqual({ highlighted: 8, applies: before, source: billingSource });
   });
 });
 
@@ -6342,6 +6491,51 @@ describe('clicking a diagnostic', () => {
 
     expect(dataPanelOpen()).toBe(false);
     expect({ start: panel.selectionStart, end: panel.selectionEnd }).toEqual({ start: 4, end: 4 });
+  });
+
+  describe('beside a selection', () => {
+    function billingWithEvent() {
+      const diagram = billingDiagram();
+      diagram.nodes.push({ id: 'event-1', type: 'event', label: 'PaymentTaken', parentId: 'slice-1' });
+      diagram.edges.push({ source: 'command-1', target: 'event-1', type: 'flow' });
+      return diagram;
+    }
+
+    function selectionShown() {
+      const canvas = document.getElementById('diagram-canvas');
+      return {
+        highlighted: [...canvas.querySelectorAll('.diagram-node.hl')].map((el) => el.dataset.nodeId).sort(),
+        dimsBlocks: canvas.classList.contains('has-highlights'),
+        dimsArrows: canvas.classList.contains('dims-arrows'),
+      };
+    }
+
+    const selected = { highlighted: ['command-1', 'event-1'], dimsBlocks: true, dimsArrows: true };
+
+    it('leaves the highlight and the dim of the selection when the close button hides the panel', async () => {
+      await openBillingReporting([atModel], billingWithEvent());
+      openFieldEditorFor('command-1');
+      const before = selectionShown();
+
+      document.getElementById('diagnostics-close').click();
+
+      expect({ before, after: selectionShown() }).toEqual({ before: selected, after: selected });
+    });
+
+    it('leaves the highlight and the dim of the selection when a diagnostic is clicked while the diagram is out of date', async () => {
+      const syntaxError = { file: 'billing.emod', line: 5, column: 19, message: 'expected "}" to close context', severity: 'error' };
+      await openBillingReporting([], billingWithEvent());
+      openFieldEditorFor('command-1');
+      parseQueue = [Promise.resolve({ parsed: false, diagnostics: [syntaxError], diagram: { model_name: 'Billing', nodes: [], edges: [] } })];
+      typeIntoPanel(billingSource + 'context "Refunds" {\n');
+      document.getElementById('render-btn').click();
+      await flush();
+      const before = selectionShown();
+
+      itemFor(syntaxError).click();
+
+      expect({ before, after: selectionShown() }).toEqual({ before: selected, after: selected });
+    });
   });
 });
 

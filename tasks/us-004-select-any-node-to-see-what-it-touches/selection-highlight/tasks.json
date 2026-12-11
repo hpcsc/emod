@@ -37,7 +37,7 @@
     },
     {
       "n": 2,
-      "done": false,
+      "done": true,
       "title": "Highlight the selected element and the node at the other end of each arrow that stays",
       "language": "JavaScript",
       "testable": true,
