@@ -459,13 +459,13 @@ parses but whose JSON export fails, it gives the error of the export and makes n
 and writes no file.
 
 **Acceptance Criteria:**
-- [ ] For a source with a syntax error whose recovered part also has a validator finding, so that `oracle.Run`
+- [x] For a source with a syntax error whose recovered part also has a validator finding, so that `oracle.Run`
   reports more than `oracle.Parse`, `review.Review` gives a `*review.ParseError` (`errors.As`) whose diagnostics
   are those of `oracle.Parse`, a report with no findings and no tokens, and the model receives no request.
-- [ ] The text of the `ParseError` is the `String()` of each parse diagnostic, one on each line.
-- [ ] A source that parses with the spec payload `-007`, which `export.ExportJSON` refuses, gives an error that
+- [x] The text of the `ParseError` is the `String()` of each parse diagnostic, one on each line.
+- [x] A source that parses with the spec payload `-007`, which `export.ExportJSON` refuses, gives an error that
   is not a `ParseError`, a report with no findings and no tokens, and the model receives no request.
-- [ ] The non-test Go files of `internal/ai/review` import none of `os`, `io/fs` and `path/filepath`: a guard
+- [x] The non-test Go files of `internal/ai/review` import none of `os`, `io/fs` and `path/filepath`: a guard
   that parses each non-test `.go` file of the package folder, so a new file cannot escape it.
 
 **Affected Files/Modules:**

@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"maps"
 	"slices"
+	"strings"
 
 	"github.com/hpcsc/emod/internal/ast"
 	"github.com/hpcsc/emod/internal/diagnostic"
@@ -116,8 +117,23 @@ func (f outputFinding) hasConfidenceInRange() bool {
 	return f.Confidence >= 0 && f.Confidence <= 1
 }
 
+type ParseError struct {
+	Diagnostics []*diagnostic.Entry
+}
+
+func (e *ParseError) Error() string {
+	lines := make([]string, len(e.Diagnostics))
+	for i, entry := range e.Diagnostics {
+		lines[i] = entry.String()
+	}
+	return strings.Join(lines, "\n")
+}
+
 func Review(ctx context.Context, model llm.Model, source string, filename string) (Report, error) {
-	parsed, _ := oracle.Parse(source, filename)
+	parsed, diagnostics := oracle.Parse(source, filename)
+	if len(diagnostics) > 0 {
+		return Report{}, &ParseError{Diagnostics: diagnostics}
+	}
 	exported, err := export.ExportJSON(parsed)
 	if err != nil {
 		return Report{}, err

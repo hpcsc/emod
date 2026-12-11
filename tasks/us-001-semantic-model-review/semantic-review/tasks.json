@@ -129,7 +129,7 @@
     },
     {
       "n": 6,
-      "done": false,
+      "done": true,
       "title": "Refuse a source that does not parse, with no model call",
       "language": "Go",
       "testable": true,

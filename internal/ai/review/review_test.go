@@ -533,8 +533,32 @@ func TestReview(t *testing.T) {
 		})
 	})
 
-	t.Run("failures", func(t *testing.T) {
-		t.Run("a source whose JSON export fails gives the error of the export, no tokens and no request", func(t *testing.T) {
+	t.Run("refusals", func(t *testing.T) {
+		t.Run("a source that does not parse gives a parse error with the diagnostics of the parse alone, no findings, no tokens and no request", func(t *testing.T) {
+			source := strings.Replace(test.BillingPayments, `command "TakePayment" {`, `command {`, 1)
+			_, parseDiagnostics := oracle.Parse(source, "payments.emod")
+			require.NotEmpty(t, parseDiagnostics)
+			require.Greater(t, len(oracle.Check(source, "payments.emod")), len(parseDiagnostics), "the recovered model has no finding of the checks")
+			model := llm.NewFake(answer(`{"findings": []}`, 1, 1))
+
+			got, err := review.Review(context.Background(), model, source, "payments.emod")
+
+			var parseError *review.ParseError
+			require.True(t, errors.As(err, &parseError))
+			require.Equal(t, parseDiagnostics, parseError.Diagnostics)
+			require.Equal(t, review.Report{}, got)
+			require.Empty(t, model.Requests())
+		})
+
+		t.Run("the text of a parse error is each diagnostic of the parse on its own line", func(t *testing.T) {
+			source := strings.Replace(strings.Replace(test.BillingPayments, `command "TakePayment" {`, `command {`, 1), `event "PaymentTaken" {`, `event {`, 1)
+
+			_, err := review.Review(context.Background(), llm.NewFake(), source, "payments.emod")
+
+			require.EqualError(t, err, "payments.emod:9: command takes 1 name(s), not 0\npayments.emod:15: event takes 1 name(s), not 0")
+		})
+
+		t.Run("a source that parses but whose JSON export fails gives the error of the export, which is not a parse error, no findings, no tokens and no request", func(t *testing.T) {
 			source := strings.Replace(test.BillingPayments, "      flow = <<-FLOW", `      spec "takes a payment" {
         when = TakePayment({ amount = -007 })
         then = [PaymentTaken({ amount = -007 })]
@@ -547,11 +571,15 @@ func TestReview(t *testing.T) {
 
 			got, err := review.Review(context.Background(), model, source, "payments.emod")
 
+			var parseError *review.ParseError
+			require.False(t, errors.As(err, &parseError))
 			require.ErrorContains(t, err, `"-007"`)
 			require.Equal(t, review.Report{}, got)
 			require.Empty(t, model.Requests())
 		})
+	})
 
+	t.Run("failures", func(t *testing.T) {
 		t.Run("a model that fails gives its error, the tokens of the call and no findings", func(t *testing.T) {
 			unavailable := errors.New("the provider is unavailable")
 			model := llm.NewBroken().WithError(unavailable).WithUsage(llm.Usage{InputTokens: 300, OutputTokens: 5})
