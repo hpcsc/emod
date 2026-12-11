@@ -1,4 +1,5 @@
 import { AIChat } from './ai-chat.js';
+import { CtxActions } from '../static/ctx-actions.js';
 
 const STYLE = `
 .ai-panel-row {
@@ -105,6 +106,18 @@ function mount(store, service) {
     callSent: false,
     sessionTokens: { input: 0, output: 0 },
   };
+
+  CtxActions.addItemForContexts(store, {
+    action: 'convert-to-dcb',
+    label: 'Convert to DCB',
+    offeredFor: function(context) {
+      return configured(mounted.status) && AIChat.canConvertToDCB(context);
+    },
+    run: function(context) {
+      setOpen(true);
+      chat.convertToDCB(context.label);
+    },
+  });
 }
 
 function callAfterStatus(service, signal, refusal, start) {

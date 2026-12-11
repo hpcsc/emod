@@ -282,14 +282,14 @@ of the panel says AI is configured, and never for `dcb` or `mixed`. Its run open
 tokens of the session and Cancel as each change.
 
 **Acceptance Criteria:**
-- [ ] After a mount with a configured status, a context node with no `mode` and one with `mode` `aggregate` get
+- [x] After a mount with a configured status, a context node with no `mode` and one with `mode` `aggregate` get
   the item Convert to DCB, and one with `mode` `dcb` or `mixed` does not.
-- [ ] With a status that says AI is not configured, no context node gets the item.
-- [ ] Running the item on a hidden panel opens the panel and sends one edit through the service, with
+- [x] With a status that says AI is not configured, no context node gets the item.
+- [x] Running the item on a hidden panel opens the panel and sends one edit through the service, with
   `convert_to_dcb: true` and the context as the focus; the tokens of its answer add to the tokens of the session.
-- [ ] When the status at the call says AI is not configured, running the item shows the refusal of a change and
+- [x] When the status at the call says AI is not configured, running the item shows the refusal of a change and
   sends no edit.
-- [ ] In the built app, with a probe module and the stand-in OpenAI server: a right-click on the band of the
+- [x] In the built app, with a probe module and the stand-in OpenAI server: a right-click on the band of the
   context `Reservations` of `examples/specs_hotel.emod` shows Convert to DCB; a click sends one request whose
   system prompt holds the brief and whose user turn holds the instruction and names the context as the focus;
   the chat shows the proposal. A right-click on the context of `examples/dcb_model.emod` shows no Convert to DCB.

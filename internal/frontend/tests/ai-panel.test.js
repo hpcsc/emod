@@ -1,5 +1,6 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { AIPanel } from '../desktop/ai-panel.js';
+import { CtxActions } from '../static/ctx-actions.js';
 
 function configuredStatus() {
   return { configured: true, provider: 'openai', model: 'llama3.1', host: 'localhost:11434', tested_tier: false, api_key_sources: { anthropic: '', openai: '' } };
@@ -43,6 +44,7 @@ function hotelStore() {
     currentFile: { name: 'hotel.emod', path: '/models/hotel.emod', content: HOTEL_SOURCE },
     interaction: { selectedNodeId: null },
     nodeById: new Map(),
+    addedItemsForContexts: [],
   };
 }
 
@@ -865,6 +867,97 @@ describe('the AI panel', () => {
       [...panels()[0].querySelectorAll('button')].find((button) => button.textContent === 'Accept').click();
 
       expect(service.undoAvailable).toEqual([false, true]);
+    });
+  });
+
+  describe('Convert to DCB', () => {
+    const RESERVATIONS = { id: 'context-1', type: 'context', label: 'Reservations' };
+
+    function storeWithContext(context) {
+      const store = hotelStore();
+      store.nodeById.set(context.id, context);
+      store.interaction.ctxMenu = { targetCtxId: context.id };
+
+      return store;
+    }
+
+    function itemLabelsFor(store, context) {
+      store.nodeById.set(context.id, context);
+      store.interaction.ctxMenu = { targetCtxId: context.id };
+
+      return CtxActions.addedItemsOfMenu(store).map((item) => item.label);
+    }
+
+    it('after a status that says AI is configured, a context with no mode or in mode aggregate gets the item, and a context in mode dcb or mixed does not', () => {
+      const store = hotelStore();
+      AIPanel.mount(store, recordingService(proposalAnswer()));
+      AIPanel.showStatus(configuredStatus());
+
+      expect({
+        noMode: itemLabelsFor(store, RESERVATIONS),
+        aggregate: itemLabelsFor(store, Object.assign({}, RESERVATIONS, { mode: 'aggregate' })),
+        dcb: itemLabelsFor(store, Object.assign({}, RESERVATIONS, { mode: 'dcb' })),
+        mixed: itemLabelsFor(store, Object.assign({}, RESERVATIONS, { mode: 'mixed' })),
+      }).toEqual({ noMode: ['Convert to DCB'], aggregate: ['Convert to DCB'], dcb: [], mixed: [] });
+    });
+
+    it.each([
+      ['no status', () => {}],
+      ['a status that says AI is not configured', () => AIPanel.showStatus(notConfiguredStatus())],
+      ['a status that holds an error', () => AIPanel.showStatus(errorStatus())],
+      ['a status that says AI is configured, then one that says it is not', () => {
+        AIPanel.showStatus(configuredStatus());
+        AIPanel.showStatus(notConfiguredStatus());
+      }],
+    ])('with %s, no context gets the item', (_, showStatuses) => {
+      const store = hotelStore();
+      AIPanel.mount(store, recordingService(proposalAnswer()));
+
+      showStatuses();
+
+      expect(itemLabelsFor(store, RESERVATIONS)).toEqual([]);
+    });
+
+    it('running the item on a hidden panel opens the panel and sends one conversion of the context through the service, whose tokens add to the session', async () => {
+      const store = storeWithContext(RESERVATIONS);
+      const service = recordingService(proposalAnswer());
+      AIPanel.mount(store, service);
+      AIPanel.showStatus(configuredStatus());
+      const openBefore = isOpen();
+
+      const ran = CtxActions.runAddedItem(store, 'convert-to-dcb');
+      await flush();
+
+      expect({ openBefore: openBefore, ran: ran, open: isOpen(), edits: service.edits, tokens: headerLines().find((line) => line.startsWith('This session')) }).toEqual({
+        openBefore: false,
+        ran: true,
+        open: true,
+        edits: [{
+          call_number: 1,
+          instruction: 'Convert context "Reservations" to mode dcb.',
+          source: HOTEL_SOURCE,
+          filename: 'hotel.emod',
+          focus: { kind: 'context', name: 'Reservations' },
+          convert_to_dcb: true,
+        }],
+        tokens: 'This session: 14210 input tokens, 5120 output tokens',
+      });
+    });
+
+    it('when the status at the call says AI is not configured, running the item shows the refusal of a change and sends no edit', async () => {
+      const store = storeWithContext(RESERVATIONS);
+      const service = recordingService(proposalAnswer());
+      AIPanel.mount(store, service);
+      AIPanel.showStatus(configuredStatus());
+      service.statusAnswer = notConfiguredStatus();
+
+      CtxActions.runAddedItem(store, 'convert-to-dcb');
+      await flush();
+
+      expect({ edits: service.edits, lines: chatLines() }).toEqual({
+        edits: [],
+        lines: ['AI is not configured, so the instruction was not sent.'],
+      });
     });
   });
 

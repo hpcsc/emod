@@ -87,7 +87,7 @@
     },
     {
       "n": 4,
-      "done": false,
+      "done": true,
       "title": "Add Convert to DCB to the menu of a context in aggregate mode",
       "language": "JavaScript",
       "testable": true,

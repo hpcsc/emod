@@ -96,6 +96,7 @@ function hotelStore() {
     currentFile: { name: 'hotel.emod', path: '/models/hotel.emod', content: HOTEL_SOURCE },
     interaction: { selectedNodeId: null },
     nodeById: new Map(),
+    addedItemsForContexts: [],
   };
 }
 
