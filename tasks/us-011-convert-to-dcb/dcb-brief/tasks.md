@@ -134,17 +134,17 @@ says which part of a `tag(<key>, <field>)` term names the tag key and which name
 one fixed form. Its one fenced `emod` block is a whole model cut from `examples/dcb_model.emod`.
 
 **Acceptance Criteria:**
-- [ ] `dcb.SystemPrompt` of a model answers text that holds the whole of `brief.md` as the file in the package
+- [x] `dcb.SystemPrompt` of a model answers text that holds the whole of `brief.md` as the file in the package
   folder holds it.
-- [ ] Each rule name that the brief writes in its fixed form is a rule of `linter.RuleDescription`.
-- [ ] The rule names that the test reads from the brief include `dcb/untagged-event`, `dcb/query-too-broad`,
+- [x] Each rule name that the brief writes in its fixed form is a rule of `linter.RuleDescription`.
+- [x] The rule names that the test reads from the brief include `dcb/untagged-event`, `dcb/query-too-broad`,
   `dcb/single-tag-everywhere`, `dcb/orphan-tag-key`, `dcb-in-aggregate-mode`, `aggregate-in-dcb-mode` and
   `spec/given-outside-boundary`, so a reader of the fixed form that finds nothing fails.
-- [ ] A copy of the brief with one rule name misspelled fails the rule check, and the failure names the
+- [x] A copy of the brief with one rule name misspelled fails the rule check, and the failure names the
   misspelled name.
-- [ ] The brief holds at least one fenced `emod` block; each one passes `oracle.Check` with no diagnostic, and
+- [x] The brief holds at least one fenced `emod` block; each one passes `oracle.Check` with no diagnostic, and
   each of its lines is a line of `examples/dcb_model.emod`.
-- [ ] The brief states the steps of a conversion: the context gets `mode = dcb` with each slice directly under
+- [x] The brief states the steps of a conversion: the context gets `mode = dcb` with each slice directly under
   it, the invariants of each aggregate move to the context, each event gets tags for the entities that its
   invariants concern, each command gets a `decides_on` that reads the events that its invariants need, and each
   spec stays.

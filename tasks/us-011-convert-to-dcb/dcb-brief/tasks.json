@@ -5,7 +5,7 @@
   "tasks": [
     {
       "n": 1,
-      "done": false,
+      "done": true,
       "title": "Write the DCB brief that the check stands behind",
       "language": "Go",
       "testable": true,
@@ -54,7 +54,9 @@
         "tasks/learnings.md:2119-2124",
         "task:1"
       ],
-      "depends_on": [1],
+      "depends_on": [
+        1
+      ],
       "affected_files": [
         "internal/ai/dcb/prompt.go",
         "internal/ai/dcb/prompt_test.go"
@@ -81,7 +83,9 @@
         "tasks/learnings.md:1415-1420",
         "task:2"
       ],
-      "depends_on": [2],
+      "depends_on": [
+        2
+      ],
       "affected_files": [
         "internal/ai/edit/edit.go",
         "internal/ai/edit/edit_test.go"
@@ -106,7 +110,9 @@
         "tasks/learnings.md:1966-1971",
         "task:3"
       ],
-      "depends_on": [3],
+      "depends_on": [
+        3
+      ],
       "affected_files": [
         "internal/desktop/ai_service.go",
         "internal/desktop/ai_service_test.go"
