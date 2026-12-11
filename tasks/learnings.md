@@ -2304,3 +2304,24 @@ in this repo; append only learnings that generalise beyond the task that surface
 - Observed: task 1 — us-001-generator-questions
 - Learning: In internal/ai/generate a \b-bounded require.Regexp for each topic could not fail for consistency, because the fixed rule sentence of the prompt also holds the word; audit round 1 showed that a prompt that dropped the topic from its list still passed. The leaf now matches (?m)^\W*<item>\b, which pins the list and no sentence.
 - Apply when: writing a test that a system prompt or a user prompt lists each value of a set (topics, kinds, rule names) that the code builds from one list, when an instruction sentence of the prompt can name a value too
+
+## A rule description is prompt text, so it writes DSL syntax as the parser reads it
+- Type: constraint
+- Recorded: 2026-12-11
+- Observed: task 2 — us-011-dcb-brief
+- Learning: Each description in internal/linter/descriptions.go reaches the model through grounding.Text() and dcb.SystemPrompt, right after the DCB brief, and the user through emod lint --explain. The description of spec/given-outside-boundary wrote tag(key = field) and and/or/not, which the parser rejects, so the DCB prompt taught two syntaxes for one term. internal/ai/dcb/prompt_test.go now fails on a tag term that is not tag(key, field), and TestLintExplain in internal/cli/lint_test.go pins phrases of that description and fails only in the full suite.
+- Apply when: editing a rule description in internal/linter/descriptions.go, or any text that an AI prompt of internal/ai quotes, when it writes a construct of the emod language
+
+## An option of an AI request that changes only the prompt is guarded at the prompt, not by check leaves at each layer
+- Type: recurring-finding
+- Recorded: 2026-12-11
+- Observed: task 3 — us-011-dcb-brief
+- Learning: The breakdown of us-011-dcb-brief gave the conversion flag a leaf that a clean conversion converges, a leaf that a baseline finding is not added, and a service leaf that an added record names aggregate-in-dcb-mode. The audit raised all three as repeats: ConvertToDCB changes only the system prompt, and the proposal leaves of TestPropose already pin convergence and the baseline match. Plan the criteria of such an option on what it changes (the system prompt, its refusal), and show the findings of the check at one layer.
+- Apply when: decomposing a story that adds an option to edit.Request, AIService.Edit or another AI request that changes the prompt but not the check or the repair loop
+
+## An example in a prompt text is the model to copy, so it shows what the text teaches
+- Type: convention
+- Recorded: 2026-12-11
+- Observed: task 1 — us-011-dcb-brief
+- Learning: The audit raised the only example of the DCB brief, a cut of examples/dcb_model.emod, because it declares no invariant but gives a command a decides_on, against the brief's own rule. The fix kept the cut for its form and added a worked conversion with two invariants, specs and ||, which oracle.Check and an emod fmt equality guard. Neither examples/dcb_model.emod nor the Reading Room model of docs/dsl-reference.md section 4, which joins two invariants about two entities with &&, is a worked example of choosing a DCB boundary.
+- Apply when: choosing or writing an example for a system prompt, a brief or a guide in internal/ai, especially one about DCB boundaries, or citing examples/dcb_model.emod or the Reading Room model as a model of a boundary
