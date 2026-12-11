@@ -2297,3 +2297,10 @@ in this repo; append only learnings that generalise beyond the task that surface
 - Observed: task 4 — us-007-ask-mode
 - Learning: The stand-in OpenAI server answers a question with text that cites elements as [[event:RoomHeld]], [[invariant:OneOutstandingHoldPerRoom]] and a name the model does not declare, so the chat shows links, a link that the diagram cannot select, and the mark (not in the model). The user turn holds each fact as compact JSON in a fenced block after a heading such as 'What references the event RoomHeld (emod references --kind event):'; parse that block and compare it with json.load of 'emod references <file> RoomHeld --format json', which is what proved the facts in us-007-ask-mode.
 - Apply when: checking AIService.Ask, or a later AI feature that sends the facts of emod references or emod trace, in the built desktop app with a probe module and a stand-in OpenAI server
+
+## A leaf that a prompt names each item of a list checks the item at the start of a line
+- Type: convention
+- Recorded: 2026-12-11
+- Observed: task 1 — us-001-generator-questions
+- Learning: In internal/ai/generate a \b-bounded require.Regexp for each topic could not fail for consistency, because the fixed rule sentence of the prompt also holds the word; audit round 1 showed that a prompt that dropped the topic from its list still passed. The leaf now matches (?m)^\W*<item>\b, which pins the list and no sentence.
+- Apply when: writing a test that a system prompt or a user prompt lists each value of a set (topics, kinds, rule names) that the code builds from one list, when an instruction sentence of the prompt can name a value too
