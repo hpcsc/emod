@@ -191,20 +191,20 @@ whole answer is empty for a model with no such context. A name that the model do
 and the rules, with no source.
 
 **Acceptance Criteria:**
-- [ ] The prompt holds each rule of `linter.Rules()` whose name starts with `dcb/`, and
+- [x] The prompt holds each rule of `linter.Rules()` whose name starts with `dcb/`, and
   `dcb-in-aggregate-mode`, `aggregate-in-dcb-mode` and `spec/given-outside-boundary`, each with its
   description; it holds the description of no other rule.
-- [ ] For the context `Reservations` of `examples/specs_hotel.emod`, the prompt holds each line of that context
+- [x] For the context `Reservations` of `examples/specs_hotel.emod`, the prompt holds each line of that context
   as the example writes it: its invariants, its specs, and its events with their fields.
-- [ ] For the context of `examples/dcb_model.emod`, the prompt holds its `tags` blocks and its `decides_on`
+- [x] For the context of `examples/dcb_model.emod`, the prompt holds its `tags` blocks and its `decides_on`
   blocks as the example writes them.
-- [ ] For a model with two contexts, the prompt for one holds no line that only the other context writes.
-- [ ] With an empty name, for a model with a context in mode `dcb`, one in mode `mixed` and one in aggregate
+- [x] For a model with two contexts, the prompt for one holds no line that only the other context writes.
+- [x] With an empty name, for a model with a context in mode `dcb`, one in mode `mixed` and one in aggregate
   mode, the prompt holds the lines of the first two and no line that only the third writes.
-- [ ] With an empty name, a model with no context in mode `dcb` or `mixed` gives an empty prompt.
-- [ ] A name that the model does not declare gives a prompt that holds the brief and the rules, and no line of
+- [x] With an empty name, a model with no context in mode `dcb` or `mixed` gives an empty prompt.
+- [x] A name that the model does not declare gives a prompt that holds the brief and the rules, and no line of
   a context.
-- [ ] No leaf pins the wording of the prompt beyond the brief, the rule descriptions and the lines of the
+- [x] No leaf pins the wording of the prompt beyond the brief, the rule descriptions and the lines of the
   source.
 
 **Affected Files/Modules:**

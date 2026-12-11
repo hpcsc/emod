@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"regexp"
+	"slices"
 	"strings"
 	"testing"
 
@@ -24,6 +25,61 @@ const (
 )
 
 var briefRuleName = regexp.MustCompile("\\(rule\\s+`([^`]+)`\\)")
+
+const shopHeader = `emod = 1
+
+model "Shop" {
+}
+`
+
+const orderingContext = `context "Ordering" {
+  mode = dcb
+
+  slice "Place Order" {
+    event "OrderPlaced" {
+      tags {
+        order = orderId
+      }
+
+      fields {
+        orderId = required(string)
+      }
+    }
+  }
+}
+`
+
+const shippingContext = `context "Shipping" {
+  mode = mixed
+
+  slice "Ship Parcel" {
+    event "ParcelShipped" {
+      tags {
+        parcel = parcelId
+      }
+
+      fields {
+        parcelId = required(string)
+      }
+    }
+  }
+}
+`
+
+const archiveContext = `context "Archive" {
+  aggregate "Record" {
+    slice "Archive Record" {
+      event "RecordArchived" {
+        fields {
+          recordId = required(string)
+        }
+      }
+    }
+  }
+}
+`
+
+var shopSource = shopHeader + "\n" + orderingContext + "\n" + shippingContext + "\n" + archiveContext
 
 func TestSystemPrompt(t *testing.T) {
 	t.Run("brief", func(t *testing.T) {
@@ -104,6 +160,177 @@ func TestSystemPrompt(t *testing.T) {
 			}
 		})
 	})
+
+	t.Run("rules", func(t *testing.T) {
+		t.Run("holds each rule of the DCB check with its description", func(t *testing.T) {
+			prompt := dcb.SystemPrompt(exampleModel(t, "dcb_model"), "Fulfillment")
+
+			var names []string
+			for _, rule := range linter.Rules() {
+				if isRuleOfDCBCheck(rule.Name) {
+					names = append(names, rule.Name)
+					require.Regexp(t, `\b`+regexp.QuoteMeta(rule.Name)+`\b.*`+regexp.QuoteMeta(rule.Description), prompt)
+				}
+			}
+
+			require.Subset(t, names, []string{
+				"dcb/untagged-event",
+				"dcb/query-too-broad",
+				"dcb/single-tag-everywhere",
+				"dcb/orphan-tag-key",
+				"dcb-in-aggregate-mode",
+				"aggregate-in-dcb-mode",
+				"spec/given-outside-boundary",
+			})
+		})
+
+		t.Run("holds the description of no other rule", func(t *testing.T) {
+			prompt := dcb.SystemPrompt(exampleModel(t, "dcb_model"), "Fulfillment")
+
+			for _, rule := range linter.Rules() {
+				if !isRuleOfDCBCheck(rule.Name) {
+					require.NotContains(t, prompt, rule.Description)
+				}
+			}
+		})
+	})
+
+	t.Run("context", func(t *testing.T) {
+		t.Run("holds each line of the context Reservations of the hotel example: its invariants, its specs and its events", func(t *testing.T) {
+			source := exampleSource(t, "specs_hotel")
+			start := strings.Index(source, `context "Reservations" {`)
+			require.NotEqual(t, -1, start)
+
+			prompt := dcb.SystemPrompt(exampleModel(t, "specs_hotel"), "Reservations")
+
+			require.Empty(t, linesOnlyIn(source[start:], afterBrief(t, prompt)))
+		})
+
+		t.Run("holds the tags and the decides_on blocks of the DCB example as the example writes them", func(t *testing.T) {
+			blocks := blocksIn(exampleSource(t, "dcb_model"), "tags {", "decides_on {")
+			require.Len(t, blocks, 7)
+
+			prompt := dcb.SystemPrompt(exampleModel(t, "dcb_model"), "Fulfillment")
+
+			for _, block := range blocks {
+				require.Contains(t, afterBrief(t, prompt), block)
+			}
+		})
+
+		t.Run("the prompt for one context holds no line that only another context writes", func(t *testing.T) {
+			prompt := dcb.SystemPrompt(parsed(t, shopSource), "Ordering")
+
+			require.Empty(t, linesOnlyIn(shopHeader+orderingContext, prompt))
+			require.Empty(t, linesIn(linesOnlyIn(shippingContext+archiveContext, orderingContext, readBrief(t)), prompt))
+		})
+
+		t.Run("an empty name holds each context in mode dcb or mixed and no line that only a context in aggregate mode writes", func(t *testing.T) {
+			prompt := dcb.SystemPrompt(parsed(t, shopSource), "")
+
+			require.Empty(t, linesOnlyIn(orderingContext+shippingContext, prompt))
+			require.Empty(t, linesIn(linesOnlyIn(archiveContext, orderingContext, shippingContext, readBrief(t)), prompt))
+		})
+
+		t.Run("an empty name gives an empty prompt for a model with no context in mode dcb or mixed", func(t *testing.T) {
+			prompt := dcb.SystemPrompt(exampleModel(t, "specs_hotel"), "")
+
+			require.Empty(t, prompt)
+		})
+
+		t.Run("a name that the model does not declare gives the brief and the rules, and no line of a context", func(t *testing.T) {
+			prompt := dcb.SystemPrompt(parsed(t, shopSource), "Billing")
+
+			require.Contains(t, prompt, readBrief(t))
+			for _, rule := range linter.Rules() {
+				if isRuleOfDCBCheck(rule.Name) {
+					require.Contains(t, prompt, rule.Description)
+				}
+			}
+			require.Empty(t, linesIn(linesOnlyIn(shopSource, readBrief(t)), prompt))
+		})
+	})
+}
+
+func isRuleOfDCBCheck(name string) bool {
+	switch name {
+	case "dcb-in-aggregate-mode", "aggregate-in-dcb-mode", "spec/given-outside-boundary":
+		return true
+	}
+	return strings.HasPrefix(name, "dcb/")
+}
+
+func afterBrief(t *testing.T, prompt string) string {
+	t.Helper()
+
+	brief := readBrief(t)
+	start := strings.Index(prompt, brief)
+	require.NotEqual(t, -1, start, "the prompt holds the brief")
+
+	return prompt[start+len(brief):]
+}
+
+func linesOf(text string) []string {
+	return strings.Split(strings.TrimSuffix(text, "\n"), "\n")
+}
+
+func linesOnlyIn(text string, others ...string) []string {
+	known := map[string]bool{}
+	for _, other := range others {
+		for _, line := range linesOf(other) {
+			known[line] = true
+		}
+	}
+
+	var only []string
+	for _, line := range linesOf(text) {
+		if !known[line] {
+			only = append(only, line)
+		}
+	}
+	return only
+}
+
+func linesIn(lines []string, text string) []string {
+	present := map[string]bool{}
+	for _, line := range linesOf(text) {
+		present[line] = true
+	}
+
+	var found []string
+	for _, line := range lines {
+		if present[line] {
+			found = append(found, line)
+		}
+	}
+	return found
+}
+
+func blocksIn(source string, openings ...string) []string {
+	lines := linesOf(source)
+
+	var blocks []string
+	for start, line := range lines {
+		trimmed := strings.TrimSpace(line)
+		if !slices.Contains(openings, trimmed) {
+			continue
+		}
+		closing := strings.Repeat(" ", len(line)-len(strings.TrimLeft(line, " "))) + "}"
+		end := start + 1
+		for end < len(lines) && lines[end] != closing {
+			end++
+		}
+		blocks = append(blocks, strings.Join(lines[start:end+1], "\n"))
+	}
+	return blocks
+}
+
+func parsed(t *testing.T, source string) *ast.Model {
+	t.Helper()
+
+	model, diagnostics := oracle.Parse(source, "shop.emod")
+	require.Empty(t, diagnostics)
+
+	return model
 }
 
 func readBrief(t *testing.T) string {

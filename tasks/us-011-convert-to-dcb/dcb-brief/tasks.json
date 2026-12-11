@@ -35,7 +35,7 @@
     },
     {
       "n": 2,
-      "done": false,
+      "done": true,
       "title": "Add the rules of the DCB check and the source of each DCB context to the DCB system prompt",
       "language": "Go",
       "testable": true,
