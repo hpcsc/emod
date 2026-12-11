@@ -1,0 +1,156 @@
+{
+  "story": "Selecting any node highlights what it touches on the diagram",
+  "story_id": "model-queries/US-004",
+  "tasks_file": "tasks/us-004-select-any-node-to-see-what-it-touches/selection-highlight/tasks.md",
+  "tasks": [
+    {
+      "n": 1,
+      "done": false,
+      "title": "Dim the arrows that do not touch a selected node of any kind",
+      "language": "JavaScript",
+      "testable": true,
+      "certainty": "high",
+      "blast_radius": "low",
+      "patterns_to_follow": [
+        "internal/frontend/static/ui.js:110-136",
+        "internal/frontend/static/ui.js:1005-1015",
+        "internal/frontend/static/viewer.html:1315-1324",
+        "internal/frontend/static/model.js:223-240",
+        "internal/frontend/tests/viewer.test.js:1141-1264",
+        "internal/frontend/tests/viewer.test.js:209-220",
+        "e2e-viewer/tests/copies.spec.js:316-327",
+        "e2e-viewer/tests/copies.spec.js:461-480",
+        "e2e-viewer/tests/diagram-edits.spec.js:1-5",
+        "tasks/learnings.md:1275-1281",
+        "tasks/learnings.md:1771-1777"
+      ],
+      "depends_on": [],
+      "affected_files": [
+        "internal/frontend/static/ui.js",
+        "internal/frontend/static/model.js",
+        "internal/frontend/static/viewer.html",
+        "internal/frontend/tests/viewer.test.js",
+        "e2e-viewer/tests/selection.spec.js",
+        "e2e-viewer/tests/helpers.js",
+        "e2e-viewer/tests/copies.spec.js"
+      ]
+    },
+    {
+      "n": 2,
+      "done": false,
+      "title": "Highlight the selected element and the node at the other end of each arrow that stays",
+      "language": "JavaScript",
+      "testable": true,
+      "certainty": "medium",
+      "blast_radius": "low",
+      "patterns_to_follow": [
+        "internal/frontend/static/ui.js:464-472",
+        "internal/frontend/static/ui.js:777-806",
+        "internal/frontend/static/model.js:242-250",
+        "internal/frontend/static/viewer.html:1281-1310",
+        "internal/frontend/tests/viewer.test.js:983-1139",
+        "internal/frontend/tests/viewer.test.js:4151-4225",
+        "internal/frontend/tests/detail-panel.test.js:8-21",
+        "e2e-viewer/tests/copies.spec.js:351-358",
+        "tasks/learnings.md:1757-1763",
+        "tasks/learnings.md:2104-2110",
+        "task:1"
+      ],
+      "depends_on": [1],
+      "affected_files": [
+        "internal/frontend/static/ui.js",
+        "internal/frontend/tests/viewer.test.js",
+        "internal/frontend/tests/detail-panel.test.js",
+        "e2e-viewer/tests/selection.spec.js"
+      ]
+    },
+    {
+      "n": 3,
+      "done": false,
+      "title": "Select a node with a click on its block",
+      "language": "JavaScript",
+      "testable": true,
+      "certainty": "medium",
+      "blast_radius": "low",
+      "patterns_to_follow": [
+        "internal/frontend/static/ui.js:1059-1135",
+        "internal/frontend/static/ui.js:1234-1268",
+        "internal/frontend/static/ui.js:73-78",
+        "internal/frontend/static/ui.js:586-612",
+        "internal/frontend/static/ui.js:138-143",
+        "internal/frontend/static/interaction.js:676-718",
+        "internal/frontend/tests/viewer.test.js:937-981",
+        "internal/frontend/tests/viewer.test.js:4151-4225",
+        "internal/frontend/tests/viewer.test.js:6308-6356",
+        "internal/frontend/tests/tooltip.test.js:270-289",
+        "e2e-viewer/tests/interaction.spec.js:279-286",
+        "tasks/learnings.md:1757-1763",
+        "tasks/learnings.md:2118-2124",
+        "tasks/learnings.md:695-701",
+        "tasks/learnings.md:1680-1686",
+        "task:2"
+      ],
+      "depends_on": [2],
+      "affected_files": [
+        "internal/frontend/static/ui.js",
+        "internal/frontend/static/interaction.js",
+        "internal/frontend/tests/viewer.test.js",
+        "internal/frontend/tests/tooltip.test.js",
+        "e2e-viewer/tests/selection.spec.js",
+        "site/content/docs/viewer.md"
+      ]
+    },
+    {
+      "n": 4,
+      "done": false,
+      "title": "Select the element of a copy with a click on the copy",
+      "language": "JavaScript",
+      "testable": true,
+      "certainty": "high",
+      "blast_radius": "low",
+      "patterns_to_follow": [
+        "internal/frontend/static/ui.js:138-143",
+        "internal/frontend/tests/viewer.test.js:2588-2716",
+        "internal/frontend/tests/viewer.test.js:4657-4667",
+        "e2e-viewer/tests/copies.spec.js:360-371",
+        "task:3"
+      ],
+      "depends_on": [3],
+      "affected_files": [
+        "internal/frontend/static/ui.js",
+        "internal/frontend/tests/viewer.test.js",
+        "e2e-viewer/tests/selection.spec.js",
+        "site/content/docs/viewer.md"
+      ]
+    },
+    {
+      "n": 5,
+      "done": false,
+      "title": "Select a node by the kind and the name of its element from outside the canvas",
+      "language": "JavaScript",
+      "testable": true,
+      "certainty": "high",
+      "blast_radius": "low",
+      "patterns_to_follow": [
+        "internal/frontend/static/viewer.js:90-106",
+        "internal/frontend/static/viewer.js:142-144",
+        "internal/frontend/static/ui.js:636-643",
+        "internal/frontend/static/model.js:242-250",
+        "internal/frontend/tests/viewer.test.js:4657-4667",
+        "internal/frontend/tests/viewer.test.js:1056-1121",
+        "internal/query/names.go:12-15",
+        "internal/query/references.go:12-15",
+        "tasks/learnings.md:2104-2110",
+        "tasks/learnings.md:1007-1012",
+        "task:3"
+      ],
+      "depends_on": [3],
+      "affected_files": [
+        "internal/frontend/static/viewer.js",
+        "internal/frontend/static/model.js",
+        "internal/frontend/tests/viewer.test.js"
+      ]
+    }
+  ],
+  "design_file": "tasks/us-004-select-any-node-to-see-what-it-touches/selection-highlight/design.yaml"
+}

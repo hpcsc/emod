@@ -1,0 +1,54 @@
+design: planned
+# No Go change: the diagram document already gives each copy its copy_of and each arrow its two ends. All of
+# the change is in internal/frontend/static, which the web viewer, emod diagram --serve and the desktop app
+# each serve from one copy. Nothing waits on a clock: a selection is a gesture, and no task adds a timer.
+types:
+  - name: Model
+    package: internal/frontend/static   # model.js
+    change: changed
+    does: holds the nodes and edges of the open diagram and answers what one node is to another
+    owns:
+      - a copy stands for its original, so the original and each of its copies draw one element
+      - a kind and a name of an element find the node that draws it; a screen finds its first appearance in the order of the slices
+      - the node that a kind and a name find is never a copy
+    methods: [originalAndCopies, nodeNamed]
+  - name: UI
+    package: internal/frontend/static   # ui.js
+    change: changed
+    does: shows the selection, the detail panel and the other overlays of the viewer
+    owns:
+      - there is one selection, whichever gesture made it, and a selection of a copy holds its original
+      - while a node is selected, each arrow that touches its original or a copy of it stays at full strength, and each other arrow dims
+      - while a node is selected, its original, each copy of it and each node at the other end of an arrow that stays are highlighted; for a shows node, each appearance of its screen too
+      - the nodes at the other end are the ends of the arrows that stay, so the highlight and the arrows at full strength cannot disagree
+      - a click on a block selects it and leaves the field editor shut; a click on a copy also centres the canvas on the original
+      - while a field of the open field editor holds the focus, a click on a block or a copy changes no selection
+      - Delete and Backspace delete only the node whose field editor is open, and the tooltip stays away only from that node
+      - a hover over a view dims the arrows that do not touch the view and changes no highlight
+    methods: [selectNode, showDetailPanel, hideDetailPanel]
+functions:
+  - "UI.selectNode(store, nodeId)"   # new; the one selection path: a click on a block or a copy, the field editor and node:select all reach it; closes a field editor open on another node, then dims and highlights; does not centre the canvas
+  - "Model.originalAndCopies(store, nodeId)"   # new; the ids of the original and each copy of the element that the node draws, from the original or from a copy; replaces viewAndItsCopies of ui.js, and the chain of model-queries/US-005 reads it too
+  - "Model.nodeNamed(store, kind, name)"   # new; kind is a kind of internal/query: command, event, view, automation or translation finds the node of that type and label that is not a copy, screen finds the first shows node with that label in the order of the slices; null for any other kind or an unknown name; the first node that the diagram lists when two contexts share a kind and a name
+  - "bus.emit('node:select', { store, kind, name })"   # new bus event that viewer.js handles, beside node:show: finds the node with Model.nodeNamed, selects it with UI.selectNode and centres the canvas on it through node:show; changes nothing when no node is found. The entry point for model-queries/US-005 and desktop-ai-panel/US-007
+  - "dimArrowsNotTouching(store, nodeId)"   # ui.js, changed, private; acts on any node kind and on each copy of its element; marks the arrows that stay with the class touches-selection, which replaces touches-view
+words:
+  - concept: the one element the user selected, by a click on its block or on a copy of it, by its field editor, or through node:select
+    word: selection
+    not: [active, current, pick, choice]   # the store calls it selectedNodeId; focus is the AI panel's word for the element a change is about, which is the selection
+  - concept: a node at the far end of an arrow that touches the selection
+    word: other end
+    not: [neighbour, neighbor, adjacent, peer, connected node, endpoint]
+  - concept: an arrow touches a node when it starts or ends at that node
+    word: touch
+    not: [connect, link, attach, adjoin]   # connect is the gesture that draws a new arrow from a port
+  - concept: the node that a copy stands for, in the slice that declares the element
+    word: original
+    not: [master, primary, declaration]   # source and target stay the words for the two ends of an arrow (data-source, data-target)
+  - concept: the faint opacity of an arrow that does not touch the selection
+    word: dim
+    not: [fade, mute, grey out]
+  - concept: the state that paints a block in the stroke and the fill of its type and dims each other block
+    word: highlight
+    not: [mark, glow, emphasis]   # mark is the outline that hovering a copy puts on its original (markOriginalOf)
+dependencies: []
