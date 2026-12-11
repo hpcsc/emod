@@ -27,7 +27,7 @@
     },
     {
       "n": 2,
-      "done": false,
+      "done": true,
       "title": "Show on the menu of a context the items that a module outside the viewer adds",
       "language": "JavaScript",
       "testable": true,

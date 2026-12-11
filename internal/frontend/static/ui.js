@@ -4,6 +4,7 @@ import { Renderer } from './renderer.js';
 import { Layout } from './layout.js';
 import { Model } from './model.js';
 import { bus } from './bus.js';
+import { CtxActions } from './ctx-actions.js';
 
 // ─── Tooltip ─────────────────────────────────────────────────
 // A comment reaches the viewer as the source spells it, hash and all, because
@@ -964,6 +965,7 @@ function showContextMenu(store, x, y, target) {
       store.interaction.ctxMenu = { targetAggId: target.aggOrCtxId };
     }
     el.innerHTML = '<div class="ctx-menu-item" data-action="add-slice">Add Slice</div>';
+    appendAddedItems(el, CtxActions.addedItemsOfMenu(store));
   } else if (target.sliceId) {
     store.interaction.ctxMenu = { targetSliceId: target.sliceId };
     el.innerHTML = [
@@ -978,6 +980,16 @@ function showContextMenu(store, x, y, target) {
   el.style.left = x + "px";
   el.style.top = y + "px";
   el.style.display = "block";
+}
+
+function appendAddedItems(el, items) {
+  items.forEach(function(item) {
+    const row = document.createElement("div");
+    row.className = "ctx-menu-item";
+    row.setAttribute("data-action", item.action);
+    row.textContent = item.label;
+    el.appendChild(row);
+  });
 }
 
 function hideContextMenu(store) {

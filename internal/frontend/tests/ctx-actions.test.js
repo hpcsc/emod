@@ -6,6 +6,7 @@ function createStore(nodes, edges) {
     nodes: nodes || [],
     edges: edges || [],
     nodeById: new Map(),
+    addedItemsForContexts: [],
     interaction: { ctxMenu: null },
   };
   store.nodes.forEach(function(n) { store.nodeById.set(n.id, n); });
@@ -178,6 +179,102 @@ describe('CtxActions.apply — delete-arrow', () => {
 
     expect(CtxActions.apply(store, 'delete-arrow')).toBe(false);
     expect(store.edges).toHaveLength(1);
+  });
+});
+
+describe('CtxActions — items that another module adds to the menu of a context', () => {
+  function item(action, label, offeredFor) {
+    const runs = [];
+    return { action, label, offeredFor: offeredFor || (() => true), run: (node) => runs.push(node), runs };
+  }
+
+  const labels = (items) => items.map((i) => i.label);
+
+  describe('addedItemsOfMenu', () => {
+    it.each([
+      ['the menu of the context', { targetCtxId: 'ctx1' }],
+      ['the menu of one of its aggregates', { targetAggId: 'agg1' }],
+    ])('answers for %s the added items offered for the context, in the order added', (_, menu) => {
+      const store = withSlice();
+      CtxActions.addItemForContexts(store, item('second-added', 'Second', (node) => node.label === 'C'));
+      CtxActions.addItemForContexts(store, item('hidden', 'Hidden', (node) => node.label === 'Other'));
+      CtxActions.addItemForContexts(store, item('first-added', 'First'));
+      store.interaction.ctxMenu = menu;
+
+      expect(labels(CtxActions.addedItemsOfMenu(store))).toEqual(['Second', 'First']);
+    });
+
+    it.each([
+      ['the menu of a slice', { targetSliceId: 'sl1' }],
+      ['no menu', null],
+    ])('answers no item for %s', (_, menu) => {
+      const store = withSlice();
+      CtxActions.addItemForContexts(store, item('convert', 'Convert'));
+      store.interaction.ctxMenu = menu;
+
+      expect(CtxActions.addedItemsOfMenu(store)).toEqual([]);
+    });
+
+    it('keeps one item for each action, the one added last', () => {
+      const store = withSlice();
+      CtxActions.addItemForContexts(store, item('convert', 'Convert before'));
+      CtxActions.addItemForContexts(store, item('other', 'Other'));
+      CtxActions.addItemForContexts(store, item('convert', 'Convert after'));
+      store.interaction.ctxMenu = { targetCtxId: 'ctx1' };
+
+      expect(labels(CtxActions.addedItemsOfMenu(store))).toEqual(['Other', 'Convert after']);
+    });
+
+    it('answers no item that was added for another store', () => {
+      const store = withSlice();
+      const other = withSlice();
+      CtxActions.addItemForContexts(other, item('convert', 'Convert'));
+      store.interaction.ctxMenu = { targetCtxId: 'ctx1' };
+      other.interaction.ctxMenu = { targetCtxId: 'ctx1' };
+
+      expect({ store: CtxActions.addedItemsOfMenu(store), other: labels(CtxActions.addedItemsOfMenu(other)) }).toEqual({ store: [], other: ['Convert'] });
+    });
+  });
+
+  describe('runAddedItem', () => {
+    it.each([
+      ['the context that the menu targets', { targetCtxId: 'ctx1' }],
+      ['the context that holds the aggregate that the menu targets', { targetAggId: 'agg1' }],
+    ])('runs the item once with %s', (_, menu) => {
+      const store = withSlice();
+      const convert = item('convert', 'Convert');
+      CtxActions.addItemForContexts(store, item('other', 'Other'));
+      CtxActions.addItemForContexts(store, convert);
+      store.interaction.ctxMenu = menu;
+
+      expect(CtxActions.runAddedItem(store, 'convert')).toBe(true);
+      expect(convert.runs).toEqual([store.nodeById.get('ctx1')]);
+      expect(store.nodes).toHaveLength(3);
+    });
+
+    it.each([
+      ['no item has that action', () => ({ targetCtxId: 'ctx1' }), 'not-added'],
+      ['the menu is the menu of a slice', () => ({ targetSliceId: 'sl1' }), 'convert'],
+      ['no menu is open', () => null, 'convert'],
+    ])('runs nothing when %s', (_, menu, action) => {
+      const store = withSlice();
+      const convert = item('convert', 'Convert');
+      CtxActions.addItemForContexts(store, convert);
+      store.interaction.ctxMenu = menu();
+
+      expect(CtxActions.runAddedItem(store, action)).toBe(false);
+      expect(convert.runs).toEqual([]);
+    });
+
+    it('runs nothing when the item is not offered for the context', () => {
+      const store = withSlice();
+      const convert = item('convert', 'Convert', (node) => node.label === 'Other');
+      CtxActions.addItemForContexts(store, convert);
+      store.interaction.ctxMenu = { targetAggId: 'agg1' };
+
+      expect(CtxActions.runAddedItem(store, 'convert')).toBe(false);
+      expect(convert.runs).toEqual([]);
+    });
   });
 });
 

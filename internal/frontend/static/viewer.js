@@ -1305,6 +1305,11 @@ function init() {
       return;
     }
 
+    if (CtxActions.runAddedItem(store, action)) {
+      UI.hideContextMenu(store);
+      return;
+    }
+
     if (!CtxActions.apply(store, action)) return;
 
     UI.hideContextMenu(store);

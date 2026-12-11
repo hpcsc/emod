@@ -165,17 +165,17 @@ node and closes the menu, and the viewer emits no `diagram:edited`. With no item
 shows today.
 
 **Acceptance Criteria:**
-- [ ] `itemsFor` answers the items added for that store and that node type whose `shows` holds, in the order
+- [x] `itemsFor` answers the items added for that store and that node type whose `shows` holds, in the order
   added; an item added for one store is not an item of another store.
-- [ ] With an item added for `context` whose `shows` holds, a right-click on the band of a context in aggregate
+- [x] With an item added for `context` whose `shows` holds, a right-click on the band of a context in aggregate
   mode shows Add Slice and the label of the item; a right-click on the row of one of its aggregates shows the
   same items.
-- [ ] An item whose `shows` does not hold for that context does not show.
-- [ ] A click on the item runs it once with the node of the context, closes the menu, emits no
+- [x] An item whose `shows` does not hold for that context does not show.
+- [x] A click on the item runs it once with the node of the context, closes the menu, emits no
   `diagram:edited`, and leaves `store.nodes` as they were.
-- [ ] With no item added, the menu of a context holds exactly Add Slice, as in the web viewer.
-- [ ] The menu of a slice header and the menu of a block show no item added for `context`.
-- [ ] The menu state of a container menu with no added item stays as
+- [x] With no item added, the menu of a context holds exactly Add Slice, as in the web viewer.
+- [x] The menu of a slice header and the menu of a block show no item added for `context`.
+- [x] The menu state of a container menu with no added item stays as
   `internal/frontend/tests/construct-marks.test.js` pins it.
 
 **Affected Files/Modules:**

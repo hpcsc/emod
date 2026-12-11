@@ -276,6 +276,7 @@ const { sourceToSave } = await import('../static/viewer.js');
 const platform = await import('../static/platform.js');
 const { bus } = await import('../static/bus.js');
 const { createStore } = await import('../static/store.js');
+const { CtxActions } = await import('../static/ctx-actions.js');
 const { DRAG_THRESHOLD, REVALIDATE_PAUSE_MS } = await import('../static/config.js');
 
 const billingSource = 'emod = 1\n\nmodel "Billing" {\n}\n';
@@ -3107,6 +3108,105 @@ describe('a diagram edit reaching the source panel', () => {
       expect(applies()).toBe(before);
       expect(panelText()).toBe(billingSource);
       expect(modifiedReports).toEqual([]);
+    });
+  });
+
+  describe('an item that a module outside the viewer adds to the menu of a context', () => {
+    let pageStore;
+    let edits;
+    const recordEdit = ({ store: s }) => {
+      if (s === pageStore) edits += 1;
+    };
+    const menuLabels = () => [...document.querySelectorAll('#ctx-menu .ctx-menu-item')].map((el) => el.textContent);
+    const menuShown = () => document.getElementById('ctx-menu').style.display === 'block';
+    const contextBand = () => document.querySelector('rect.ctx-header[data-ctx-id="context-1"]');
+    const aggregateRow = () => document.querySelector('rect.agg-row[data-agg-id="aggregate-1"]');
+
+    beforeEach(() => {
+      pageStore = null;
+      edits = 0;
+      platform.mountAIPanel.mockImplementationOnce((s) => { pageStore = s; });
+      bus.on('diagram:edited', recordEdit);
+    });
+
+    afterEach(() => {
+      bus.off('diagram:edited', recordEdit);
+    });
+
+    function addConvertItem(offeredFor) {
+      const runs = [];
+      CtxActions.addItemForContexts(pageStore, {
+        action: 'convert-payments',
+        label: 'Convert Payments',
+        offeredFor: offeredFor || ((node) => node.label === 'Payments'),
+        run: (node) => runs.push(node.id),
+      });
+      return runs;
+    }
+
+    it.each([
+      ['the band of the context', contextBand],
+      ['the label of the context', () => document.querySelector('.ctx-label[data-ctx-id="context-1"]')],
+      ['the row of its aggregate', aggregateRow],
+      ['the label of its aggregate', () => document.querySelector('.agg-label[data-agg-id="aggregate-1"]')],
+    ])('shows Add Slice and then the added item when the right-click lands on %s', async (_, target) => {
+      await openEditable();
+      addConvertItem();
+
+      fireMouse(target(), 'contextmenu');
+
+      expect(menuLabels()).toEqual(['Add Slice', 'Convert Payments']);
+    });
+
+    it('shows no added item that is not offered for the context', async () => {
+      await openEditable();
+      addConvertItem((node) => node.label === 'Billing');
+
+      fireMouse(contextBand(), 'contextmenu');
+
+      expect(menuLabels()).toEqual(['Add Slice']);
+    });
+
+    it('runs the clicked item once with the context, closes the menu and sends no edit', async () => {
+      await openEditable();
+      const runs = addConvertItem();
+      const nodesBefore = JSON.parse(JSON.stringify(pageStore.nodes));
+      const before = applies();
+
+      fromMenu(aggregateRow(), 'convert-payments');
+      await settle();
+
+      expect(runs).toEqual(['context-1']);
+      expect(menuShown()).toBe(false);
+      expect(edits).toBe(0);
+      expect(applies()).toBe(before);
+      expect(pageStore.nodes).toEqual(nodesBefore);
+      expect(panelText()).toBe(billingSource);
+
+      fromMenu(aggregateRow(), 'add-slice');
+      await settle();
+
+      expect(edits).toBe(1);
+    });
+
+    it('shows exactly Add Slice on the menu of a context when no item is added', async () => {
+      await openEditable();
+
+      fireMouse(contextBand(), 'contextmenu');
+
+      expect(menuLabels()).toEqual(['Add Slice']);
+    });
+
+    it.each([
+      ['a slice header', () => sliceHeader('slice-1'), ['Add Command', 'Add Event', 'Add Flow', 'Move Left', 'Move Right']],
+      ['a block', () => blockFor('command-1'), ['Open field editor']],
+    ])('shows no item added for a context on the menu of %s', async (_, target, builtIn) => {
+      await openEditable();
+      addConvertItem(() => true);
+
+      fireMouse(target(), 'contextmenu');
+
+      expect(menuLabels()).toEqual(builtIn);
     });
   });
 

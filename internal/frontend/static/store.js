@@ -17,6 +17,7 @@ export function createStore() {
     layoutPositions: {},
     arrowData: [],
     nodeById: new Map(),
+    addedItemsForContexts: [],
     nodeOffsets: {},
     hiddenNodes: {},
     viewport: { offsetX: 0, offsetY: 0, zoomScale: 1 },

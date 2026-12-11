@@ -86,6 +86,37 @@ function apply(store, action) {
   }
 }
 
+function addItemForContexts(store, item) {
+  store.addedItemsForContexts = store.addedItemsForContexts
+    .filter(function(added) { return added.action !== item.action; })
+    .concat([item]);
+}
+
+function contextOfMenu(store) {
+  const menu = store.interaction.ctxMenu;
+  if (!menu) return null;
+  if (menu.targetCtxId) return store.nodeById.get(menu.targetCtxId) || null;
+  const aggregate = menu.targetAggId && store.nodeById.get(menu.targetAggId);
+  return aggregate ? store.nodeById.get(aggregate.parentId) || null : null;
+}
+
+function addedItemsOfMenu(store) {
+  const context = contextOfMenu(store);
+  if (!context) return [];
+  return store.addedItemsForContexts.filter(function(item) { return item.offeredFor(context); });
+}
+
+function runAddedItem(store, action) {
+  const context = contextOfMenu(store);
+  const item = addedItemsOfMenu(store).find(function(added) { return added.action === action; });
+  if (!item) return false;
+  item.run(context);
+  return true;
+}
+
 export const CtxActions = {
   apply,
+  addItemForContexts,
+  addedItemsOfMenu,
+  runAddedItem,
 };
