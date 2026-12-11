@@ -95,6 +95,18 @@ function chatLines() {
   return [...chatIn().querySelectorAll('p')].map((line) => line.textContent);
 }
 
+function modeOption(name) {
+  return [...chatIn().querySelectorAll('label')].find((label) => label.textContent === name).querySelector('input');
+}
+
+function switchTo(name) {
+  modeOption(name).click();
+}
+
+function checkedMode() {
+  return ['Change', 'Ask'].filter((name) => modeOption(name).checked);
+}
+
 function flush() {
   return new Promise((resolve) => setTimeout(resolve, 0));
 }
@@ -2029,6 +2041,308 @@ describe('the chat of the AI panel', () => {
     });
   });
 
+  describe('a conversion to DCB', () => {
+    const CONVERSION = 'Convert context "Reservations" to mode dcb.';
+    const RESERVATIONS = { kind: 'context', name: 'Reservations' };
+    function withContext(store, label, mode) {
+      const id = 'node-context-' + label.toLowerCase().replace(/\s+/g, '-');
+      store.nodeById.set(id, { id: id, type: 'context', label: label, mode: mode });
+
+      return store;
+    }
+
+    function reservationsStore(mode) {
+      return withContext(hotelStore(), 'Reservations', mode);
+    }
+
+    function reservationsNode(store) {
+      return store.nodeById.get('node-context-reservations');
+    }
+
+    function notSentNotices() {
+      return chatLines().filter((line) => /no context Reservations in aggregate mode/.test(line));
+    }
+
+    const NOT_SENT = 'The diagram has no context Reservations in aggregate mode, so the conversion was not sent.';
+
+    function conversionOf(source, focus) {
+      return { call_number: expect.any(Number), instruction: CONVERSION, source: source, filename: 'hotel.emod', focus: focus || RESERVATIONS, convert_to_dcb: true };
+    }
+
+    function saysToResolveTheDiagramEdit() {
+      return chatLines().some((line) => /resolve the diagram edit first/i.test(line));
+    }
+
+    function noQuestion() {
+      return Promise.reject(new Error('the chat asked a question'));
+    }
+
+    it('sends one change with the instruction to convert the context, the text of the source panel, the open file, the context as the focus and convert_to_dcb', async () => {
+      const recorded = recordingEdit(hotelProposal());
+      const store = reservationsStore();
+      openDetailPanelOf(store, ROOM_HELD);
+      const chat = AIChat.mount(chatIn(), store, recorded.edit);
+      store.dom.sourceInput.value = TYPED_SOURCE;
+
+      chat.convertToDCB('Reservations');
+      await flush();
+
+      expect(recorded.requests).toEqual([
+        { call_number: 1, instruction: CONVERSION, source: TYPED_SOURCE, filename: 'hotel.emod', focus: RESERVATIONS, convert_to_dcb: true },
+      ]);
+    });
+
+    it.each([
+      ['Reservations', /conversion of context Reservations to mode dcb/i],
+      ['Room Holds', /conversion of context "Room Holds" to mode dcb/i],
+    ])('names the conversion of %s in the line of the running call', async (name, line) => {
+      const held = heldCalls();
+      const chat = AIChat.mount(chatIn(), withContext(reservationsStore(), 'Room Holds'), held.edit);
+
+      chat.convertToDCB(name);
+      await flush();
+
+      expect(chatLines()).toEqual([expect.stringMatching(line)]);
+    });
+
+    it('shows the proposal as for a typed instruction, Accept emits ai:apply, and Undo takes it back', async () => {
+      const store = reservationsStore();
+      const written = (event) => {
+        if (event.store === store) writeSourcePanel(store, event.source);
+      };
+      bus.on('ai:apply', written);
+      onTestFinished(() => bus.off('ai:apply', written));
+      const recorded = recordingEdit(hotelProposal({
+        changes: [{ action: 'added', kind: 'event', name: 'RoomHeld', in_focus: true }],
+        added: [{ file: '', line: 3, rule: 'context-description', severity: 'info', message: 'the context Reservations has no description' }],
+      }));
+      const chat = AIChat.mount(chatIn(), store, recorded.edit);
+
+      chat.convertToDCB('Reservations');
+      await flush();
+      const shown = shownText();
+      const buttons = [...chatIn().querySelectorAll('button')].map((shownButton) => shownButton.textContent);
+      namedButton('Accept').click();
+      chat.undo();
+
+      expect({ shown: shown, buttons: buttons, applied: applies.map((applied) => applied.source) }).toEqual({
+        shown: [
+          'Focus: context Reservations',
+          'Notes',
+          HOTEL_NOTES,
+          'Changes (all in focus)',
+          'added event RoomHeld',
+          'Check',
+          'New findings: 1 info.',
+          'Line 3 · info · context-description: the context Reservations has no description',
+          'Diff',
+          ...HOTEL_DIFF.split('\n').slice(0, -1),
+        ],
+        buttons: ['Send', 'Accept with 1 new finding', 'Reject'],
+        applied: [HOTEL_GROUP_SOURCE, HOTEL_SOURCE],
+      });
+    });
+
+    it('switches the chat from the ask mode to the change mode, so the field takes an instruction', async () => {
+      const recorded = recordingEdit(hotelProposal());
+      const chat = AIChat.mount(chatIn(), reservationsStore(), recorded.edit, undefined, noQuestion);
+      switchTo('Ask');
+
+      chat.convertToDCB('Reservations');
+      await flush();
+
+      expect({ mode: checkedMode(), field: instructionField().getAttribute('aria-label'), edits: recorded.requests }).toEqual({
+        mode: ['Change'],
+        field: 'Instruction',
+        edits: [conversionOf(HOTEL_SOURCE)],
+      });
+    });
+
+    it('sends the conversion and leaves the text that the user typed in the field', async () => {
+      const recorded = recordingEdit(hotelProposal());
+      const chat = AIChat.mount(chatIn(), reservationsStore(), recorded.edit);
+      typeInstruction('Add a context for billing');
+
+      chat.convertToDCB('Reservations');
+      await flush();
+
+      expect({ field: instructionField().value, edits: recorded.requests }).toEqual({
+        field: 'Add a context for billing',
+        edits: [conversionOf(HOTEL_SOURCE)],
+      });
+    });
+
+    it.each([
+      ['a typed instruction', (chat) => {
+        typeInstruction('Add a context for billing');
+        sendButton().click();
+      }],
+      ['a conversion', (chat) => chat.convertToDCB('Rooms')],
+    ])('starts no second call while %s runs', async (_, start) => {
+      const held = heldCalls();
+      const chat = AIChat.mount(chatIn(), withContext(reservationsStore(), 'Rooms'), held.edit);
+      start(chat);
+      await flush();
+
+      chat.convertToDCB('Reservations');
+      await flush();
+
+      expect(held.calls.map((call) => call.request.instruction)).toHaveLength(1);
+      expect(held.calls[0].request.instruction).not.toBe(CONVERSION);
+    });
+
+    it.each([
+      ['an unapplied diagram edit', { unappliedDiagramEdit: true, conflict: false }],
+      ['a conflict', { unappliedDiagramEdit: false, conflict: true }],
+    ])('with %s, starts no call and the chat says to resolve the diagram edit first, and starts one once it clears', async (_, state) => {
+      const recorded = recordingEdit(hotelProposal());
+      const store = reservationsStore();
+      const chat = AIChat.mount(chatIn(), store, recorded.edit);
+      showDiagramEdit(store, state);
+
+      chat.convertToDCB('Reservations');
+      await flush();
+      const during = { requests: recorded.requests.length, notice: saysToResolveTheDiagramEdit() };
+      showDiagramEdit(store, { unappliedDiagramEdit: false, conflict: false });
+      chat.convertToDCB('Reservations');
+      await flush();
+
+      expect({ during: during, requests: recorded.requests }).toEqual({
+        during: { requests: 0, notice: true },
+        requests: [conversionOf(HOTEL_SOURCE)],
+      });
+    });
+
+    it('Try Again after a conversion that adds an error sends the conversion again with its context as the focus, while another node is selected', async () => {
+      const recorded = recordingEdit(hotelProposal({ added: [UNKNOWN_EVENT] }));
+      const store = reservationsStore('aggregate');
+      const chat = AIChat.mount(chatIn(), store, recorded.edit);
+      chat.convertToDCB('Reservations');
+      await flush();
+      openDetailPanelOf(store, ROOM_HELD);
+      store.dom.sourceInput.value = TYPED_SOURCE;
+
+      namedButton('Try Again').click();
+      await flush();
+
+      expect(recorded.requests).toEqual([
+        { call_number: 1, instruction: CONVERSION, source: HOTEL_SOURCE, filename: 'hotel.emod', focus: RESERVATIONS, convert_to_dcb: true },
+        { call_number: 2, instruction: CONVERSION, source: TYPED_SOURCE, filename: 'hotel.emod', focus: RESERVATIONS, convert_to_dcb: true },
+      ]);
+    });
+
+    it('Run again on the current text after the source changed sends the conversion again with its context as the focus, while another node is selected', async () => {
+      const recorded = recordingEdit(hotelProposal());
+      const store = reservationsStore();
+      const chat = AIChat.mount(chatIn(), store, recorded.edit);
+      chat.convertToDCB('Reservations');
+      await flush();
+      openDetailPanelOf(store, ROOM_HELD);
+      writeSourcePanel(store, TYPED_SOURCE);
+
+      namedButton('Run again on the current text').click();
+      await flush();
+
+      expect(recorded.requests).toEqual([conversionOf(HOTEL_SOURCE), conversionOf(TYPED_SOURCE)]);
+    });
+
+    it.each([
+      ['in mode dcb', () => reservationsStore('dcb')],
+      ['in mode mixed', () => reservationsStore('mixed')],
+      ['missing from the diagram', () => withContext(hotelStore(), 'Billing', 'aggregate')],
+    ])('starts no call for a context %s, and the chat says that the conversion was not sent', async (_, makeStore) => {
+      const recorded = recordingEdit(hotelProposal());
+      const chat = AIChat.mount(chatIn(), makeStore(), recorded.edit, undefined, noQuestion);
+      switchTo('Ask');
+
+      chat.convertToDCB('Reservations');
+      await flush();
+
+      expect({ requests: recorded.requests, notice: notSentNotices(), mode: checkedMode() }).toEqual({ requests: [], notice: [NOT_SENT], mode: ['Ask'] });
+    });
+
+    it('removes the line that a conversion was not sent at the next call', async () => {
+      const recorded = recordingEdit(hotelProposal());
+      const store = reservationsStore('dcb');
+      const chat = AIChat.mount(chatIn(), store, recorded.edit);
+      chat.convertToDCB('Reservations');
+      const before = notSentNotices();
+
+      reservationsNode(store).mode = 'aggregate';
+      chat.convertToDCB('Reservations');
+      await flush();
+
+      expect({ before: before, after: notSentNotices(), requests: recorded.requests }).toEqual({ before: [NOT_SENT], after: [], requests: [conversionOf(HOTEL_SOURCE)] });
+    });
+
+    it.each([
+      ['Try Again', 'the context is in mode dcb now', hotelProposal({ added: [UNKNOWN_EVENT] }), (store) => { reservationsNode(store).mode = 'dcb'; }],
+      ['Try Again', 'the diagram has no such context now', hotelProposal({ added: [UNKNOWN_EVENT] }), (store) => {
+        store.nodeById.delete('node-context-reservations');
+        withContext(store, 'Billing', 'aggregate');
+      }],
+      ['Run again on the current text', 'the context is in mode mixed now', hotelProposal(), (store) => {
+        reservationsNode(store).mode = 'mixed';
+        writeSourcePanel(store, TYPED_SOURCE);
+      }],
+      ['Run again on the current text', 'the diagram has no such context now', hotelProposal(), (store) => {
+        store.nodeById.delete('node-context-reservations');
+        withContext(store, 'Billing', 'aggregate');
+        writeSourcePanel(store, TYPED_SOURCE);
+      }],
+    ])('%s sends nothing when %s, and the chat says that the conversion was not sent', async (decision, _, answer, changeModel) => {
+      const recorded = recordingEdit(answer);
+      const store = reservationsStore('aggregate');
+      const chat = AIChat.mount(chatIn(), store, recorded.edit);
+      chat.convertToDCB('Reservations');
+      await flush();
+      changeModel(store);
+
+      namedButton(decision).click();
+      await flush();
+
+      expect({ requests: recorded.requests.length, notice: notSentNotices() }).toEqual({ requests: 1, notice: [NOT_SENT] });
+    });
+
+    it('a typed instruction after a conversion sends no convert_to_dcb key and keeps the selection as its focus, and so does Try Again after it', async () => {
+      const recorded = recordingEdit(hotelProposal({ added: [UNKNOWN_EVENT] }));
+      const store = reservationsStore();
+      const chat = AIChat.mount(chatIn(), store, recorded.edit);
+      chat.convertToDCB('Reservations');
+      await flush();
+      openDetailPanelOf(store, ROOM_HELD);
+      typeInstruction('Rename the model to Hotel Group');
+
+      sendButton().click();
+      await flush();
+      namedButton('Try Again').click();
+      await flush();
+
+      expect(recorded.requests.map((request) => ({ conversion: 'convert_to_dcb' in request, focus: request.focus }))).toEqual([
+        { conversion: true, focus: RESERVATIONS },
+        { conversion: false, focus: { kind: 'event', name: 'RoomHeld' } },
+        { conversion: false, focus: { kind: 'event', name: 'RoomHeld' } },
+      ]);
+    });
+
+    it.each([
+      ['Cancel', () => cancelButton().click()],
+      ['Escape right after the conversion starts', () => pressEscapeIn(document.activeElement)],
+    ])('%s stops a conversion that runs, and the chat says that the call stopped', async (_, stop) => {
+      const held = heldCalls();
+      const chat = AIChat.mount(chatIn(), reservationsStore(), held.edit);
+      chat.convertToDCB('Reservations');
+      await flush();
+
+      stop();
+
+      expect({ aborted: held.calls[0].signal.aborted, lines: chatLines() }).toEqual({
+        aborted: true,
+        lines: [expect.stringMatching(/stopped.*did not change/i)],
+      });
+    });
+  });
+
   describe('the ask mode', () => {
     const WHERE_IS_A_ROOM_HELD = 'Which command holds a room, and what does it record?';
 
@@ -2056,18 +2370,6 @@ describe('the chat of the AI panel', () => {
       };
 
       return { requests: requests, signals: signals, ask: ask };
-    }
-
-    function modeOption(name) {
-      return [...chatIn().querySelectorAll('label')].find((label) => label.textContent === name).querySelector('input');
-    }
-
-    function switchTo(name) {
-      modeOption(name).click();
-    }
-
-    function checkedMode() {
-      return ['Change', 'Ask'].filter((name) => modeOption(name).checked);
     }
 
     function typeQuestion(text) {

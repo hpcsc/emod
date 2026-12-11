@@ -58,7 +58,7 @@
     },
     {
       "n": 3,
-      "done": false,
+      "done": true,
       "title": "Send a conversion of a context to DCB from the chat",
       "language": "JavaScript",
       "testable": true,

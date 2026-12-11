@@ -190,9 +190,11 @@ function mount(container, store, edit, setUndoAvailable, ask) {
   const modeControl = element('div', { className: 'ai-chat-mode' });
   modeControl.setAttribute('role', 'radiogroup');
   modeControl.setAttribute('aria-label', 'Mode');
+  const modeInputs = new Map();
   [CHANGE_MODE, ASK_MODE].forEach(function(offeredMode) {
     const option = modeOption(offeredMode, offeredMode === mode);
     option.input.addEventListener('change', function() { switchMode(offeredMode); });
+    modeInputs.set(offeredMode, option.input);
     modeControl.appendChild(option.label);
   });
   chat.appendChild(modeControl);
@@ -220,6 +222,8 @@ function mount(container, store, edit, setUndoAvailable, ask) {
   const runAgainButton = button('Run again on the current text', focusCancelAfter(sendAgain));
   const notSelectedNotice = element('p', { className: 'ai-chat-notice' });
   notSelectedNotice.setAttribute('role', 'status');
+  const notConvertibleNotice = element('p', { className: 'ai-chat-notice' });
+  notConvertibleNotice.setAttribute('role', 'status');
 
   let runningCall = null;
   let lastCallNumber = 0;
@@ -260,6 +264,7 @@ function mount(container, store, edit, setUndoAvailable, ask) {
 
   function switchMode(nextMode) {
     mode = nextMode;
+    modeInputs.get(mode).checked = true;
     inputField.placeholder = mode.placeholder;
     inputField.setAttribute('aria-label', mode.fieldName);
   }
@@ -351,12 +356,40 @@ function mount(container, store, edit, setUndoAvailable, ask) {
   }
 
   function sendInstruction(instruction) {
+    return sendEdit({ instruction: instruction, focus: selectedFocus() }, 'The model is working on the instruction…');
+  }
+
+  function convertToDCB(contextName) {
+    if (runningCall || diagramEditUnresolved()) {
+      return undefined;
+    }
+    if (!diagramCanConvert(contextName)) {
+      notConvertibleNotice.textContent = 'The diagram has no context ' + shownName(contextName) + ' in aggregate mode, so the conversion was not sent.';
+      actions.after(notConvertibleNotice);
+      return undefined;
+    }
+    switchMode(CHANGE_MODE);
+    const sent = sendConversion(contextName);
+    cancelButton.focus();
+
+    return sent;
+  }
+
+  function sendConversion(contextName) {
+    return sendEdit({
+      instruction: 'Convert context "' + contextName + '" to mode dcb.',
+      focus: { kind: 'context', name: contextName },
+      conversion: true,
+    }, 'The model is working on the conversion of context ' + shownName(contextName) + ' to mode dcb…');
+  }
+
+  function sendEdit(editFields, workingLine) {
     removeResult();
     removeAttempts();
-    const call = { number: ++lastCallNumber, instruction: instruction, source: store.dom.sourceInput.value, file: store.currentFile, focus: selectedFocus() };
+    const call = Object.assign({ number: ++lastCallNumber, source: store.dom.sourceInput.value, file: store.currentFile }, editFields);
     latestCall = call;
 
-    return runCall(call, 'The model is working on the instruction…', function(signal) {
+    return runCall(call, workingLine, function(signal) {
       return edit(editRequestOf(call), signal);
     }, showProposal);
   }
@@ -373,6 +406,7 @@ function mount(container, store, edit, setUndoAvailable, ask) {
   }
 
   function runCall(call, workingLine, start, showResult) {
+    notConvertibleNotice.remove();
     call.controller = new AbortController();
     runningCall = call;
     actions.appendChild(cancelButton);
@@ -421,13 +455,18 @@ function mount(container, store, edit, setUndoAvailable, ask) {
   }
 
   function editRequestOf(call) {
-    return {
+    const request = {
       call_number: call.number,
       instruction: call.instruction,
       source: call.source,
       filename: call.file ? call.file.name : undefined,
       focus: call.focus,
     };
+    if (call.conversion) {
+      request.convert_to_dcb = true;
+    }
+
+    return request;
   }
 
   function askRequestOf(call) {
@@ -521,7 +560,20 @@ function mount(container, store, edit, setUndoAvailable, ask) {
   }
 
   function sendAgain() {
-    if (!diagramEditUnresolved()) sendInstruction(latestCall.instruction);
+    if (diagramEditUnresolved()) {
+      return;
+    }
+    if (latestCall.conversion) {
+      convertToDCB(latestCall.focus.name);
+    } else {
+      sendInstruction(latestCall.instruction);
+    }
+  }
+
+  function diagramCanConvert(contextName) {
+    return [...store.nodeById.values()].some(function(node) {
+      return node.type === 'context' && node.label === contextName && canConvertToDCB(node);
+    });
   }
 
   function removeResult() {
@@ -563,7 +615,11 @@ function mount(container, store, edit, setUndoAvailable, ask) {
 
   tellUndoAvailable();
 
-  return { showAttempt: showAttempt, undo: undo };
+  return { showAttempt: showAttempt, undo: undo, convertToDCB: convertToDCB };
+}
+
+function canConvertToDCB(context) {
+  return !context.mode || context.mode === 'aggregate';
 }
 
 function acceptedProposalsOf(store) {
@@ -792,4 +848,5 @@ function element(tag, properties) {
 
 export const AIChat = {
   mount,
+  canConvertToDCB,
 };

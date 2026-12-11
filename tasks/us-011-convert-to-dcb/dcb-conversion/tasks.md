@@ -225,21 +225,21 @@ conversion with its context as the focus. A typed instruction sends no `convert_
 selection as its focus.
 
 **Acceptance Criteria:**
-- [ ] `convertToDCB('Reservations')` calls the edit of the chat once with `call_number`, the instruction
+- [x] `convertToDCB('Reservations')` calls the edit of the chat once with `call_number`, the instruction
   `Convert context "Reservations" to mode dcb.`, the source, the file name, the focus
   `{ kind: 'context', name: 'Reservations' }` and `convert_to_dcb: true`.
-- [ ] The proposal of a conversion shows `Focus: context Reservations`, the list of changes, the check, Accept or
+- [x] The proposal of a conversion shows `Focus: context Reservations`, the list of changes, the check, Accept or
   Try Again, Reject and the diff, as for a typed instruction; Accept emits `ai:apply`, and Undo takes it back.
-- [ ] In the ask mode, `convertToDCB` switches the chat to the change mode: the Change control is checked and the
+- [x] In the ask mode, `convertToDCB` switches the chat to the change mode: the Change control is checked and the
   field takes an instruction.
-- [ ] The text that the user typed in the field stays in the field.
-- [ ] While a call runs, `convertToDCB` starts no second call; while the diagram holds an edit that the source
+- [x] The text that the user typed in the field stays in the field.
+- [x] While a call runs, `convertToDCB` starts no second call; while the diagram holds an edit that the source
   panel does not hold, it starts no call and the chat shows the notice to resolve the diagram edit.
-- [ ] Try Again after a conversion that adds an error, and "Run again on the current text" after the source
+- [x] Try Again after a conversion that adds an error, and "Run again on the current text" after the source
   changed, each send `convert_to_dcb: true` with the context as the focus, with another node selected.
-- [ ] A typed instruction sends no `convert_to_dcb` key, and Try Again after it sends none.
-- [ ] Cancel and Escape stop a conversion that runs, and the chat shows the line of a stopped call.
-- [ ] Each stub answer of an edit in `ai-chat.test.js` holds each key that the chat reads, so vitest reports no
+- [x] A typed instruction sends no `convert_to_dcb` key, and Try Again after it sends none.
+- [x] Cancel and Escape stop a conversion that runs, and the chat shows the line of a stopped call.
+- [x] Each stub answer of an edit in `ai-chat.test.js` holds each key that the chat reads, so vitest reports no
   unhandled error.
 
 **Affected Files/Modules:**
