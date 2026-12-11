@@ -124,6 +124,7 @@ func Questions(ctx context.Context, model llm.Model, description string) (Questi
 	response, err := model.Generate(ctx, llm.GenerateRequest{
 		System:   systemPrompt(),
 		Messages: []llm.Message{{Role: "user", Content: description}},
+		Schema:   questionsSchema(),
 		Effort:   llm.EffortMedium,
 	})
 	if err != nil {
@@ -149,6 +150,26 @@ Give each question one topic from this list:
 
 %s
 Ask a consistency question only when the description names a rule that spans two or more entities, for example "a member holds at most five copies at one time". A rule inside one entity is not a consistency question.`, maxQuestions, maxChoices, topicList.String())
+}
+
+func questionsSchema() json.RawMessage {
+	question := map[string]any{
+		"type": "object",
+		"properties": map[string]any{
+			"topic":   map[string]any{"type": "string", "enum": topicNames()},
+			"text":    map[string]any{"type": "string"},
+			"choices": map[string]any{"type": "array", "items": map[string]any{"type": "string"}},
+		},
+		"required":             []string{"topic", "text", "choices"},
+		"additionalProperties": false,
+	}
+	document, _ := json.Marshal(map[string]any{
+		"type":                 "object",
+		"properties":           map[string]any{"questions": map[string]any{"type": "array", "items": question}},
+		"required":             []string{"questions"},
+		"additionalProperties": false,
+	})
+	return document
 }
 
 func topicNames() []string {

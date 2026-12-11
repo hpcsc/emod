@@ -5,12 +5,14 @@ package generate_test
 import (
 	"context"
 	"errors"
+	"slices"
 	"testing"
 	"testing/synctest"
 
 	"github.com/hpcsc/emod/internal/ai/generate"
 	"github.com/hpcsc/emod/internal/ai/grounding"
 	"github.com/hpcsc/emod/internal/llm"
+	"github.com/hpcsc/emod/internal/llm/schema"
 	"github.com/stretchr/testify/require"
 )
 
@@ -27,6 +29,29 @@ func requestOf(t *testing.T) llm.GenerateRequest {
 	require.NoError(t, err)
 	require.Len(t, model.Requests(), 1)
 	return model.Requests()[0]
+}
+
+func schemaOf(t *testing.T) *schema.Output {
+	t.Helper()
+	output, err := schema.Parse(requestOf(t).Schema)
+	require.NoError(t, err)
+	return output
+}
+
+func nodesOf(node any) []map[string]any {
+	var nodes []map[string]any
+	switch value := node.(type) {
+	case map[string]any:
+		nodes = append(nodes, value)
+		for _, child := range value {
+			nodes = append(nodes, nodesOf(child)...)
+		}
+	case []any:
+		for _, child := range value {
+			nodes = append(nodes, nodesOf(child)...)
+		}
+	}
+	return nodes
 }
 
 func TestQuestions(t *testing.T) {
@@ -52,6 +77,77 @@ func TestQuestions(t *testing.T) {
 			require.NotEmpty(t, request.System)
 			require.NotContains(t, request.System, grounding.Text())
 			require.NotContains(t, request.System, description)
+		})
+	})
+
+	t.Run("schema", func(t *testing.T) {
+		t.Run("a well-formed answer of three questions passes the schema", func(t *testing.T) {
+			err := schemaOf(t).Check(`{"questions": [
+				{"topic": "external-systems", "text": "How does an email reach the system?", "choices": ["The mail provider sends each email", "A person forwards each email"]},
+				{"topic": "order", "text": "Does a person check a classification first?", "choices": []},
+				{"topic": "consistency", "text": "Can an agent hold more than five open cases at one time?", "choices": ["No, at most five", "Yes, with no limit", "Only a senior agent"]}
+			]}`)
+
+			require.NoError(t, err)
+		})
+
+		t.Run("an answer that breaks the form fails the schema", func(t *testing.T) {
+			for name, text := range map[string]string{
+				"a topic outside the list":             `{"questions": [{"topic": "pricing", "text": "Does a support case cost money?", "choices": []}]}`,
+				"a key outside the form at the top":    `{"questions": [], "notes": "The description is clear."}`,
+				"a key outside the form on a question": `{"questions": [{"topic": "actors", "text": "Who classifies an email?", "choices": [], "why": "The description names no role."}]}`,
+				"no list of questions":                 `{}`,
+				"a question with no text":              `{"questions": [{"topic": "actors", "choices": []}]}`,
+				"a question with no list of choices":   `{"questions": [{"topic": "actors", "text": "Who classifies an email?"}]}`,
+				"a text that is not a string":          `{"questions": [{"topic": "actors", "text": 7, "choices": []}]}`,
+				"a choice that is not a string":        `{"questions": [{"topic": "actors", "text": "Who classifies an email?", "choices": [1, 2]}]}`,
+			} {
+				require.Error(t, schemaOf(t).Check(text), name)
+			}
+		})
+
+		t.Run("the topics of the schema are the seven topics of the story", func(t *testing.T) {
+			var enums [][]any
+			for _, node := range nodesOf(schemaOf(t).Document()) {
+				if enum, ok := node["enum"].([]any); ok {
+					enums = append(enums, enum)
+				}
+			}
+
+			require.Len(t, enums, 1)
+			require.ElementsMatch(t, []any{"actors", "outcomes", "boundaries", "order", "failures", "external-systems", "consistency"}, enums[0])
+		})
+
+		t.Run("each object of the schema allows no other property and requires each property that it lists", func(t *testing.T) {
+			var objects []map[string]any
+			for _, node := range nodesOf(schemaOf(t).Document()) {
+				if node["type"] == "object" {
+					objects = append(objects, node)
+				}
+			}
+
+			require.Len(t, objects, 2)
+			for _, object := range objects {
+				properties, ok := object["properties"].(map[string]any)
+				require.True(t, ok, "the object %v lists no properties", object)
+				names := make([]any, 0, len(properties))
+				for name := range properties {
+					names = append(names, name)
+				}
+				require.Equal(t, false, object["additionalProperties"])
+				require.ElementsMatch(t, names, object["required"])
+			}
+		})
+
+		t.Run("the schema holds no length keyword and no numeric bound, which the Anthropic structured output refuses", func(t *testing.T) {
+			nodes := nodesOf(schemaOf(t).Document())
+
+			require.True(t, slices.ContainsFunc(nodes, func(node map[string]any) bool { return node["enum"] != nil }), "the walk does not reach the topic of a question")
+			for _, node := range nodes {
+				for _, keyword := range []string{"maxItems", "minItems", "maxLength", "minLength", "minimum", "maximum", "exclusiveMinimum", "exclusiveMaximum", "multipleOf"} {
+					require.NotContains(t, node, keyword)
+				}
+			}
 		})
 	})
 

@@ -52,7 +52,7 @@
     },
     {
       "n": 3,
-      "done": false,
+      "done": true,
       "title": "Send the form of the questions as a schema that both providers accept",
       "language": "Go",
       "testable": true,

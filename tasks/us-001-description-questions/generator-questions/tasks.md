@@ -244,13 +244,13 @@ or a string and no numeric bound, which the Anthropic structured output does not
 seven questions and four choices stay in the system prompt and the check of the form.
 
 **Acceptance Criteria:**
-- [ ] The schema of the request is read by `schema.Parse` of `internal/llm/schema` with no error.
-- [ ] A well-formed answer of three questions passes `Check` of that schema; an answer with a topic outside
+- [x] The schema of the request is read by `schema.Parse` of `internal/llm/schema` with no error.
+- [x] A well-formed answer of three questions passes `Check` of that schema; an answer with a topic outside
   the list fails it, and so does an answer with a key that the form does not have.
-- [ ] The topic list of the schema is the seven topics of the story, written out in the test.
-- [ ] Each object in the schema sets `additionalProperties` to false and lists each of its properties as
+- [x] The topic list of the schema is the seven topics of the story, written out in the test.
+- [x] Each object in the schema sets `additionalProperties` to false and lists each of its properties as
   required.
-- [ ] No object in the schema holds `maxItems`, `minItems`, `maxLength`, `minLength`, `minimum`, `maximum`,
+- [x] No object in the schema holds `maxItems`, `minItems`, `maxLength`, `minLength`, `minimum`, `maximum`,
   `exclusiveMinimum`, `exclusiveMaximum` or `multipleOf`: a walk of the whole schema document finds none.
 
 **Affected Files/Modules:**
