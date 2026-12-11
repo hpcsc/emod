@@ -5,6 +5,7 @@ package provider_test
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -89,6 +90,60 @@ func newChatGateway(t *testing.T, text string, inputTokens, outputTokens int) *g
 	})
 }
 
+type heldGateway struct {
+	server *httptest.Server
+
+	arrived chan struct{}
+	ended   chan struct{}
+
+	mu       sync.Mutex
+	arrivals int
+}
+
+func newHeldGateway(t *testing.T) *heldGateway {
+	t.Helper()
+
+	g := &heldGateway{arrived: make(chan struct{}), ended: make(chan struct{})}
+	g.server = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_, _ = io.ReadAll(r.Body)
+
+		g.mu.Lock()
+		g.arrivals++
+		first := g.arrivals == 1
+		g.mu.Unlock()
+		if !first {
+			return
+		}
+
+		close(g.arrived)
+		<-r.Context().Done()
+		close(g.ended)
+	}))
+	t.Cleanup(g.server.Close)
+
+	return g
+}
+
+func (g *heldGateway) arrivalCount() int {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	return g.arrivals
+}
+
+func cancelHeldGenerate(model llm.Model, gateway *heldGateway) error {
+	ctx, cancel := context.WithCancel(context.Background())
+	answered := make(chan error, 1)
+	go func() {
+		_, err := model.Generate(ctx, hello())
+		answered <- err
+	}()
+
+	<-gateway.arrived
+	cancel()
+	<-gateway.ended
+	return <-answered
+}
+
 func hello() llm.GenerateRequest {
 	return llm.GenerateRequest{Messages: []llm.Message{{Role: "user", Content: "Say hello."}}}
 }
@@ -136,6 +191,17 @@ func TestConnect(t *testing.T) {
 			require.ErrorContains(t, err, "no API key for the Anthropic API")
 			require.Nil(t, model)
 		})
+
+		t.Run("a cancel of the context of Generate ends the request at the provider and sends it once", func(t *testing.T) {
+			gateway := newHeldGateway(t)
+			model, err := provider.Connect(context.Background(), config.Config{Provider: config.ProviderAnthropic, Model: "claude-opus-5-5", Endpoint: gateway.server.URL, APIKey: "anthropic-api-key"})
+			require.NoError(t, err)
+
+			err = cancelHeldGenerate(model, gateway)
+
+			require.True(t, errors.Is(err, context.Canceled), "the answer of a cancelled Generate must be context.Canceled, got %v", err)
+			require.Equal(t, 1, gateway.arrivalCount())
+		})
 	})
 
 	t.Run("openai", func(t *testing.T) {
@@ -179,6 +245,17 @@ func TestConnect(t *testing.T) {
 
 			require.ErrorContains(t, err, "no model for the OpenAI-compatible API")
 			require.Nil(t, model)
+		})
+
+		t.Run("a cancel of the context of Generate ends the request at the provider and sends it once", func(t *testing.T) {
+			gateway := newHeldGateway(t)
+			model, err := provider.Connect(context.Background(), config.Config{Provider: config.ProviderOpenAI, Model: "llama3.1", Endpoint: gateway.server.URL + "/v1"})
+			require.NoError(t, err)
+
+			err = cancelHeldGenerate(model, gateway)
+
+			require.True(t, errors.Is(err, context.Canceled), "the answer of a cancelled Generate must be context.Canceled, got %v", err)
+			require.Equal(t, 1, gateway.arrivalCount())
 		})
 	})
 }

@@ -157,11 +157,11 @@ sends the request once and does not send it again after the cancel. This is the 
 the app: the page cancels the binding call, Wails cancels the context, and the adapter ends the request.
 
 **Acceptance Criteria:**
-- [ ] For `anthropic` and for `openai`, a gateway that holds the request until its context ends sees that
+- [x] For `anthropic` and for `openai`, a gateway that holds the request until its context ends sees that
   context end after the test cancels the context of `Generate`, and `Generate` answers an error for which
   `errors.Is` with `context.Canceled` is true.
-- [ ] For each provider, the gateway counts exactly one request.
-- [ ] The leaves wait on the arrival of the request at the gateway and on the end of its context, never on a
+- [x] For each provider, the gateway counts exactly one request.
+- [x] The leaves wait on the arrival of the request at the gateway and on the end of its context, never on a
   clock and never on a sleep.
 
 **Affected Files/Modules:**

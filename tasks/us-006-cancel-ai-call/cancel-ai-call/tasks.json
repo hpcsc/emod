@@ -5,7 +5,7 @@
   "tasks": [
     {
       "n": 1,
-      "done": false,
+      "done": true,
       "title": "Pin that a cancelled model call ends its request at the provider",
       "language": "Go",
       "testable": true,
