@@ -1,0 +1,137 @@
+{
+  "story": "The ask mode of the AI panel answers a question with a link to the node of each element that the answer names",
+  "story_id": "desktop-ai-panel/US-007",
+  "tasks_file": "tasks/us-007-ask-about-the-model/ask-mode/tasks.md",
+  "tasks": [
+    {
+      "n": 1,
+      "done": false,
+      "title": "Ask a question in the ask mode of the chat",
+      "language": "JavaScript",
+      "testable": true,
+      "certainty": "medium",
+      "blast_radius": "high",
+      "patterns_to_follow": [
+        "internal/frontend/desktop/ai-chat.js:144-200",
+        "internal/frontend/desktop/ai-chat.js:209-222",
+        "internal/frontend/desktop/ai-chat.js:278-332",
+        "internal/frontend/desktop/ai-chat.js:383-390",
+        "internal/frontend/desktop/ai-chat.js:508-540",
+        "internal/frontend/tests/ai-chat.test.js:1-181",
+        "internal/frontend/tests/ai-chat.test.js:418-686",
+        "internal/frontend/tests/ai-chat.test.js:1681-1796",
+        "internal/desktop/binding_names_test.go:248-305",
+        "tasks/learnings.md:2112-2117",
+        "tasks/learnings.md:2168-2173",
+        "tasks/learnings.md:911-916"
+      ],
+      "depends_on": [],
+      "affected_files": [
+        "internal/frontend/desktop/ai-chat.js",
+        "internal/frontend/tests/ai-chat.test.js",
+        "internal/desktop/binding_names_test.go"
+      ]
+    },
+    {
+      "n": 2,
+      "done": false,
+      "title": "Select the node of an element with a click on its name in an answer",
+      "language": "JavaScript",
+      "testable": true,
+      "certainty": "medium",
+      "blast_radius": "low",
+      "patterns_to_follow": [
+        "internal/frontend/static/viewer.js:146-149",
+        "internal/frontend/static/model.js:264-275",
+        "internal/frontend/static/ui.js:149-157",
+        "internal/frontend/desktop/ai-chat.js:361-365",
+        "internal/frontend/desktop/ai-chat.js:604-609",
+        "task:1",
+        "tasks/learnings.md:2098-2103",
+        "tasks/learnings.md:2210-2215",
+        "tasks/learnings.md:2238-2243",
+        "tasks/learnings.md:2182-2187"
+      ],
+      "depends_on": [1],
+      "affected_files": [
+        "internal/frontend/desktop/ai-chat.js",
+        "internal/frontend/tests/ai-chat.test.js"
+      ]
+    },
+    {
+      "n": 3,
+      "done": false,
+      "title": "Mark each name of an answer that the model does not declare",
+      "language": "JavaScript",
+      "testable": true,
+      "certainty": "high",
+      "blast_radius": "low",
+      "patterns_to_follow": [
+        "internal/frontend/desktop/ai-chat.js:551-565",
+        "internal/frontend/desktop/ai-chat.js:94-97",
+        "task:2"
+      ],
+      "depends_on": [1],
+      "affected_files": [
+        "internal/frontend/desktop/ai-chat.js",
+        "internal/frontend/tests/ai-chat.test.js"
+      ]
+    },
+    {
+      "n": 4,
+      "done": false,
+      "title": "Send a question from the AI panel to `AIService.Ask`",
+      "language": "JavaScript",
+      "testable": true,
+      "certainty": "high",
+      "blast_radius": "high",
+      "patterns_to_follow": [
+        "internal/frontend/desktop/platform.desktop.js:565-581",
+        "internal/frontend/desktop/platform.desktop.js:604-614",
+        "internal/frontend/desktop/ai-panel.js:85-131",
+        "internal/frontend/tests/bindings-stub.js:105-153",
+        "internal/frontend/tests/platform.desktop.test.js:1583-1862",
+        "internal/frontend/tests/ai-panel.test.js:53-75",
+        "internal/frontend/tests/ai-panel.test.js:511-714",
+        "internal/desktop/binding_names_test.go:297-305",
+        "internal/desktop/cancellable_calls_test.go:16-34",
+        "tasks/learnings.md:1904-1909",
+        "tasks/learnings.md:1945-1950",
+        "tasks/learnings.md:2092-2097",
+        "tasks/learnings.md:2133-2138",
+        "tasks/learnings.md:2196-2201"
+      ],
+      "depends_on": [1, 2, 3],
+      "affected_files": [
+        "internal/frontend/desktop/platform.desktop.js",
+        "internal/frontend/desktop/ai-panel.js",
+        "internal/frontend/tests/platform.desktop.test.js",
+        "internal/frontend/tests/ai-panel.test.js",
+        "internal/frontend/tests/bindings-stub.js",
+        "internal/desktop/binding_names_test.go"
+      ]
+    },
+    {
+      "n": 5,
+      "done": false,
+      "title": "Describe the ask mode in the AI guide",
+      "language": "Markdown",
+      "testable": true,
+      "certainty": "high",
+      "blast_radius": "low",
+      "patterns_to_follow": [
+        "internal/desktop/ai_guide_test.go:13-107",
+        "site/content/docs/ai.md:287-347",
+        "site/content/docs/ai.md:369-388",
+        "tasks/learnings.md:2203-2208",
+        "tasks/learnings.md:1132-1137"
+      ],
+      "depends_on": [4],
+      "affected_files": [
+        "site/content/docs/ai.md",
+        "internal/desktop/ai_guide_test.go"
+      ]
+    }
+  ],
+  "design_file": "tasks/us-007-ask-about-the-model/ask-mode/design.yaml"
+}

@@ -1,0 +1,93 @@
+design: planned
+# Time: AIService.Ask adds a deadline of 5 minutes to the context of the call. Its tests run in
+# testing/synctest with llm.NewUnresponsive(), which waits on the context and on no network, so the design
+# names no clock (tasks/learnings.md:1917-1922).
+types:
+  - name: Request
+    package: internal/ai/ask   # ask.go
+    change: new
+    does: holds a question about a model, and the model source it is about
+    owns:
+      - the filename names the diagnostics and the JSON export of the source; the source is the text of the source panel as the page sent it
+    fields: [Question, Source, Filename]
+  - name: Answer
+    package: internal/ai/ask   # ask.go
+    change: new
+    does: the answer of a model to a question, cut into parts in order
+    owns:
+      - joined, the texts of the parts give the text of the model with each citation replaced by the name it cites
+      - Usage holds the tokens of the model call, also when the call fails
+    fields: [Parts, Usage]
+  - name: Part
+    package: internal/ai/ask   # ask.go
+    change: new
+    does: one run of the text of an answer, or one element that the answer cites
+    owns:
+      - a part holds an element for a citation of a kind of query.TraceKinds, and for the name of an element of the model that the text holds as a whole word outside a citation
+      - a citation resolves to the element of its kind and name when the model declares it, else to the element that the model declares with that name, the first in the order of query.Elements, else to an element that is not in the model
+      - InModel is true only when query.Elements holds the element; a text part has no element and InModel false
+      - a citation of a kind outside query.TraceKinds, and a citation that does not close, stay text as the model wrote them
+    fields: [Text, Element, InModel]
+  - name: AIService
+    package: internal/desktop   # ai_service.go
+    change: changed
+    does: 'answers the page of the desktop app about the AI configuration and the AI calls, with the {"error": "..."} envelope of ModelService'
+    owns:
+      - Ask resolves the configuration at each call from the same sources as Edit, and refuses a provider that needs an API key and has none
+      - Ask refuses an empty question, an empty source and an unknown key of the request before any model call
+      - Ask stops a question that has not ended after 5 minutes, and a question whose context ends
+      - Ask connects through the connection that NewAIService wraps, so no answer holds the API key
+      - Ask sends no report to the AIProgressListener
+    methods: [Ask]
+  - name: askRequest
+    package: internal/desktop   # ai_service.go
+    change: new
+    does: holds the question, the model source and the file name that the page sends to Ask
+    owns:
+      - its keys are question, source and filename; a request with another key is refused
+    fields: [Question, Source, Filename]
+  - name: answer
+    package: internal/desktop   # ai_service.go
+    change: new
+    does: the answer of Ask that the page decodes
+    owns:
+      - parts is a list, never null; usage is the usage type of Edit
+      - each key is tagged with no option, so TestServiceWireKeys reads it
+    fields: [Parts, Usage]
+  - name: answerPart
+    package: internal/desktop   # ai_service.go
+    change: new
+    does: one part of the answer of Ask that the page decodes
+    owns:
+      - a text part answers an empty kind and name and in_model false
+      - kind is a kind of query.TraceKinds, as node:select in the viewer reads it
+    fields: [Text, Kind, Name, InModel]
+functions:
+  - query.Elements(model *ast.Model) []query.Element   # internal/query/trace.go; each kind and name that query.Trace resolves, once, in the order of the trace graph; no context, slice or aggregate
+  - ask.Question(ctx context.Context, model llm.Model, effort llm.Effort, request ask.Request) (ask.Answer, error)   # internal/ai/ask/ask.go; one model call; the facts of each name of the question are the answers of query.References (for a kind of query.ReferenceKinds) and query.Trace downstream and upstream, as emod references and emod trace print them with --format json
+  - (s *AIService) Ask(ctx context.Context, request string) string   # internal/desktop/ai_service.go; the binding in the page is Ask(request)
+words:
+  - concept: the words that a person types to ask about the model, in the ask mode of the AI panel
+    word: question
+    not: [query, prompt, instruction]   # query is internal/query; instruction is the text of a change; a prompt is what goes to the model
+  - concept: what the model writes for a question, cut into parts
+    word: answer
+    not: [reply, response, result]   # llm.Response is the text of the provider before the cut
+  - concept: one exact answer of internal/query for a name of a question, which the prompt gives the model
+    word: fact
+    not: [context, evidence, grounding]   # context is an element of emod; grounding is internal/ai/grounding
+  - concept: one run of the text of an answer, or one element that the answer cites
+    word: part
+    not: [segment, chunk, span, token]   # tokens count the usage of a call
+  - concept: the fixed form in which the model writes the kind and the name of an element in its answer
+    word: citation
+    not: [mark, tag, link, reference]   # mark is the "not in the model" of the panel and the marks of the diagram; tag is a DCB tag; link is what the panel shows; reference is query.Reference
+  - concept: an element of an answer that the model declares
+    word: in the model
+    not: [known, valid, exists]   # the words of the story: "not in the model"
+dependencies:
+  - internal/ai/ask -> internal/query
+  - internal/ai/ask -> internal/oracle
+  - internal/ai/ask -> internal/pipeline
+  - internal/ai/ask -> internal/llm
+  - internal/desktop -> internal/ai/ask

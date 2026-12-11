@@ -1,0 +1,21 @@
+design: planned
+types: []   # no Go type changes; AIService.Ask and its wire types askRequest, answer and answerPart are in internal/desktop/ai_service.go already. The Go files are tests. Nothing waits on a clock: a question waits on its binding call, and Cancel is a gesture.
+functions:
+  - "AIChat.mount(container, store, edit, setUndoAvailable, ask) returns { showAttempt, undo }"   # internal/frontend/desktop/ai-chat.js, changed; ask(request, signal) answers the decoded answer of AIService.Ask; the chat mounts in the change mode, with a control that switches to the ask mode; in the ask mode a Send starts ask through runCall with { question, source, filename }
+  - "answerView(answer)"   # ai-chat.js, new, private; the view of an answer: its parts in order under a heading; a text part as text, a part in the model as a link that emits node:select, a part not in the model as its name and the mark not in the model; the line that the model gave no answer for no part
+  - "AIPanel.mount(store, service)"   # internal/frontend/desktop/ai-panel.js, changed; service gains ask(request, signal); the ask that the chat gets asks service.status() first, sends nothing after an abort during the Status, refuses when AI is not configured, marks the call as sent, and adds the tokens of the answer to the session
+  - "aiPanelService.ask(request, signal)"   # internal/frontend/desktop/platform.desktop.js, new; AIService.Ask with the JSON of the request through cancelOnAbort and answerOf
+words:
+  - concept: the mode of the chat in which a Send asks a question about the model, and the answer changes no text
+    word: ask mode
+    not: [question mode, query mode, chat mode]   # the words of the story and the proposal
+  - concept: the mode of the chat in which a Send asks for a change by instruction; the chat starts in it
+    word: change mode
+    not: [edit mode, instruction mode]   # edit is the name of the call and of a diagram edit; a local named change reads as a field of a change in TestServiceWireKeys
+  - concept: the name of an element in an answer that selects its node on the diagram at a click
+    word: link
+    not: [anchor, reference, citation]   # reference is query.Reference; citation is the form in which the model writes the element in its answer
+  - concept: the text that the chat shows after a name that the model does not declare
+    word: not in the model
+    not: [unknown, missing, undeclared]   # the words of the story
+dependencies: []

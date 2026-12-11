@@ -1,0 +1,105 @@
+{
+  "story": "AIService.Ask answers a question about the model from the exact queries of each name that the question holds",
+  "story_id": "desktop-ai-panel/US-007",
+  "tasks_file": "tasks/us-007-ask-about-the-model/ask-service/tasks.md",
+  "tasks": [
+    {
+      "n": 1,
+      "done": false,
+      "title": "List each element that the model declares, of the kinds that a trace starts from",
+      "language": "Go",
+      "testable": true,
+      "certainty": "high",
+      "blast_radius": "low",
+      "patterns_to_follow": [
+        "internal/query/trace.go:148-230",
+        "internal/query/trace.go:305-349",
+        "internal/query/trace_test.go:13-121",
+        "internal/query/trace_test.go:408-500",
+        "internal/query/references_test.go:575-619"
+      ],
+      "depends_on": [],
+      "affected_files": [
+        "internal/query/trace.go",
+        "internal/query/trace_test.go"
+      ]
+    },
+    {
+      "n": 2,
+      "done": false,
+      "title": "Answer a question from the exact facts of each name that it holds",
+      "language": "Go",
+      "testable": true,
+      "certainty": "medium",
+      "blast_radius": "high",
+      "patterns_to_follow": [
+        "internal/ai/edit/edit.go:60-108",
+        "internal/ai/edit/edit_test.go:1-53",
+        "internal/ai/edit/edit_test.go:325-413",
+        "internal/ai/edit/edit_test.go:468-479",
+        "internal/ai/edit/changes_test.go:242-250",
+        "internal/cli/references.go:51-62",
+        "internal/cli/trace.go:45-62",
+        "tasks/learnings.md:1415-1420",
+        "tasks/learnings.md:2119-2124"
+      ],
+      "depends_on": [1],
+      "affected_files": [
+        "internal/ai/ask/ask.go",
+        "internal/ai/ask/ask_test.go"
+      ]
+    },
+    {
+      "n": 3,
+      "done": false,
+      "title": "Cut an answer into its text and the elements that it cites",
+      "language": "Go",
+      "testable": true,
+      "certainty": "medium",
+      "blast_radius": "low",
+      "patterns_to_follow": [
+        "internal/llm/repair/repair.go:116-133",
+        "internal/llm/repair/repair.go:25-28",
+        "task:1",
+        "task:2",
+        "tasks/learnings.md:2064-2069",
+        "tasks/learnings.md:1415-1420"
+      ],
+      "depends_on": [1, 2],
+      "affected_files": [
+        "internal/ai/ask/ask.go",
+        "internal/ai/ask/ask_test.go"
+      ]
+    },
+    {
+      "n": 4,
+      "done": false,
+      "title": "Answer a question through `AIService.Ask`",
+      "language": "Go",
+      "testable": true,
+      "certainty": "high",
+      "blast_radius": "high",
+      "patterns_to_follow": [
+        "internal/desktop/ai_service.go:182-244",
+        "internal/desktop/ai_service.go:298-316",
+        "internal/desktop/ai_service.go:488-523",
+        "internal/desktop/ai_service_test.go:903-950",
+        "internal/desktop/ai_service_test.go:1206-1265",
+        "internal/desktop/ai_service_test.go:2020-2140",
+        "internal/desktop/cancellable_calls_test.go:16-21",
+        "internal/desktop/binding_names_test.go:318-327",
+        "tasks/learnings.md:1911-1916",
+        "tasks/learnings.md:1917-1922",
+        "tasks/learnings.md:1924-1929",
+        "tasks/learnings.md:1966-1971"
+      ],
+      "depends_on": [3],
+      "affected_files": [
+        "internal/desktop/ai_service.go",
+        "internal/desktop/ai_service_test.go",
+        "internal/desktop/cancellable_calls_test.go"
+      ]
+    }
+  ],
+  "design_file": "tasks/us-007-ask-about-the-model/ask-service/design.yaml"
+}
