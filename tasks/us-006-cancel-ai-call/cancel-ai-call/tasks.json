@@ -115,7 +115,7 @@
     },
     {
       "n": 5,
-      "done": false,
+      "done": true,
       "title": "Describe Cancel in the AI guide",
       "language": "Markdown",
       "testable": true,

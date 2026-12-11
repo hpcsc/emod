@@ -397,11 +397,11 @@ session. The section "Set up AI in the desktop app" says that Cancel stops a Che
 close of the dialog stops it too.
 
 **Acceptance Criteria:**
-- [ ] `TestAIGuide` fails when the guide or `ai-chat.js` stops quoting Cancel, or the line that says that the
+- [x] `TestAIGuide` fails when the guide or `ai-chat.js` stops quoting Cancel, or the line that says that the
   call stopped.
-- [ ] `TestAIGuide` fails when the guide or `ai-settings.js` stops quoting the line that says that the check
+- [x] `TestAIGuide` fails when the guide or `ai-settings.js` stops quoting the line that says that the check
   stopped.
-- [ ] `TestAIGuide` fails when the guide stops saying that Escape in the panel stops the call.
+- [x] `TestAIGuide` fails when the guide stops saying that Escape in the panel stops the call.
 
 **Affected Files/Modules:**
 - `site/content/docs/ai.md` — Cancel in "Change the model with an instruction" and in "Set up AI in the

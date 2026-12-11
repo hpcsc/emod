@@ -37,6 +37,33 @@ func TestAIGuide(t *testing.T) {
 		}
 	})
 
+	t.Run("quotes Cancel and the line of a stopped call in the section on a change by instruction, as the AI panel writes them", func(t *testing.T) {
+		section := sectionOf(t, wordsOf(t, "../../site/content/docs/ai.md"), "## Change the model with an instruction", "### Undo an accepted change")
+		chat := wordsOf(t, "../frontend/desktop/ai-chat.js")
+
+		for _, label := range []string{"Cancel", "The call stopped. The model did not change."} {
+			require.True(t, strings.Contains(chat, label), "the AI panel no longer shows %q, a label that the AI guide quotes", label)
+			require.True(t, strings.Contains(section, label), "the section on a change by instruction does not quote %q, a label that the AI panel shows", label)
+		}
+	})
+
+	t.Run("says in the section on a change by instruction that Escape in the AI panel stops the call that runs", func(t *testing.T) {
+		section := sectionOf(t, wordsOf(t, "../../site/content/docs/ai.md"), "## Change the model with an instruction", "### Undo an accepted change")
+
+		require.True(t, strings.Contains(section, "Escape in the AI panel stops the call"),
+			"the section on a change by instruction must say that Escape in the AI panel stops the call that runs")
+	})
+
+	t.Run("quotes Cancel and the line of a stopped check in the section on the settings dialog, as the dialog writes them", func(t *testing.T) {
+		section := sectionOf(t, wordsOf(t, "../../site/content/docs/ai.md"), "## Set up AI in the desktop app", "### The API key field")
+		dialog := wordsOf(t, "../frontend/desktop/ai-settings.js")
+
+		for _, label := range []string{"Cancel", "The check stopped."} {
+			require.True(t, strings.Contains(dialog, label), "the settings dialog no longer shows %q, a label that the AI guide quotes", label)
+			require.True(t, strings.Contains(section, label), "the section on the settings dialog does not quote %q, a label that the dialog shows", label)
+		}
+	})
+
 	t.Run("says that the AI never writes the file, and what a change by instruction sends to the host", func(t *testing.T) {
 		guide := wordsOf(t, "../../site/content/docs/ai.md")
 		_, leaves, found := strings.Cut(guide, "## Data that leaves your machine")
@@ -57,6 +84,17 @@ func TestAIGuide(t *testing.T) {
 		require.True(t, strings.Contains(guide, "Undo never writes the file: **File ▸ Save** writes it"),
 			"the AI guide must say that File ▸ Save writes the file and Undo never does")
 	})
+}
+
+func sectionOf(t *testing.T, guide, heading, nextHeading string) string {
+	t.Helper()
+
+	_, after, found := strings.Cut(guide, heading)
+	require.True(t, found, "the AI guide must have the section %q", heading)
+	section, _, found := strings.Cut(after, nextHeading)
+	require.True(t, found, "the AI guide must have %q after %q", nextHeading, heading)
+
+	return section
 }
 
 func wordsOf(t *testing.T, path string) string {

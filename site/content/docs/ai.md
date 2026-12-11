@@ -221,6 +221,9 @@ sources and in the same order as `emod ai status`.
 - **Check** sends one small request with the values of the dialog, also before you save them. The dialog
   shows the answer of the model and its tokens, or the error of the provider. Check changes no field and
   writes no file.
+- While a check runs, the dialog shows **Cancel**. Cancel stops the check and its request to the provider,
+  and the dialog says `The check stopped.` **Check** works again at once. A close of the dialog also stops
+  the check: **Close**, Escape, or a Save that writes the file.
 - **Save** writes the settings to `~/.config/emod/config` with mode `0600`, so that only you can read the
   file. It keeps the other lines of the file and its comments. When the configuration refuses a value, for
   example an unknown provider, the dialog shows the reason and the file does not change.
@@ -300,6 +303,12 @@ attempt 1 of 4: adds 1 finding
 Line 9 · warning · command-past-tense: command "PaymentProcessed" appears to be past tense; commands should use imperative form (e.g. PlaceOrder, not OrderPlaced)
 attempt 2 of 4: passes the check
 ```
+
+While a call runs, the panel shows **Cancel**. Cancel stops the call and its request to the provider.
+Escape in the AI panel stops the call too. The panel then says
+`The call stopped. The model did not change.`, and **Send** works again at once. Nothing in the model
+changes, and the panel shows no result. The tokens of a stopped call do not count in the tokens of the
+session, because the app gets no answer for a stopped call.
 
 The lines stay above the result until the next Send. The result has four parts:
 
