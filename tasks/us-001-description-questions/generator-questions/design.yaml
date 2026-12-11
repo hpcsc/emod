@@ -1,0 +1,69 @@
+design: planned
+# Time: nothing new waits. generate.Questions makes one model call and reads no clock. The leaf of a cancel runs
+# in testing/synctest with llm.NewUnresponsive, as the cancel leaves of internal/desktop do, so no test waits on
+# a real clock and the design names no clock.
+types:
+  - name: Questionnaire
+    package: internal/ai/generate   # questions.go
+    change: new
+    does: holds the questions that the model asked about one description, with the tokens of the call
+    owns:
+      - its questions are numbered from 1 in the order of the answer of the model
+      - an answer with no question gives an empty list of questions, not a missing one
+      - a call that fails, a call that the caller cancels and an answer that breaks the form of the questions give no questions and the tokens of the call
+    fields: [Questions, Usage]
+  - name: Question
+    package: internal/ai/generate   # questions.go
+    change: new
+    does: asks about one gap of a description that changes the structure of the model
+    owns:
+      - its topic is one of actors, outcomes, boundaries, order, failures, external-systems and consistency
+      - it has a text that is not blank and at most four choices
+    fields: [Number, Topic, Text, Choices]
+  - name: Choice
+    package: internal/ai/generate   # questions.go
+    change: new
+    does: holds one of the answers that a question offers, with its letter
+    owns:
+      - the choices of a question have the letters A, B, C and D in order
+      - its text is not blank
+    fields: [Letter, Text]
+  - name: questionsOutput
+    package: internal/ai/generate   # questions.go
+    change: new
+    does: holds the answer of the model as the schema of the request states it, before the check of the form
+    owns:
+      - it has the one key questions; each question has the keys topic, text and choices and no other key
+    fields: [Questions]
+functions:
+  - generate.Questions(ctx context.Context, model llm.Model, description string) (generate.Questionnaire, error)   # internal/ai/generate/questions.go; new; one call at effort medium, with the instructions as the system prompt, the description as the one user turn and the schema of the questions; numbers the questions, letters the choices and gives the tokens of the call
+# The seven topics are one unexported list, and the limits of seven questions and four choices are unexported
+# constants. The system prompt, the topic enum of the schema and the check of the form read them, so the three
+# cannot drift apart. No topic is exported: no caller outside the package compares a topic.
+words:
+  - concept: the prose about the domain that the facilitator writes, from which the questions come
+    word: description
+    not: [prompt, notes, input, brief]   # brief is the DCB brief of internal/ai/dcb. description also names the one sentence on a slice of emod; the prompt of the draft must tell the two apart
+  - concept: one gap of the description that the model asks the group to settle before the draft
+    word: question
+    not: [gap, query, prompt]   # query is internal/query. ask.Request.Question is a question that a user asks about a model; the story uses the same word for the questions of the generator
+  - concept: the questions of one call, with the tokens of the call
+    word: questionnaire
+    not: [interview, survey, questions result]
+  - concept: one of up to four answers that a question offers, picked by its letter
+    word: choice
+    not: [option, alternative, answer]   # Option is the functional option type of edit, repair, both adapters and diagram; answer is what the user gives
+  - concept: the letter A, B, C or D of a choice, in the order of the choices
+    word: letter
+    not: [key, label, id]
+  - concept: the position of a question from 1, in the order of the answer of the model
+    word: number
+    not: [index, id, position]
+  - concept: the kind of gap that a question asks about, one of seven
+    word: topic
+    not: [category, kind, type]   # kind is query.Kind
+  - concept: the JSON Schema that GenerateRequest.Schema carries, which the providers use for structured output
+    word: schema
+    not: [format, shape, contract]
+dependencies:
+  - internal/ai/generate -> internal/llm

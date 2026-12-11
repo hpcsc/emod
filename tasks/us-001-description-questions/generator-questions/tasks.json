@@ -1,0 +1,74 @@
+{
+  "story": "The generator asks the questions that a description leaves open",
+  "story_id": "model-from-conversation/US-001",
+  "tasks_file": "tasks/us-001-description-questions/generator-questions/tasks.md",
+  "tasks": [
+    {
+      "n": 1,
+      "done": false,
+      "title": "Ask the model for the questions of a description",
+      "language": "Go",
+      "testable": true,
+      "certainty": "high",
+      "blast_radius": "low",
+      "patterns_to_follow": [
+        "internal/ai/ask/ask.go:20-22",
+        "internal/ai/ask/ask.go:51-67",
+        "internal/ai/ask/ask_test.go:45-56",
+        "internal/ai/ask/ask_test.go:267-305",
+        "internal/desktop/ai_service_test.go:854-870",
+        "internal/llm/fake.go",
+        "tasks/learnings.md:1415-1420",
+        "tasks/learnings.md:1917-1922",
+        "tasks/learnings.md:418-421"
+      ],
+      "depends_on": [],
+      "affected_files": [
+        "internal/ai/generate/questions.go",
+        "internal/ai/generate/questions_test.go"
+      ]
+    },
+    {
+      "n": 2,
+      "done": false,
+      "title": "Refuse an answer that breaks the form of the questions",
+      "language": "Go",
+      "testable": true,
+      "certainty": "high",
+      "blast_radius": "low",
+      "patterns_to_follow": [
+        "internal/desktop/ai_service.go:327-346",
+        "internal/llm/schema/output.go:42-52",
+        "internal/ai/ask/ask_test.go:296-305",
+        "task:1"
+      ],
+      "depends_on": [1],
+      "affected_files": [
+        "internal/ai/generate/questions.go",
+        "internal/ai/generate/questions_test.go"
+      ]
+    },
+    {
+      "n": 3,
+      "done": false,
+      "title": "Send the form of the questions as a schema that both providers accept",
+      "language": "Go",
+      "testable": true,
+      "certainty": "medium",
+      "blast_radius": "low",
+      "patterns_to_follow": [
+        "internal/llm/anthropic/adapter_test.go:246-256",
+        "internal/llm/anthropic/adapter.go:107-131",
+        "internal/llm/openai/adapter.go:88-120",
+        "internal/llm/schema/output.go:16-52",
+        "task:2"
+      ],
+      "depends_on": [2],
+      "affected_files": [
+        "internal/ai/generate/questions.go",
+        "internal/ai/generate/questions_test.go"
+      ]
+    }
+  ],
+  "design_file": "tasks/us-001-description-questions/generator-questions/design.yaml"
+}
