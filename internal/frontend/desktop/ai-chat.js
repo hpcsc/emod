@@ -94,10 +94,19 @@ const STYLE = `
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
-.ai-chat-answer a {
+.ai-chat .ai-chat-answer button {
+  display: inline;
+  padding: 0;
+  border: none;
+  border-radius: 0;
+  background: none;
   color: #0b5cad;
+  font: inherit;
   text-decoration: underline;
   cursor: pointer;
+}
+.ai-chat .ai-chat-answer button:hover:enabled {
+  background: none;
 }
 .ai-chat-not-in-model {
   color: #9a4d00;
@@ -664,9 +673,8 @@ function partView(part, selectElement) {
     return element('span', { className: 'ai-chat-not-in-model', textContent: part.name + ' (not in the model)' });
   }
 
-  const link = element('a', { href: '#', textContent: part.name });
-  link.addEventListener('click', function(event) {
-    event.preventDefault();
+  const link = element('button', { type: 'button', textContent: part.name });
+  link.addEventListener('click', function() {
     selectElement(part);
   });
 

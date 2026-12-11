@@ -1885,7 +1885,7 @@ describe('a Send in the AI panel', () => {
     function shownAnswer() {
       return {
         lines: chatLines(),
-        links: [...document.querySelectorAll('aside a[href]')].map((link) => link.textContent),
+        links: [...document.querySelectorAll('aside p button')].map((link) => link.textContent),
       };
     }
 

@@ -2126,7 +2126,7 @@ describe('the chat of the AI panel', () => {
     }
 
     function links() {
-      return [...chatIn().querySelectorAll('a[href]')];
+      return [...chatIn().querySelectorAll('p button')];
     }
 
     function link(name) {
@@ -2272,7 +2272,7 @@ describe('the chat of the AI panel', () => {
         expect({ headings: headings(), lines: chatLines(), buttons: buttonNames() }).toEqual({
           headings: ['Answer'],
           lines: [ROOM_HELD_ANSWER_TEXT],
-          buttons: ['Send'],
+          buttons: ['Send', 'HoldRoom', 'RoomHeld'],
         });
       });
 
@@ -2497,8 +2497,8 @@ describe('the chat of the AI panel', () => {
       }
 
       function pressEnterOn(target) {
-        // jsdom has no default action for a key, and a browser clicks a focused link or button on Enter.
-        if (target.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true })) && target.matches('a[href], button')) {
+        // jsdom has no default action for a key, and a browser clicks a focused button on Enter.
+        if (target.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true })) && target.matches('button')) {
           target.click();
         }
       }
@@ -2603,7 +2603,7 @@ describe('the chat of the AI panel', () => {
         expect({ beforeSend: beforeSend, afterSend: cannotSelectLines() }).toEqual({ beforeSend: [expect.stringMatching(/HoldExtendedOnce/)], afterSend: [] });
       });
 
-      it('a click on a link emits no ai:apply, calls neither the edit nor the ask function, leaves the source panel as it was, and does not follow the link', async () => {
+      it('a click on a link emits no ai:apply, calls neither the edit nor the ask function, and leaves the source panel as it was', async () => {
         const store = drawnHotelStore();
         viewerStandIn();
         const edited = recordingEdit(hotelProposal());
@@ -2613,12 +2613,11 @@ describe('the chat of the AI panel', () => {
         sendButton().click();
         await flush();
 
-        const followed = link('RoomHeld').dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
+        link('RoomHeld').click();
         link('HoldRoom').click();
         await flush();
 
-        expect({ followed: followed, applies: applies, edits: edited.requests.length, questions: asked.requests.length, source: store.dom.sourceInput.value }).toEqual({
-          followed: false,
+        expect({ applies: applies, edits: edited.requests.length, questions: asked.requests.length, source: store.dom.sourceInput.value }).toEqual({
           applies: [],
           edits: 0,
           questions: 1,
@@ -2626,16 +2625,16 @@ describe('the chat of the AI panel', () => {
         });
       });
 
-      it('a link is in the tab order, and Enter on it selects as a click does', async () => {
+      it('a link is a button, which Tab reaches by the rule of Send in WebKit, and Enter on it selects as a click does', async () => {
         const store = drawnHotelStore();
         const selects = viewerStandIn();
         await askFor(ROOM_HELD_ANSWER, store);
 
-        const tabIndex = link('RoomHeld').tabIndex;
+        const control = { tag: link('RoomHeld').tagName, type: link('RoomHeld').type, tabIndex: link('RoomHeld').tabIndex };
         pressEnterOn(link('RoomHeld'));
 
-        expect({ tabIndex: tabIndex, selects: selects.map((event) => event.name), selectedNodeId: store.interaction.selectedNodeId }).toEqual({
-          tabIndex: 0,
+        expect({ control: control, selects: selects.map((event) => event.name), selectedNodeId: store.interaction.selectedNodeId }).toEqual({
+          control: { tag: 'BUTTON', type: 'button', tabIndex: 0 },
           selects: ['RoomHeld'],
           selectedNodeId: ROOM_HELD.id,
         });
