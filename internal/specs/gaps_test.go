@@ -3,6 +3,9 @@
 package specs_test
 
 import (
+	"os"
+	"path/filepath"
+	"slices"
 	"testing"
 
 	"github.com/stretchr/testify/require"
@@ -1310,6 +1313,286 @@ context "Lending" {
 			}, givenOutsideBoundary(model))
 		})
 	})
+
+	t.Run("agreement with the lint rules", func(t *testing.T) {
+		t.Run("each finding of the rejection rules belongs to a gap, and each finding of a gap is one that the rules report, on each model of the repository", func(t *testing.T) {
+			checked := make(map[string]int)
+			for _, model := range repositoryModels(t) {
+				t.Run(model.name, func(t *testing.T) {
+					require.Empty(t, disagreements(model.model, specs.Gaps(model.model)))
+				})
+				for _, finding := range linter.Lint(model.model) {
+					checked[finding.RuleName]++
+				}
+			}
+
+			for _, rule := range rejectionRules {
+				require.Positive(t, checked[rule], "no model reports %s", rule)
+			}
+		})
+
+		t.Run("the check accepts the two findings that no rejection spec can close", func(t *testing.T) {
+			model := parsed(t, `emod = 1
+
+model "Library" {
+}
+
+context "Lending" {
+  aggregate "Loan" {
+    slice "Borrow Copy" {
+      command "BorrowCopy" {
+      }
+
+      spec "borrows a copy no one holds" {
+        when = BorrowCopy
+        then = [CopyBorrowed]
+      }
+    }
+  }
+
+  aggregate "Reservation" {
+    invariants {
+      OneHoldPerCopy = "A copy is held for at most one member at one time"
+    }
+
+    slice "Review Holds" {
+      view "HoldsView" {
+      }
+    }
+  }
+}
+`, "lending.emod")
+
+			require.Equal(t, []string{
+				`lending.emod:9: [spec/no-rejection-path] command "BorrowCopy" is exercised by specs but none states a rejection`,
+				`lending.emod:21: [spec/invariant-never-exercised] invariant "OneHoldPerCopy" in aggregate "Reservation" is not referenced by any rejection`,
+			}, linesOf(linter.Lint(model)))
+			require.Empty(t, specs.Gaps(model))
+			require.Empty(t, disagreements(model, nil))
+		})
+
+		t.Run("the check names a command finding that only a gap of another slice holds", func(t *testing.T) {
+			model := parsed(t, `emod = 1
+
+model "Library Lending" {
+}
+
+context "Lending" {
+  aggregate "Loan" {
+    invariants {
+      OneCopyPerLoan = "A copy is on loan to at most one member at one time"
+    }
+
+    slice "Borrow Copy" {
+      command "BorrowCopy" {
+      }
+
+      spec "borrows a copy no one holds" {
+        when = BorrowCopy
+        then = [CopyBorrowed]
+      }
+    }
+
+    slice "Recall Copy" {
+      flow = <<-FLOW
+        command -> rejected: BorrowCopy -> OneCopyPerLoan
+      FLOW
+    }
+  }
+}
+`, "lending.emod")
+			gaps := specs.Gaps(model)
+
+			require.Equal(t, []string{
+				`no gap holds the finding lending.emod:13: [spec/no-rejection-path] command "BorrowCopy" is exercised by specs but none states a rejection`,
+			}, disagreements(model, gaps[1:]))
+		})
+
+		t.Run("the check names the finding of a gap that the gap list lacks", func(t *testing.T) {
+			model := parsed(t, test.SpecGapLibraryLending, "spec-gaps.emod")
+			gaps := specs.Gaps(model)
+
+			require.Equal(t, []string{
+				`no gap holds the finding spec-gaps.emod:42: [flow/rejection-without-spec] command "BorrowCopy" can be rejected by invariant "OneLoanPerCopy", but no spec on this slice exercises that rejection`,
+			}, disagreements(model, gaps[1:]))
+		})
+	})
+}
+
+var rejectionRules = []string{"flow/rejection-without-spec", "spec/invariant-never-exercised", "spec/no-rejection-path"}
+
+type namedModel struct {
+	name  string
+	model *ast.Model
+}
+
+// The checked-in models validate clean, so only their twins with fewer specs
+// report the rejection rules.
+func repositoryModels(t *testing.T) []namedModel {
+	t.Helper()
+
+	paths, err := filepath.Glob("../../examples/*.emod")
+	require.NoError(t, err)
+	require.NotEmpty(t, paths, "the examples folder must hold a model")
+
+	var models []namedModel
+	for _, path := range paths {
+		source, err := os.ReadFile(path)
+		require.NoError(t, err)
+		name := filepath.Base(path)
+		read := func() *ast.Model {
+			model, _ := oracle.Parse(string(source), name)
+			return model
+		}
+		models = append(models,
+			namedModel{name + " as it is", read()},
+			namedModel{name + " with no spec", test.WithoutSpecs(read())},
+			namedModel{name + " with no rejection spec", withoutRejectionSpecs(read())},
+		)
+	}
+
+	for _, fixture := range []struct{ name, source string }{
+		{"rejections.emod", test.RejectionLibraryLending},
+		{"invariants.emod", test.InvariantLibraryLending},
+		{"spec-gaps.emod", test.SpecGapLibraryLending},
+	} {
+		model, _ := oracle.Parse(fixture.source, fixture.name)
+		models = append(models,
+			namedModel{fixture.name + " as it is", model},
+			namedModel{fixture.name + " with no spec", test.WithoutSpecs(model)},
+		)
+	}
+
+	return models
+}
+
+func withoutRejectionSpecs(model *ast.Model) *ast.Model {
+	for _, slice := range model.AllSlices() {
+		slice.Specs = slices.DeleteFunc(slice.Specs, func(spec *ast.Spec) bool {
+			_, rejected := spec.Then.(*ast.ThenRejected)
+			return rejected
+		})
+	}
+
+	return model
+}
+
+func disagreements(model *ast.Model, gaps []specs.Gap) []string {
+	reported := linter.Lint(model)
+
+	var found []string
+	for _, finding := range reported {
+		if !slices.Contains(rejectionRules, finding.RuleName) || heldInPlace(model, gaps, finding) || closedByNoSpec(model, finding) {
+			continue
+		}
+		found = append(found, "no gap holds the finding "+finding.String())
+	}
+	for _, gap := range gaps {
+		for _, finding := range gap.Findings {
+			if !slices.ContainsFunc(reported, func(d *diagnostic.Entry) bool { return *d == *finding }) {
+				found = append(found, "the rules do not report the finding "+finding.String())
+			}
+		}
+	}
+
+	return found
+}
+
+func heldInPlace(model *ast.Model, gaps []specs.Gap, finding *diagnostic.Entry) bool {
+	for _, gap := range gaps {
+		if !slices.ContainsFunc(gap.Findings, func(d *diagnostic.Entry) bool { return *d == *finding }) {
+			continue
+		}
+		switch finding.RuleName {
+		case "flow/rejection-without-spec", "spec/no-rejection-path":
+			if ref, ok := sliceAt(model, finding); ok && gap.Slice == ref.Slice {
+				return true
+			}
+		case "spec/invariant-never-exercised":
+			if scope, ok := invariantScopeAt(model, finding); ok && gap.Context == scope.Context && gap.Aggregate == scope.Aggregate {
+				return true
+			}
+		}
+	}
+
+	return false
+}
+
+func closedByNoSpec(model *ast.Model, finding *diagnostic.Entry) bool {
+	switch finding.RuleName {
+	case "spec/no-rejection-path":
+		ref, _, ok := commandAt(model, finding)
+		if !ok {
+			return false
+		}
+		if ref.Aggregate != nil {
+			return len(ref.Aggregate.Invariants) == 0
+		}
+		return len(ref.Context.Invariants) == 0
+	case "spec/invariant-never-exercised":
+		scope, ok := invariantScopeAt(model, finding)
+		if !ok {
+			return false
+		}
+		for _, ref := range scope.Context.SliceRefs() {
+			if ref.Aggregate != scope.Aggregate {
+				continue
+			}
+			for _, command := range ref.Slice.Commands {
+				if command.Name != "" {
+					return false
+				}
+			}
+		}
+		return true
+	}
+
+	return false
+}
+
+func positionOf(finding *diagnostic.Entry) ast.Position {
+	return ast.Position{Filename: finding.Filename, Line: finding.Line, Column: finding.Column}
+}
+
+func sliceAt(model *ast.Model, finding *diagnostic.Entry) (ast.SliceRef, bool) {
+	for _, ref := range model.SliceRefs() {
+		if ref.Slice.NamePos.Filename == finding.Filename && ref.Slice.NamePos.Line <= finding.Line && finding.Line <= ref.Slice.ClosePos.Line {
+			return ref, true
+		}
+	}
+
+	return ast.SliceRef{}, false
+}
+
+func commandAt(model *ast.Model, finding *diagnostic.Entry) (ast.SliceRef, *ast.Command, bool) {
+	for _, ref := range model.SliceRefs() {
+		for _, command := range ref.Slice.Commands {
+			if command.NamePos == positionOf(finding) {
+				return ref, command, true
+			}
+		}
+	}
+
+	return ast.SliceRef{}, nil, false
+}
+
+func invariantScopeAt(model *ast.Model, finding *diagnostic.Entry) (ast.SliceRef, bool) {
+	for _, context := range model.Contexts {
+		for _, invariant := range context.Invariants {
+			if invariant.NamePos == positionOf(finding) {
+				return ast.SliceRef{Context: context}, true
+			}
+		}
+		for _, aggregate := range context.Aggregates {
+			for _, invariant := range aggregate.Invariants {
+				if invariant.NamePos == positionOf(finding) {
+					return ast.SliceRef{Context: context, Aggregate: aggregate}, true
+				}
+			}
+		}
+	}
+
+	return ast.SliceRef{}, false
 }
 
 const deskClaims = `emod = 1

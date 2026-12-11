@@ -133,7 +133,7 @@
     },
     {
       "n": 6,
-      "done": false,
+      "done": true,
       "title": "Hold the gap list to the findings of the three rejection rules on every model of the repository",
       "language": "Go",
       "testable": true,

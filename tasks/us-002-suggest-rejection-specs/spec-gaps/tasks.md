@@ -376,18 +376,18 @@ that each finding of the three rules that `linter.Lint` reports is a finding of 
 gap is a finding that `linter.Lint` reports.
 
 **Acceptance Criteria:**
-- [ ] The leaf reads each `.emod` file of `examples/` from the folder, each as it is, as `test.WithoutSpecs` gives
+- [x] The leaf reads each `.emod` file of `examples/` from the folder, each as it is, as `test.WithoutSpecs` gives
   it, and with only its rejection specs removed; and `test.RejectionLibraryLending`,
   `test.InvariantLibraryLending` and `test.SpecGapLibraryLending`, each as it is and with no spec.
-- [ ] For each model, each finding of `flow/rejection-without-spec` and `spec/no-rejection-path` is a finding of a
+- [x] For each model, each finding of `flow/rejection-without-spec` and `spec/no-rejection-path` is a finding of a
   gap of the slice that holds its line, and each finding of `spec/invariant-never-exercised` is a finding of a
   gap in a slice of the scope of its invariant.
-- [ ] The two exceptions, and only they, have no gap: a `spec/no-rejection-path` finding in a scope with no
+- [x] The two exceptions, and only they, have no gap: a `spec/no-rejection-path` finding in a scope with no
   invariant, and a `spec/invariant-never-exercised` finding in a scope that declares no command.
-- [ ] Each finding of each gap is, as a whole entry, a finding that `linter.Lint` reports for the same model.
-- [ ] Across the models, each of the three rules reports at least one finding that the leaf checks, and the leaf
+- [x] Each finding of each gap is, as a whole entry, a finding that `linter.Lint` reports for the same model.
+- [x] Across the models, each of the three rules reports at least one finding that the leaf checks, and the leaf
   fails when the folder yields no model.
-- [ ] Given the gaps of `test.SpecGapLibraryLending` with one gap removed, the check of the leaf fails and names
+- [x] Given the gaps of `test.SpecGapLibraryLending` with one gap removed, the check of the leaf fails and names
   the finding of that gap.
 
 **Affected Files/Modules:**
