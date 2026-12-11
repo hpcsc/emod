@@ -110,12 +110,149 @@ const membershipAggregate = `
   }
 `
 
+const readingRoom = `emod = 1
+
+model "Reading Room" {
+}
+
+context "Reading Room" {
+  mode = dcb
+
+  invariants {
+    OneReaderPerDesk = "A desk seats at most one reader at any moment"
+  }
+
+  slice "Claim Desk" {
+    command "ClaimDesk" {
+      fields {
+        memberId = required(string)
+        deskId   = required(string)
+      }
+
+      decides_on {
+        events = [DeskClaimed]
+        where  = tag(desk, deskId)
+      }
+    }
+
+    event "DeskClaimed" {
+      tags {
+        desk = deskId
+      }
+
+      fields {
+        sessionId = required(string)
+        deskId    = required(string)
+        memberId  = required(string)
+      }
+    }
+
+    flow = <<-FLOW
+      command -> event:    ClaimDesk -> DeskClaimed
+      command -> rejected: ClaimDesk -> OneReaderPerDesk
+    FLOW
+
+    spec "seats a reader at a free desk" {
+      when = ClaimDesk({ memberId = "M-1042", deskId = "D-7" })
+      then = [DeskClaimed({ sessionId = "S-1", deskId = "D-7", memberId = "M-1042" })]
+    }
+  }
+}
+`
+
+const deskUse = `emod = 1
+
+model "Reading Room" {
+}
+
+context "Reading Room" {
+  mode = dcb
+
+  invariants {
+    OneReaderPerDesk     = "A desk seats at most one reader at any moment"
+    OneReleasePerSession = "A session ends once"
+  }
+
+  slice "Use a Desk" {
+    command "ClaimDesk" {
+      fields {
+        memberId = required(string)
+        deskId   = required(string)
+      }
+
+      decides_on {
+        events = [DeskClaimed]
+        where  = tag(desk, deskId)
+      }
+    }
+
+    command "ReleaseDesk" {
+      fields {
+        sessionId = required(string)
+      }
+
+      decides_on {
+        events = [DeskReleased]
+        where  = tag(session, sessionId)
+      }
+    }
+
+    event "DeskClaimed" {
+      tags {
+        desk = deskId
+      }
+
+      fields {
+        sessionId = required(string)
+        deskId    = required(string)
+        memberId  = required(string)
+      }
+    }
+
+    event "DeskReleased" {
+      tags {
+        session = sessionId
+      }
+
+      fields {
+        sessionId  = required(string)
+        releasedAt = required(timestamp)
+      }
+    }
+
+    flow = <<-FLOW
+      command -> event:    ClaimDesk -> DeskClaimed
+      command -> event:    ReleaseDesk -> DeskReleased
+      command -> rejected: ClaimDesk -> OneReaderPerDesk
+      command -> rejected: ReleaseDesk -> OneReleasePerSession
+    FLOW
+  }
+}
+`
+
+const deskUseAnswer = `{"specs": [
+  {
+    "gap": 1,
+    "name": "refuses a desk that another reader holds",
+    "given": [{"name": "DeskClaimed", "payload": {"sessionId": "S-1", "deskId": "D-7", "memberId": "M-2207"}}],
+    "when": {"name": "ClaimDesk", "payload": {"memberId": "M-1042", "deskId": "D-7"}},
+    "then": {"rejected": "OneReaderPerDesk"}
+  },
+  {
+    "gap": 2,
+    "name": "refuses a second release of a session",
+    "given": [{"name": "DeskReleased", "payload": {"sessionId": "S-1", "releasedAt": null}}],
+    "when": {"name": "ReleaseDesk", "payload": {"sessionId": "S-1"}},
+    "then": {"rejected": "OneReleasePerSession"}
+  }
+]}`
+
 func answer(text string) llm.Response {
 	return llm.Response{Text: text, Usage: llm.Usage{InputTokens: 10, OutputTokens: 5}}
 }
 
 func request(source string, attempts int) specs.Request {
-	return specs.Request{Source: source, Filename: filename, MaxAttempts: attempts}
+	return specs.Request{Source: source, Filename: filename, MaxAttemptsPerSlice: attempts}
 }
 
 func replaced(t *testing.T, text, old, new string) string {
@@ -223,6 +360,11 @@ func TestSuggest(t *testing.T) {
 			require.True(t, slice.Converged)
 			require.Equal(t, 1, slice.Attempts)
 			require.Empty(t, slice.Diagnostics)
+			var gapInvariants []string
+			for _, gap := range slice.Gaps {
+				gapInvariants = append(gapInvariants, gap.Invariants[0].Name)
+			}
+			require.Equal(t, []string{"OneLoanPerCopy", "FiveLoansPerMember"}, gapInvariants)
 			sixthCopyHistory := &ast.SpecElement{Name: "CopyBorrowed", Payload: []*ast.PayloadField{stringField("memberId", "M-1042")}}
 			require.Equal(t, []*ast.Spec{
 				{
@@ -363,6 +505,33 @@ func TestSuggest(t *testing.T) {
 			require.Contains(t, result.Source, `spec "refuses a sixth copy to one member"`)
 		})
 
+		t.Run("a spec name with a double quote and a string with a line break converge, and the specs keep them", func(t *testing.T) {
+			quoted := replaced(t, workedExample, `"name": "refuses a copy already on loan"`, `"name": "refuses a \"borrowed\" copy"`)
+			quoted = replaced(t, quoted, `"memberId": "M-2207"`, `"memberId": "M-22\n07"`)
+			model := llm.NewFake(answer(quoted))
+
+			result, err := specs.Suggest(context.Background(), model, llm.EffortMedium, request(test.SpecGapLibraryLending, 1))
+			require.NoError(t, err)
+
+			require.True(t, result.Slices[0].Converged)
+			require.Equal(t, `refuses a "borrowed" copy`, result.Slices[0].Specs[0].Name)
+			require.Equal(t, "M-22\n07", result.Slices[0].Specs[0].Given[0].Payload[0].Value)
+		})
+
+		t.Run("a slice with gaps of two commands takes each command and each event of either boundary, and converges with a spec for each", func(t *testing.T) {
+			model := llm.NewFake(answer(deskUseAnswer))
+
+			result, err := specs.Suggest(context.Background(), model, llm.EffortMedium, request(deskUse, 1))
+			require.NoError(t, err)
+
+			output, err := schema.Parse(model.Requests()[0].Schema)
+			require.NoError(t, err)
+			require.NoError(t, output.Check(deskUseAnswer))
+			require.True(t, result.Slices[0].Converged)
+			require.Contains(t, result.Source, `spec "refuses a desk that another reader holds"`)
+			require.Contains(t, result.Source, `spec "refuses a second release of a session"`)
+		})
+
 		t.Run("an answer that is not JSON fails its attempt with the reason", func(t *testing.T) {
 			model := llm.NewFake(answer("I cannot write these specs."), answer(workedExample))
 
@@ -436,6 +605,142 @@ func TestSuggest(t *testing.T) {
 		})
 	})
 
+	t.Run("unusable answer", func(t *testing.T) {
+		for _, tc := range []struct {
+			name     string
+			source   func(t *testing.T) string
+			old, new string
+			reason   string
+		}{
+			{
+				name:   "a gap number that the slice does not have",
+				old:    `"gap": 2`,
+				new:    `"gap": 3`,
+				reason: `"refuses a sixth copy to one member".*\bgap 3\b`,
+			},
+			{
+				name:   "a gap number below 1",
+				old:    `"gap": 1`,
+				new:    `"gap": 0`,
+				reason: `"refuses a copy already on loan".*\bgap 0\b`,
+			},
+			{
+				name:   "two specs for one gap",
+				old:    `"gap": 2`,
+				new:    `"gap": 1`,
+				reason: `"refuses a copy already on loan".*"refuses a sixth copy to one member".*\bgap 1\b`,
+			},
+			{
+				name:   "a when that names a command other than the command of the gap",
+				old:    `"when": {"name": "BorrowCopy", "payload": {"memberId": "M-1042", "copyId": "C-93204", "dueOn": "2026-12-04"}}`,
+				new:    `"when": {"name": "ReserveCopy", "payload": {"memberId": "M-1042", "copyId": "C-93204"}}`,
+				reason: `"refuses a copy already on loan".*\bReserveCopy\b`,
+			},
+			{
+				name:   "a rejected that names an invariant that the gap does not hold",
+				old:    `"rejected": "OneLoanPerCopy"`,
+				new:    `"rejected": "FiveLoansPerMember"`,
+				reason: `"refuses a copy already on loan".*\bFiveLoansPerMember\b`,
+			},
+			{
+				name:   "a given that names an event that another aggregate declares",
+				source: withMembership,
+				old:    `"given": [{"name": "CopyBorrowed", "payload": {"memberId": "M-2207", "copyId": "C-93204", "dueOn": null}}]`,
+				new:    `"given": [{"name": "CardIssued", "payload": {"memberId": "M-2207"}}]`,
+				reason: `"refuses a copy already on loan".*\bCardIssued\b`,
+			},
+			{
+				name:   "a spec with no name",
+				old:    `"name": "refuses a copy already on loan"`,
+				new:    `"name": " "`,
+				reason: `\bgap 1\b.*\bname\b`,
+			},
+			{
+				name:   "a payload value that is an object",
+				old:    `"memberId": "M-2207"`,
+				new:    `"memberId": {"id": "M-2207"}`,
+				reason: `"refuses a copy already on loan".*\bmemberId\b.*\bCopyBorrowed\b`,
+			},
+			{
+				name:   "a payload value that is a list",
+				old:    `"memberId": "M-2207"`,
+				new:    `"memberId": ["M-2207"]`,
+				reason: `"refuses a copy already on loan".*\bmemberId\b.*\bCopyBorrowed\b`,
+			},
+		} {
+			t.Run("an answer with "+tc.name+" is unusable, with a reason that names the spec and the element, and a valid next answer converges", func(t *testing.T) {
+				source := test.SpecGapLibraryLending
+				if tc.source != nil {
+					source = tc.source(t)
+				}
+				unusable := replaced(t, workedExample, tc.old, tc.new)
+				model := llm.NewFake(answer(unusable), answer(workedExample))
+
+				result, err := specs.Suggest(context.Background(), model, llm.EffortMedium, request(source, 3))
+				require.NoError(t, err)
+
+				require.True(t, result.Slices[0].Converged)
+				require.Equal(t, 2, result.Slices[0].Attempts)
+				messages := model.Requests()[1].Messages
+				require.Equal(t, unusable, messages[1].Content)
+				require.Regexp(t, `(?m)^generated\.emod:1: .*`+tc.reason, messages[2].Content)
+			})
+		}
+
+		t.Run("a field that the element does not declare and a literal that its type does not allow go to the check, which sends their diagnostics", func(t *testing.T) {
+			for _, tc := range []struct {
+				name, old, new, line string
+			}{
+				{
+					name: "an undeclared field",
+					old:  `"dueOn": "2026-12-04"}}`,
+					new:  `"dueOn": "2026-12-04", "loanId": "L-1"}}`,
+					line: `generated.emod:53: payload field "loanId" is not declared on command "BorrowCopy"`,
+				},
+				{
+					name: "a date that is not a date",
+					old:  `"dueOn": "2026-12-04"}}`,
+					new:  `"dueOn": "next week"}}`,
+					line: `generated.emod:53: payload value "next week" for field "dueOn" is not a valid date (expected YYYY-MM-DD)`,
+				},
+				{
+					name: "a uuid that is not canonical",
+					old:  `"given": [{"name": "CopyBorrowed", "payload": {"memberId": "M-2207", "copyId": "C-93204", "dueOn": null}}]`,
+					new:  `"given": [{"name": "ReservationCollected", "payload": {"reservationId": "R-77", "memberId": "M-2207", "copyId": "C-93204"}}]`,
+					line: `generated.emod:52: payload value "R-77" for field "reservationId" is not a valid uuid (expected 8-4-4-4-12 hexadecimal digits)`,
+				},
+			} {
+				t.Run(tc.name, func(t *testing.T) {
+					model := llm.NewFake(answer(replaced(t, workedExample, tc.old, tc.new)), answer(workedExample))
+
+					result, err := specs.Suggest(context.Background(), model, llm.EffortMedium, request(test.SpecGapLibraryLending, 3))
+					require.NoError(t, err)
+
+					require.True(t, result.Slices[0].Converged)
+					require.Equal(t, 2, result.Slices[0].Attempts)
+					require.Equal(t, []string{tc.line}, lines(model.Requests()[1].Messages[2].Content, "generated.emod:"))
+				})
+			}
+		})
+
+		t.Run("a given whose tagged field states another value than the when of a dcb command goes to the check, which sends the finding", func(t *testing.T) {
+			outside := `{"specs": [{"gap": 1, "name": "refuses a desk that another reader holds",
+				"given": [{"name": "DeskClaimed", "payload": {"sessionId": "S-1", "deskId": "D-8", "memberId": "M-2207"}}],
+				"when": {"name": "ClaimDesk", "payload": {"memberId": "M-1042", "deskId": "D-7"}},
+				"then": {"rejected": "OneReaderPerDesk"}}]}`
+			model := llm.NewFake(answer(outside), answer(replaced(t, outside, `"deskId": "D-8"`, `"deskId": "D-7"`)))
+
+			result, err := specs.Suggest(context.Background(), model, llm.EffortMedium, request(readingRoom, 3))
+			require.NoError(t, err)
+
+			require.True(t, result.Slices[0].Converged)
+			require.Equal(t, 2, result.Slices[0].Attempts)
+			require.Equal(t, []string{
+				`generated.emod:49: [spec/given-outside-boundary] given event "DeskClaimed" states deskId "D-8" while command "ClaimDesk"'s when payload states deskId "D-7", so tag "desk" excludes it from the query`,
+			}, lines(model.Requests()[1].Messages[2].Content, "generated.emod:"))
+		})
+	})
+
 	t.Run("schema", func(t *testing.T) {
 		t.Run("passes the answer of the worked example", func(t *testing.T) {
 			require.NoError(t, schemaSent(t, withMembership(t)).Check(workedExample))
@@ -474,6 +779,11 @@ func TestSuggest(t *testing.T) {
 				name: "fails a gap number that the slice does not have",
 				old:  `"gap": 2`,
 				new:  `"gap": 3`,
+			},
+			{
+				name: "fails a gap number below 1",
+				old:  `"gap": 1`,
+				new:  `"gap": 0`,
 			},
 			{
 				name: "fails a name that is not a string",

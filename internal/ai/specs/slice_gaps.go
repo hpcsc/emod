@@ -1,6 +1,8 @@
 package specs
 
 import (
+	"slices"
+
 	"github.com/hpcsc/emod/internal/ast"
 	"github.com/hpcsc/emod/internal/diagnostic"
 	"github.com/hpcsc/emod/internal/specs"
@@ -13,7 +15,7 @@ type numberedGap struct {
 
 type sliceGaps struct {
 	ast.SliceRef
-	gaps []numberedGap
+	numbered []numberedGap
 }
 
 func groupBySlice(gaps []specs.Gap) []sliceGaps {
@@ -26,20 +28,25 @@ func groupBySlice(gaps []specs.Gap) []sliceGaps {
 			positions[gap.Slice] = position
 			grouped = append(grouped, sliceGaps{SliceRef: gap.SliceRef})
 		}
-		numbered := numberedGap{Gap: gap, Number: len(grouped[position].gaps) + 1}
-		grouped[position].gaps = append(grouped[position].gaps, numbered)
+		numbered := numberedGap{Gap: gap, Number: len(grouped[position].numbered) + 1}
+		grouped[position].numbered = append(grouped[position].numbered, numbered)
 	}
 
 	return grouped
 }
 
-func (s sliceGaps) gap(number int) numberedGap {
-	return s.gaps[number-1]
+func (s sliceGaps) gap(number int) (numberedGap, bool) {
+	index := slices.IndexFunc(s.numbered, func(gap numberedGap) bool { return gap.Number == number })
+	if index < 0 {
+		return numberedGap{}, false
+	}
+
+	return s.numbered[index], true
 }
 
-func (s sliceGaps) specGaps() []specs.Gap {
-	plain := make([]specs.Gap, 0, len(s.gaps))
-	for _, gap := range s.gaps {
+func (s sliceGaps) plain() []specs.Gap {
+	plain := make([]specs.Gap, 0, len(s.numbered))
+	for _, gap := range s.numbered {
 		plain = append(plain, gap.Gap)
 	}
 
@@ -48,16 +55,16 @@ func (s sliceGaps) specGaps() []specs.Gap {
 
 func (s sliceGaps) commands() []*ast.Command {
 	var commands []*ast.Command
-	for _, gap := range s.gaps {
+	for _, gap := range s.numbered {
 		commands = append(commands, gap.Command)
 	}
 
 	return uniqueByName(commands, func(command *ast.Command) string { return command.Name })
 }
 
-func (s sliceGaps) events() []*ast.Event {
+func (s sliceGaps) boundary() []*ast.Event {
 	var events []*ast.Event
-	for _, gap := range s.gaps {
+	for _, gap := range s.numbered {
 		events = append(events, gap.Boundary...)
 	}
 
@@ -66,7 +73,7 @@ func (s sliceGaps) events() []*ast.Event {
 
 func (s sliceGaps) invariants() []*ast.Invariant {
 	var invariants []*ast.Invariant
-	for _, gap := range s.gaps {
+	for _, gap := range s.numbered {
 		invariants = append(invariants, gap.Invariants...)
 	}
 
@@ -75,7 +82,7 @@ func (s sliceGaps) invariants() []*ast.Invariant {
 
 func (s sliceGaps) findings() []*diagnostic.Entry {
 	var findings []*diagnostic.Entry
-	for _, gap := range s.gaps {
+	for _, gap := range s.numbered {
 		findings = append(findings, gap.Findings...)
 	}
 

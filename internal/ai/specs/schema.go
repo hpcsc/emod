@@ -1,0 +1,86 @@
+package specs
+
+import (
+	"encoding/json"
+	"fmt"
+	"maps"
+	"slices"
+
+	"github.com/hpcsc/emod/internal/ast"
+)
+
+func schemaOf(gaps sliceGaps) json.RawMessage {
+	numbers := make([]int, 0, len(gaps.numbered))
+	for _, gap := range gaps.numbered {
+		numbers = append(numbers, gap.Number)
+	}
+	var commands, events []any
+	for _, command := range gaps.commands() {
+		commands = append(commands, elementSchema(command.Name, command.Fields))
+	}
+	for _, event := range gaps.boundary() {
+		events = append(events, elementSchema(event.Name, event.Fields))
+	}
+	var invariants []string
+	for _, invariant := range gaps.invariants() {
+		invariants = append(invariants, invariant.Name)
+	}
+
+	var givenItems any = false
+	if len(events) > 0 {
+		givenItems = map[string]any{"anyOf": events}
+	}
+
+	spec := objectSchema(map[string]any{
+		"gap":   map[string]any{"type": "integer", "enum": numbers},
+		"name":  map[string]any{"type": "string"},
+		"given": map[string]any{"type": "array", "items": givenItems},
+		"when":  map[string]any{"anyOf": commands},
+		"then":  objectSchema(map[string]any{"rejected": map[string]any{"type": "string", "enum": invariants}}),
+	})
+	encoded, err := json.Marshal(objectSchema(map[string]any{"specs": map[string]any{"type": "array", "items": spec}}))
+	if err != nil {
+		panic(fmt.Sprintf("the schema of an answer does not encode: %v", err))
+	}
+
+	return encoded
+}
+
+func elementSchema(name string, fields []*ast.Field) map[string]any {
+	payload := make(map[string]any, len(fields))
+	for _, field := range fields {
+		payload[field.Name] = map[string]any{"type": literalTypes(field.Type)}
+	}
+
+	return objectSchema(map[string]any{
+		"name":    map[string]any{"type": "string", "enum": []string{name}},
+		"payload": objectSchema(payload),
+	})
+}
+
+func literalTypes(fieldType string) []string {
+	switch fieldType {
+	case "string", "date", "timestamp", "uuid":
+		return []string{"string", "null"}
+	case "int":
+		return []string{"integer", "null"}
+	case "decimal":
+		return []string{"number", "null"}
+	case "bool":
+		return []string{"boolean", "null"}
+	default:
+		return []string{"string", "number", "boolean", "null"}
+	}
+}
+
+func objectSchema(properties map[string]any) map[string]any {
+	required := slices.AppendSeq(make([]string, 0, len(properties)), maps.Keys(properties))
+	slices.Sort(required)
+
+	return map[string]any{
+		"type":                 "object",
+		"properties":           properties,
+		"required":             required,
+		"additionalProperties": false,
+	}
+}

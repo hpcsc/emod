@@ -90,7 +90,7 @@
     },
     {
       "n": 4,
-      "done": false,
+      "done": true,
       "title": "Refuse an answer that names an element outside its gap",
       "language": "Go",
       "testable": true,

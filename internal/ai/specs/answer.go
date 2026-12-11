@@ -4,8 +4,8 @@ import (
 	"bytes"
 	"encoding/json"
 	"fmt"
-	"maps"
 	"slices"
+	"strings"
 
 	"github.com/hpcsc/emod/internal/ast"
 )
@@ -15,11 +15,11 @@ type answer struct {
 }
 
 type answerSpec struct {
-	Gap   int             `json:"gap"`
-	Name  string          `json:"name"`
-	Given []answerElement `json:"given"`
-	When  answerElement   `json:"when"`
-	Then  answerOutcome   `json:"then"`
+	GapNumber int             `json:"gap"`
+	Name      string          `json:"name"`
+	Given     []answerElement `json:"given"`
+	When      answerElement   `json:"when"`
+	Then      answerOutcome   `json:"then"`
 }
 
 type answerElement struct {
@@ -40,35 +40,73 @@ func decodeAnswer(text string) (answer, error) {
 	return decoded, nil
 }
 
-func (a answer) specsFor(slice sliceGaps) ([]*ast.Spec, error) {
+func (a answer) specsFor(gaps sliceGaps) ([]*ast.Spec, error) {
+	namesByGapNumber := make(map[int]string, len(a.Specs))
 	suggested := make([]*ast.Spec, 0, len(a.Specs))
 	for _, spec := range a.Specs {
-		gap := slice.gap(spec.Gap)
-		given := make([]*ast.SpecElement, 0, len(spec.Given))
-		for _, element := range spec.Given {
-			event := gap.Boundary[slices.IndexFunc(gap.Boundary, func(event *ast.Event) bool { return event.Name == element.Name })]
-			given = append(given, element.specElement(event.Fields))
+		gap, found := gaps.gap(spec.GapNumber)
+		if !found {
+			return nil, fmt.Errorf("spec %q names gap %d, which the slice does not have", spec.Name, spec.GapNumber)
 		}
-		suggested = append(suggested, &ast.Spec{
-			Name:  spec.Name,
-			Given: given,
-			When:  spec.When.specElement(gap.Command.Fields),
-			Then:  &ast.ThenRejected{InvariantName: spec.Then.Rejected},
-		})
+		if other, taken := namesByGapNumber[spec.GapNumber]; taken {
+			return nil, fmt.Errorf("spec %q and spec %q both name gap %d", other, spec.Name, spec.GapNumber)
+		}
+		namesByGapNumber[spec.GapNumber] = spec.Name
+
+		built, err := spec.specFor(gap)
+		if err != nil {
+			return nil, err
+		}
+		suggested = append(suggested, built)
 	}
 
 	return suggested, nil
 }
 
-func (e answerElement) specElement(declared []*ast.Field) *ast.SpecElement {
+func (s answerSpec) specFor(gap numberedGap) (*ast.Spec, error) {
+	if strings.TrimSpace(s.Name) == "" {
+		return nil, fmt.Errorf("the spec of gap %d has no name", gap.Number)
+	}
+	if s.When.Name != gap.Command.Name {
+		return nil, fmt.Errorf("spec %q names %s in when, which is not %s, the command of gap %d", s.Name, s.When.Name, gap.Command.Name, gap.Number)
+	}
+	if !slices.ContainsFunc(gap.Invariants, func(invariant *ast.Invariant) bool { return invariant.Name == s.Then.Rejected }) {
+		return nil, fmt.Errorf("spec %q names %s in rejected, which is not an invariant of gap %d", s.Name, s.Then.Rejected, gap.Number)
+	}
+
+	given := make([]*ast.SpecElement, 0, len(s.Given))
+	for _, element := range s.Given {
+		index := slices.IndexFunc(gap.Boundary, func(event *ast.Event) bool { return event.Name == element.Name })
+		if index < 0 {
+			return nil, fmt.Errorf("spec %q names %s in given, which is not an event of the boundary of gap %d", s.Name, element.Name, gap.Number)
+		}
+		event, err := element.specElement(s.Name, gap.Boundary[index].Fields)
+		if err != nil {
+			return nil, err
+		}
+		given = append(given, event)
+	}
+	when, err := s.When.specElement(s.Name, gap.Command.Fields)
+	if err != nil {
+		return nil, err
+	}
+
+	return &ast.Spec{Name: s.Name, Given: given, When: when, Then: &ast.ThenRejected{InvariantName: s.Then.Rejected}}, nil
+}
+
+func (e answerElement) specElement(specName string, declared []*ast.Field) (*ast.SpecElement, error) {
 	element := &ast.SpecElement{Name: e.Name}
 	for _, name := range e.payloadOrder(declared) {
-		if field := e.payloadField(name); field != nil {
+		field, err := e.payloadField(specName, name)
+		if err != nil {
+			return nil, err
+		}
+		if field != nil {
 			element.Payload = append(element.Payload, field)
 		}
 	}
 
-	return element
+	return element, nil
 }
 
 func (e answerElement) payloadOrder(declared []*ast.Field) []string {
@@ -88,96 +126,22 @@ func (e answerElement) payloadOrder(declared []*ast.Field) []string {
 	return append(order, undeclared...)
 }
 
-func (e answerElement) payloadField(name string) *ast.PayloadField {
+func (e answerElement) payloadField(specName, name string) (*ast.PayloadField, error) {
 	value := bytes.TrimSpace(e.Payload[name])
 	switch {
 	case string(value) == "null":
-		return nil
+		return nil, nil
 	case value[0] == '"':
 		var text string
 		_ = json.Unmarshal(value, &text)
-		return &ast.PayloadField{Name: name, Value: text, Kind: ast.StringLiteral}
+		return &ast.PayloadField{Name: name, Value: text, Kind: ast.StringLiteral}, nil
 	case string(value) == "true" || string(value) == "false":
-		return &ast.PayloadField{Name: name, Value: string(value), Kind: ast.BooleanLiteral}
+		return &ast.PayloadField{Name: name, Value: string(value), Kind: ast.BooleanLiteral}, nil
+	case value[0] == '{' || value[0] == '[':
+		return nil, fmt.Errorf("spec %q states %s of %s as a value that is not a string, a number, a boolean or null", specName, name, e.Name)
 	case bytes.ContainsRune(value, '.'):
-		return &ast.PayloadField{Name: name, Value: string(value), Kind: ast.DecimalLiteral}
+		return &ast.PayloadField{Name: name, Value: string(value), Kind: ast.DecimalLiteral}, nil
 	default:
-		return &ast.PayloadField{Name: name, Value: string(value), Kind: ast.IntegerLiteral}
-	}
-}
-
-func schemaOf(slice sliceGaps) json.RawMessage {
-	numbers := make([]int, 0, len(slice.gaps))
-	for _, gap := range slice.gaps {
-		numbers = append(numbers, gap.Number)
-	}
-	var commands, events []any
-	for _, command := range slice.commands() {
-		commands = append(commands, elementSchema(command.Name, command.Fields))
-	}
-	for _, event := range slice.events() {
-		events = append(events, elementSchema(event.Name, event.Fields))
-	}
-	var invariants []string
-	for _, invariant := range slice.invariants() {
-		invariants = append(invariants, invariant.Name)
-	}
-
-	var givenItems any = false
-	if len(events) > 0 {
-		givenItems = map[string]any{"anyOf": events}
-	}
-
-	spec := objectSchema(map[string]any{
-		"gap":   map[string]any{"type": "integer", "enum": numbers},
-		"name":  map[string]any{"type": "string"},
-		"given": map[string]any{"type": "array", "items": givenItems},
-		"when":  map[string]any{"anyOf": commands},
-		"then":  objectSchema(map[string]any{"rejected": map[string]any{"type": "string", "enum": invariants}}),
-	})
-	encoded, err := json.Marshal(objectSchema(map[string]any{"specs": map[string]any{"type": "array", "items": spec}}))
-	if err != nil {
-		panic(fmt.Sprintf("the schema of an answer does not encode: %v", err))
-	}
-
-	return encoded
-}
-
-func elementSchema(name string, fields []*ast.Field) map[string]any {
-	payload := make(map[string]any, len(fields))
-	for _, field := range fields {
-		payload[field.Name] = map[string]any{"type": literalTypes(field.Type)}
-	}
-
-	return objectSchema(map[string]any{
-		"name":    map[string]any{"type": "string", "enum": []string{name}},
-		"payload": objectSchema(payload),
-	})
-}
-
-func literalTypes(fieldType string) []string {
-	switch fieldType {
-	case "string", "date", "timestamp", "uuid":
-		return []string{"string", "null"}
-	case "int":
-		return []string{"integer", "null"}
-	case "decimal":
-		return []string{"number", "null"}
-	case "bool":
-		return []string{"boolean", "null"}
-	default:
-		return []string{"string", "number", "boolean", "null"}
-	}
-}
-
-func objectSchema(properties map[string]any) map[string]any {
-	required := slices.AppendSeq(make([]string, 0, len(properties)), maps.Keys(properties))
-	slices.Sort(required)
-
-	return map[string]any{
-		"type":                 "object",
-		"properties":           properties,
-		"required":             required,
-		"additionalProperties": false,
+		return &ast.PayloadField{Name: name, Value: string(value), Kind: ast.IntegerLiteral}, nil
 	}
 }

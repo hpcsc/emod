@@ -319,7 +319,7 @@ schema.
 
 ### Task 4: Refuse an answer that names an element outside its gap
 
-**Behavior:** The render refuses an answer, before the check, that gives a gap no spec or two specs, names a gap
+**Behavior:** `answer.specsFor` refuses an answer, before the check, that gives a gap no spec or two specs, names a gap
 that the slice does not have, names in `when` a command other than the command of its gap, names in `rejected`
 an invariant that its gap does not hold, names in `given` an event outside the boundary of its gap, or holds a
 spec name or a string that emod cannot write: empty, or with a double quote or a line break. The reason names
@@ -329,16 +329,16 @@ to the language model.
 **Acceptance Criteria:**
 - [ ] Each case of refusal fails its attempt with the reason, which names the spec and the element; the next
   request holds the reason, and a valid next answer converges at attempt 2.
-- [ ] A `given` event that the model declares in another aggregate is refused as outside the boundary.
-- [ ] A payload field that the element does not declare, and a literal that the declared type does not allow
+- [x] A `given` event that the model declares in another aggregate is refused as outside the boundary.
+- [x] A payload field that the element does not declare, and a literal that the declared type does not allow
   (`dueOn = "next week"` for a `date`, a `reservationId` that is not a canonical UUID), are not refused: the
   validator's diagnostic is added, the next request holds it, and a valid next answer converges at attempt 2.
-- [ ] In a DCB context, a `given` payload whose tagged field states a value other than the `when` payload adds a
+- [x] In a DCB context, a `given` payload whose tagged field states a value other than the `when` payload adds a
   `spec/given-outside-boundary` finding, which the next request holds.
-- [ ] The leaves compare the added diagnostics as whole lines.
+- [x] The leaves compare the added diagnostics as whole lines.
 
 **Affected Files/Modules:**
-- `internal/ai/specs/answer.go` — the refusals of the render
+- `internal/ai/specs/answer.go` — the refusals of `answer.specsFor`
 - `internal/ai/specs/suggest_test.go` — a group for refused and failed answers
 
 **Patterns to Follow:**
@@ -441,7 +441,7 @@ the usage so far.
   warning as added, without the finding of the open gap; for a refused answer, the reason and 0 closed.
 - [ ] A model call that fails stops `Suggest` with its error and the usage of each earlier call and of the failed
   one.
-- [ ] `Request.Attempts` below 1 answers an error with no request.
+- [ ] `Request.MaxAttemptsPerSlice` below 1 answers an error with no request.
 
 **Affected Files/Modules:**
 - `internal/ai/specs/suggest.go` — the slices of the request, the result of each slice, `WithProgress` and

@@ -14,9 +14,9 @@ import (
 )
 
 type Request struct {
-	Source      string
-	Filename    string
-	MaxAttempts int
+	Source              string
+	Filename            string
+	MaxAttemptsPerSlice int
 }
 
 type Result struct {
@@ -41,15 +41,15 @@ func Suggest(ctx context.Context, model llm.Model, effort llm.Effort, request Re
 
 	var result Result
 	suggested := make(map[ast.Position][]*ast.Spec)
-	for _, slice := range groupBySlice(specs.Gaps(parsed)) {
-		sliceResult, err := suggestFor(ctx, model, effort, request, slice, diagnostics)
+	for _, gaps := range groupBySlice(specs.Gaps(parsed)) {
+		sliceResult, err := suggestFor(ctx, model, effort, request, gaps, diagnostics)
 		result.Usage = result.Usage.Add(sliceResult.Usage)
 		if err != nil {
 			return Result{Usage: result.Usage}, err
 		}
 		result.Slices = append(result.Slices, sliceResult)
 		if sliceResult.Converged {
-			suggested[slice.Slice.NamePos] = sliceResult.Specs
+			suggested[gaps.Slice.NamePos] = sliceResult.Specs
 		}
 	}
 
@@ -60,29 +60,29 @@ func Suggest(ctx context.Context, model llm.Model, effort llm.Effort, request Re
 	return result, nil
 }
 
-func suggestFor(ctx context.Context, model llm.Model, effort llm.Effort, request Request, slice sliceGaps, diagnostics []*diagnostic.Entry) (SliceResult, error) {
+func suggestFor(ctx context.Context, model llm.Model, effort llm.Effort, request Request, gaps sliceGaps, diagnostics []*diagnostic.Entry) (SliceResult, error) {
 	var suggested []*ast.Spec
 	assemble := func(text string) (string, error) {
 		decoded, err := decodeAnswer(text)
 		if err != nil {
 			return "", err
 		}
-		if suggested, err = decoded.specsFor(slice); err != nil {
+		if suggested, err = decoded.specsFor(gaps); err != nil {
 			return "", err
 		}
-		return withSpecs(request, map[ast.Position][]*ast.Spec{slice.Slice.NamePos: suggested}), nil
+		return withSpecs(request, map[ast.Position][]*ast.Spec{gaps.Slice.NamePos: suggested}), nil
 	}
 
 	outcome, err := repair.Generate(ctx, model, llm.GenerateRequest{
-		System:   systemPrompt(slice),
-		Messages: []llm.Message{{Role: "user", Content: userTurn(request.Source, slice)}},
-		Schema:   schemaOf(slice),
+		System:   systemPrompt(gaps),
+		Messages: []llm.Message{{Role: "user", Content: userTurn(request.Source, gaps)}},
+		Schema:   schemaOf(gaps),
 		Effort:   effort,
-	}, request.MaxAttempts, repair.WithBaseline(diagnostic.Removed(diagnostics, slice.findings())), repair.WithAssemble(assemble))
+	}, request.MaxAttemptsPerSlice, repair.WithBaseline(diagnostic.Removed(diagnostics, gaps.findings())), repair.WithAssemble(assemble))
 
 	result := SliceResult{
-		Name:      slice.Slice.Name,
-		Gaps:      slice.specGaps(),
+		Name:      gaps.Slice.Name,
+		Gaps:      gaps.plain(),
 		Converged: outcome.Converged,
 		Attempts:  outcome.Attempts,
 		Usage:     outcome.Usage,

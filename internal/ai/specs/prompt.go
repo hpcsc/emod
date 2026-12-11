@@ -9,14 +9,14 @@ const specsPrompt = `The user gives you a slice of an emod model and the rejecti
 
 Answer in the JSON form of the request.`
 
-func systemPrompt(slice sliceGaps) string {
+func systemPrompt(gaps sliceGaps) string {
 	return specsPrompt
 }
 
-func userTurn(source string, slice sliceGaps) string {
+func userTurn(source string, gaps sliceGaps) string {
 	var builder strings.Builder
-	fmt.Fprintf(&builder, "The slice %q lacks these specs:\n", slice.Slice.Name)
-	for _, gap := range slice.gaps {
+	fmt.Fprintf(&builder, "The slice %q lacks these specs:\n", gaps.Slice.Name)
+	for _, gap := range gaps.numbered {
 		var names []string
 		for _, invariant := range gap.Invariants {
 			names = append(names, invariant.Name)
