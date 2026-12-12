@@ -285,15 +285,15 @@ the parts of a report rather than an `edit.Attempt`, so Edit and the draft write
 no source, are answered as the model wrote them.
 
 **Acceptance Criteria:**
-- [ ] The source of a converged draft whose view slices come before the slices they read from is answered with
+- [x] The source of a converged draft whose view slices come before the slices they read from is answered with
   those views moved after them, in the layout of `emod fmt`.
-- [ ] The source of a converged draft passes the full check with no diagnostic, gives the same text when
+- [x] The source of a converged draft passes the full check with no diagnostic, gives the same text when
   `formatter.Format` writes its parse again, and `arrange.Model` moves no slice of its parse.
-- [ ] The source of a converged draft keeps each assumption comment and each rule comment, and the answer
+- [x] The source of a converged draft keeps each assumption comment and each rule comment, and the answer
   names the same assumptions and rules as the source holds.
-- [ ] A draft that did not converge, and a draft whose last answer holds no source, are answered with the
+- [x] A draft that did not converge, and a draft whose last answer holds no source, are answered with the
   source as the model wrote it.
-- [ ] No answer holds the comment `# DRAFT DID NOT PASS THE CHECK`.
+- [x] No answer holds the comment `# DRAFT DID NOT PASS THE CHECK`.
 
 **Affected Files/Modules:**
 - `internal/desktop/ai_service.go` — the arranged and formatted source of a converged draft

@@ -86,7 +86,7 @@
     },
     {
       "n": 4,
-      "done": false,
+      "done": true,
       "title": "Answer a converged draft arranged and in the layout of `emod fmt`",
       "language": "Go",
       "testable": true,

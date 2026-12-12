@@ -12,9 +12,12 @@ import (
 	"github.com/hpcsc/emod/internal/ai/edit"
 	"github.com/hpcsc/emod/internal/ai/generate"
 	"github.com/hpcsc/emod/internal/ai/review"
+	"github.com/hpcsc/emod/internal/arrange"
 	"github.com/hpcsc/emod/internal/diagnostic"
+	"github.com/hpcsc/emod/internal/formatter"
 	"github.com/hpcsc/emod/internal/llm"
 	"github.com/hpcsc/emod/internal/llm/config"
+	"github.com/hpcsc/emod/internal/oracle"
 	"github.com/hpcsc/emod/internal/pipeline"
 )
 
@@ -367,8 +370,13 @@ func (s *AIService) GenerateDraft(ctx context.Context, request string) string {
 		return s.failedCallAnswer(ctx, err, draftTimeout, spent)
 	}
 
+	source := drafted.Source
+	if drafted.Converged {
+		source = s.arrangedDraft(drafted.Source)
+	}
+
 	b, _ := json.Marshal(draft{
-		Source:      drafted.Source,
+		Source:      source,
 		Converged:   drafted.Converged,
 		Attempts:    drafted.Attempts,
 		Assumptions: append([]string{}, drafted.Assumptions...),
@@ -564,6 +572,13 @@ func (s *AIService) questionsOf(asked []generate.Question) []question {
 	}
 
 	return questions
+}
+
+func (s *AIService) arrangedDraft(source string) string {
+	drafted, _ := oracle.Parse(source, "")
+	arrange.Model(drafted)
+
+	return formatter.Format(drafted)
 }
 
 func (s *AIService) rulesOf(drafted []generate.Rule) []rule {

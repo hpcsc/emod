@@ -17,7 +17,9 @@ import (
 	"github.com/hpcsc/emod/examples"
 	"github.com/hpcsc/emod/internal/ai/dcb"
 	"github.com/hpcsc/emod/internal/ai/grounding"
+	"github.com/hpcsc/emod/internal/arrange"
 	"github.com/hpcsc/emod/internal/desktop"
+	"github.com/hpcsc/emod/internal/formatter"
 	"github.com/hpcsc/emod/internal/llm"
 	"github.com/hpcsc/emod/internal/llm/config"
 	"github.com/hpcsc/emod/internal/oracle"
@@ -2291,6 +2293,80 @@ func TestAIService(t *testing.T) {
 			}
 		})
 
+		t.Run("layout", func(t *testing.T) {
+			t.Run("answers a converged draft whose view comes before the slice that it reads from with the view moved after that slice, in the layout of emod fmt, with the comments that the answer names", func(t *testing.T) {
+				configFileInHome(t, localOpenAI)
+				model := llm.NewFake(llm.Response{Text: "```emod\n" + unarrangedLibraryDraft + "```\n"})
+				service := desktop.NewAIService(environment(map[string]string{}), (&connection{model: model}).connect, nil, nil)
+
+				answer := draftOf(t, service, draftRequestOf(t, libraryDescription, nil, nil))
+
+				require.True(t, answer.Converged)
+				require.Equal(t, libraryDraft, answer.Source)
+				require.Equal(t, []string{
+					"A member borrows each copy at the desk.",
+					"Nobody reserves a copy before a member borrows it.",
+				}, answer.Assumptions)
+			})
+
+			t.Run("names the rules of a converged draft in the order that the model wrote them", func(t *testing.T) {
+				configFileInHome(t, localOpenAI)
+				model := llm.NewFake(llm.Response{Text: "```emod\n" + unarrangedLibraryDraft + "```\n"})
+				service := desktop.NewAIService(environment(map[string]string{}), (&connection{model: model}).connect, nil, nil)
+
+				answer := draftOf(t, service, draftRequestOf(t, libraryDescription, nil, nil))
+
+				require.Equal(t, []ruleAnswer{
+					{Slice: "Borrowed Copies", Text: "a copy stays on the list until the member returns it."},
+					{Slice: "Borrow Copy", Text: "a member holds at most five copies at one time."},
+				}, answer.Rules)
+			})
+
+			t.Run("answers a converged source that passes the check, in the layout of emod fmt, with no slice that the arrange step moves", func(t *testing.T) {
+				configFileInHome(t, localOpenAI)
+				model := llm.NewFake(llm.Response{Text: "```emod\n" + unarrangedLibraryDraft + "```\n"})
+				service := desktop.NewAIService(environment(map[string]string{}), (&connection{model: model}).connect, nil, nil)
+
+				answer := draftOf(t, service, draftRequestOf(t, libraryDescription, nil, nil))
+
+				require.Empty(t, oracle.Check(answer.Source, "library.emod"))
+				parsed, diagnostics := oracle.Parse(answer.Source, "library.emod")
+				require.Empty(t, diagnostics)
+				require.Equal(t, answer.Source, formatter.Format(parsed))
+				require.False(t, arrange.Model(parsed).Changed())
+			})
+
+			t.Run("answers a draft that did not converge with its source as the model wrote it, and no comment that it did not pass the check", func(t *testing.T) {
+				configFileInHome(t, localOpenAI)
+				unformatted := strings.ReplaceAll(unarrangedLibraryDraft, "BorrowCopy", "CopyProcessed")
+				failing := llm.Response{Text: "```emod\n" + unformatted + "```\n"}
+				model := llm.NewFake(failing, failing, failing, failing)
+				service := desktop.NewAIService(environment(map[string]string{}), (&connection{model: model}).connect, nil, nil)
+
+				raw := service.GenerateDraft(context.Background(), draftRequestOf(t, libraryDescription, nil, nil))
+
+				answer := draftAnswerOf(t, raw)
+				require.False(t, answer.Converged)
+				require.Equal(t, unformatted, answer.Source)
+				require.NotContains(t, raw, "DRAFT DID NOT PASS THE CHECK")
+			})
+
+			t.Run("answers an empty source for a draft whose last answer holds no source, and no comment that it did not pass the check", func(t *testing.T) {
+				configFileInHome(t, localOpenAI)
+				empty := llm.Response{Text: "I could not draft it.\n```emod\n```\n"}
+				model := llm.NewFake(empty, empty, empty, empty)
+				service := desktop.NewAIService(environment(map[string]string{}), (&connection{model: model}).connect, nil, nil)
+
+				raw := service.GenerateDraft(context.Background(), draftRequestOf(t, libraryDescription, nil, nil))
+
+				answer := draftAnswerOf(t, raw)
+				require.False(t, answer.Converged)
+				require.Empty(t, answer.Source)
+				require.Equal(t, []recordAnswer{{File: "generated.emod", Line: 1, Severity: "error", Message: "the answer holds no emod source"}}, answer.Diagnostics)
+				require.NotContains(t, raw, "DRAFT DID NOT PASS THE CHECK")
+			})
+		})
+
 		t.Run("progress", func(t *testing.T) {
 			t.Run("gives the listener a report of each attempt with the call number of the request: attempt 1 of 4 with the diagnostics of the first answer, then attempt 2 of 4 with none", func(t *testing.T) {
 				configFileInHome(t, localOpenAI)
@@ -3414,6 +3490,51 @@ context "Lending" {
           memberId = required(string)
         }
       }
+    }
+  }
+}
+`
+
+const unarrangedLibraryDraft = `emod = 1
+
+# Assumption 1: A member borrows each copy at the desk.
+# Assumption 2: Nobody reserves a copy before a member borrows it.
+model "Library" {
+}
+
+context "Lending" {
+  aggregate "Copy" {
+    # Rule: a copy stays on the list until the member returns it.
+    slice "Borrowed Copies" {
+      description = "A librarian reads the copies that each member holds"
+      view "BorrowedCopiesView" {
+        subscribes = [CopyBorrowed]
+        fields {
+          copyId = required(string)
+          memberId = required(string)
+        }
+      }
+    }
+
+    # Rule: a member holds at most five copies at one time.
+    slice "Borrow Copy" {
+      description = "A member borrows a copy at the desk"
+      command "BorrowCopy" {
+        fields {
+          copyId = required(string)
+          memberId = required(string)
+        }
+      }
+      event "CopyBorrowed" {
+        fields {
+          copyId = required(string)
+          memberId = required(string)
+          borrowedAt = required(datetime)
+        }
+      }
+      flow = <<-FLOW
+        command -> event:    BorrowCopy -> CopyBorrowed
+      FLOW
     }
   }
 }
