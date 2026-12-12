@@ -85,6 +85,57 @@ const firstGapOnlyAnswer = `{"specs": [
   }
 ]}`
 
+const firstSpecsOfBorrowACopyAnswer = `{"specs": [
+  {
+    "gap": 1,
+    "name": "refuses a copy already on loan",
+    "given": [{"name": "CopyBorrowed", "payload": {"memberId": "M-2207", "copyId": "C-93204", "dueOn": null}}],
+    "when": {"name": "BorrowCopy", "payload": {"memberId": "M-1042", "copyId": "C-93204", "dueOn": "2026-12-04"}},
+    "then": {"rejected": "OneLoanPerCopy"}
+  },
+  {
+    "gap": 2,
+    "name": "refuses a sixth copy to one member",
+    "given": [{"name": "CopyBorrowed", "payload": {"memberId": "M-1042", "copyId": null, "dueOn": null}}],
+    "when": {"name": "BorrowCopy", "payload": {"memberId": "M-1042", "copyId": "C-10006", "dueOn": "2026-12-04"}},
+    "then": {"rejected": "FiveLoansPerMember"}
+  },
+  {
+    "gap": 3,
+    "name": "borrows a copy no one holds",
+    "given": [],
+    "when": {"name": "BorrowCopy", "payload": {"memberId": "M-1042", "copyId": "C-93204", "dueOn": "2026-12-04"}},
+    "then": {"events": [{"name": "CopyBorrowed", "payload": {"memberId": "M-1042", "copyId": "C-93204", "dueOn": "2026-12-04"}}]}
+  },
+  {
+    "gap": 4,
+    "name": "collects a copy the member reserved",
+    "given": [{"name": "CopyReserved", "payload": {"reservationId": "6f1c2a8e-4b7d-4e0a-9c3f-2d5b8a1e7f40", "memberId": "M-1042", "copyId": "C-93204"}}],
+    "when": {"name": "BorrowCopy", "payload": {"memberId": "M-1042", "copyId": "C-93204", "dueOn": "2026-12-04"}},
+    "then": {"events": [
+      {"name": "CopyBorrowed", "payload": {"memberId": "M-1042", "copyId": "C-93204", "dueOn": "2026-12-04"}},
+      {"name": "ReservationCollected", "payload": {"reservationId": "6f1c2a8e-4b7d-4e0a-9c3f-2d5b8a1e7f40", "memberId": "M-1042", "copyId": "C-93204"}}
+    ]}
+  }
+]}`
+
+const firstSpecsOfReserveACopyAnswer = `{"specs": [
+  {
+    "gap": 1,
+    "name": "refuses a reservation to a member who holds five copies",
+    "given": [{"name": "CopyBorrowed", "payload": {"memberId": "M-1042", "copyId": null, "dueOn": null}}],
+    "when": {"name": "ReserveCopy", "payload": {"memberId": "M-1042", "copyId": "C-10006"}},
+    "then": {"rejected": "FiveLoansPerMember"}
+  },
+  {
+    "gap": 2,
+    "name": "reserves a copy on loan to another member",
+    "given": [{"name": "CopyBorrowed", "payload": {"memberId": "M-2207", "copyId": "C-93204", "dueOn": null}}],
+    "when": {"name": "ReserveCopy", "payload": {"memberId": "M-1042", "copyId": "C-93204"}},
+    "then": {"events": [{"name": "CopyReserved", "payload": {"reservationId": "6f1c2a8e-4b7d-4e0a-9c3f-2d5b8a1e7f40", "memberId": "M-1042", "copyId": "C-93204"}}]}
+  }
+]}`
+
 const reserveACopyAnswer = `{"specs": [{"gap": 1, "name": "refuses a reservation to a member who holds five copies",
   "given": [
     {"name": "CopyBorrowed", "payload": {"memberId": "M-1042", "copyId": null, "dueOn": null}},
@@ -224,6 +275,24 @@ func withGapInReserveACopy(t *testing.T) string {
         given = [CopyBorrowed, CopyBorrowed, CopyBorrowed, CopyBorrowed, CopyBorrowed]
         when  = ReserveCopy
         then  = rejected(FiveLoansPerMember)
+      }
+`, "")
+}
+
+func lendingWithNoSpec(t *testing.T) string {
+	t.Helper()
+
+	source := replaced(t, withGapInReserveACopy(t), `
+      spec "borrows a copy no one holds" {
+        when = BorrowCopy({ memberId = "M-1042", copyId = "C-93204", dueOn = "2026-12-04" })
+        then = [CopyBorrowed({ memberId = "M-1042", copyId = "C-93204", dueOn = "2026-12-04" })]
+      }
+`, "")
+	return replaced(t, source, `
+      spec "reserves a copy on loan to another member" {
+        given = [CopyBorrowed]
+        when  = ReserveCopy
+        then  = [CopyReserved]
       }
 `, "")
 }
@@ -737,6 +806,45 @@ func TestAISpecs(t *testing.T) {
 			require.Equal(t, test.SlicePatternLibraryLending, string(after))
 		})
 
+		t.Run("on a model with no spec, emod ai specs through the Anthropic Messages API prints a line for each slice with its gaps, the diff of the first specs of each command and 6 suggestions, succeeds and leaves the file as it was", func(t *testing.T) {
+			withAnthropicGateway(t, firstSpecsOfBorrowACopyAnswer, firstSpecsOfReserveACopyAnswer)
+			source := lendingWithNoSpec(t)
+			path := writeTemp(t, "library.emod", source)
+
+			output := captureStdout(t, func() {
+				require.NoError(t, runCommandLine(t, "emod", "ai", "specs", path))
+			})
+
+			requireInOrder(t, output,
+				"slice \"Borrow a Copy\": 4 gaps\n",
+				"  attempt 1: closes 4 gaps, adds no diagnostic\n",
+				"slice \"Reserve a Copy\": 2 gaps\n",
+				"  attempt 1: closes 2 gaps, adds no diagnostic\n",
+				"\n@@ ",
+				`+      spec "borrows a copy no one holds" {`,
+				`+      spec "collects a copy the member reserved" {`,
+				`+      spec "reserves a copy on loan to another member" {`,
+				"\n6 suggestions.\n")
+			require.Len(t, linesWithPrefix(output, `+      spec "`), 6)
+			after, err := os.ReadFile(path)
+			require.NoError(t, err)
+			require.Equal(t, source, string(after))
+		})
+
+		t.Run("on a model with no spec, --slice with one slice prints only that slice and the first specs of its command, and succeeds", func(t *testing.T) {
+			gateway := withAnthropicGateway(t, firstSpecsOfBorrowACopyAnswer)
+			path := writeTemp(t, "library.emod", lendingWithNoSpec(t))
+
+			output := captureStdout(t, func() {
+				require.NoError(t, runCommandLine(t, "emod", "ai", "specs", path, "--slice", "Borrow a Copy"))
+			})
+
+			require.Len(t, gateway.bodies, 1)
+			require.Equal(t, []string{"slice \"Borrow a Copy\": 4 gaps", "  attempt 1: closes 4 gaps, adds no diagnostic"}, progressLines(output))
+			require.Len(t, linesWithPrefix(output, `+      spec "`), 4)
+			require.Contains(t, output, "\n4 suggestions.\n")
+		})
+
 		t.Run("the file holds the same bytes after the command, also when every slice converges", func(t *testing.T) {
 			path := writeTemp(t, "library.emod", test.SpecGapLibraryLending)
 			model := llm.NewFake(usedAnswer(workedExampleAnswer, 10, 5))
@@ -964,7 +1072,7 @@ func TestAISpecs(t *testing.T) {
 		t.Run("the section of emod ai specs names each rule whose finding makes a gap once, at the start of an item of its list", func(t *testing.T) {
 			section := docSection(t, readFile(t, aiPage), "## Suggest specs", "## Set up AI in the desktop app")
 
-			for _, rule := range []string{"flow/rejection-without-spec", "spec/invariant-never-exercised", "spec/no-rejection-path", "spec/outcome-without-spec"} {
+			for _, rule := range []string{"flow/rejection-without-spec", "spec/invariant-never-exercised", "spec/no-rejection-path", "spec/outcome-without-spec", "spec/command-without-spec"} {
 				items := regexp.MustCompile("(?m)^- `"+regexp.QuoteMeta(rule)+"`: ").FindAllString(section, -1)
 				require.Len(t, items, 1, "the list of findings must name %s once", rule)
 			}
@@ -976,6 +1084,22 @@ func TestAISpecs(t *testing.T) {
 
 			for _, token := range []string{"`view(<view>)`", "`command(<command>)`", "`every` schedule", "No lint rule reports these gaps", "is a failed attempt"} {
 				require.Equal(t, 1, strings.Count(paragraph, token), "the paragraph on the gaps of views and automations must say %s once", token)
+			}
+		})
+
+		t.Run("the section of emod ai specs says once that each command of a model with no specs gets the gaps of its first specs, and in one sentence each which three findings of first specs do not stop a slice", func(t *testing.T) {
+			section := words(docSection(t, readFile(t, aiPage), "## Suggest specs", "## Set up AI in the desktop app"))
+
+			for _, token := range []string{
+				"In a model with no specs, the lint reports no `spec/command-without-spec` finding",
+				"An answer that gives such an outcome gap no spec is also a failed attempt",
+				"Three findings that the first specs of a command cause do not stop a slice",
+				"also gets these outcome gaps when a spec of another slice exercises it",
+				"The first specs of the command then make the lint report `spec/outcome-without-spec` for that entry",
+				"make the lint report `spec/command-without-spec` for each command of the other slices",
+				"When none of the first specs of a command states a rejection, the lint reports `spec/no-rejection-path`",
+			} {
+				require.Equal(t, 1, strings.Count(section, token), "the section of emod ai specs must say once: %s", token)
 			}
 		})
 

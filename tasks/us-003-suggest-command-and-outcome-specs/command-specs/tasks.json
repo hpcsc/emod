@@ -132,7 +132,7 @@
     },
     {
       "n": 6,
-      "done": false,
+      "done": true,
       "title": "Suggest the first specs of a model with no specs through emod ai specs, and document them",
       "language": "Go",
       "testable": true,

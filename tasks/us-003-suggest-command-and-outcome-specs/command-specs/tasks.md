@@ -411,13 +411,13 @@ leaves your machine" is read against `userTurn`, `systemPrompt` and `schemaOf`, 
 something that it does not name.
 
 **Acceptance Criteria:**
-- [ ] `emod ai specs` through the stand-in Anthropic gateway on a file with `test.SpecGapLibraryLending` and no spec
+- [x] `emod ai specs` through the stand-in Anthropic gateway on a file with `test.SpecGapLibraryLending` and no spec
   prints `slice "Borrow a Copy": 4 gaps`, `slice "Reserve a Copy": 2 gaps`, the diff of the six specs and
   `6 suggestions.`, and exits with code 0; the file holds the same bytes after the command.
-- [ ] The same file with `--slice "Borrow a Copy"` prints only that slice and its four specs, and exits with code 0.
-- [ ] The docs leaf of the section reads `spec/command-without-spec` once in its list of findings, and one sentence for
+- [x] The same file with `--slice "Borrow a Copy"` prints only that slice and its four specs, and exits with code 0.
+- [x] The docs leaf of the section reads `spec/command-without-spec` once in its list of findings, and one sentence for
   each of the two findings that do not stop a slice, each with a token that occurs once in the section.
-- [ ] The leaf of the data paragraph passes, and each item that the request builders copy from the file is named once.
+- [x] The leaf of the data paragraph passes, and each item that the request builders copy from the file is named once.
 
 **Affected Files/Modules:**
 - `internal/cli/ai_specs_test.go` — leaves in the groups "result" and "docs"

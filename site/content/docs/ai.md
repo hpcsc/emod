@@ -228,6 +228,19 @@ A slice has a gap when the lint reports one of these findings for it:
   its spec names the command in `when`, and its `then` is a list of events that holds the event. The list
   names only the outcome events of the gap, the events of the `command -> event:` entries of that command in
   the slice.
+- `spec/command-without-spec`: no spec of the model names a command of the slice in its `when`. The
+  command gets an outcome gap for each of its outcome events in the slice, so that its first specs state
+  each event that it can produce. When the command has no `command -> event:` entry in the slice, its
+  outcome event is the event of the translation of the slice that issues it.
+
+In a model with no specs, the lint reports no `spec/command-without-spec` finding, because the rule waits
+for the first spec of the model. Each command of such a model still gets these outcome gaps, so
+`emod ai specs` suggests the first specs of each command. A command that no spec of its slice exercises
+also gets these outcome gaps when a spec of another slice exercises it, though the lint then reports no
+finding for them. A command with no outcome event, no rejection entry and no invariant gap in its slice
+gets no gap. Any spec of a command closes the finding of each gap
+of that command, so the check cannot show that one of its outcome gaps is still open. An answer that gives
+such an outcome gap no spec is also a failed attempt.
 
 A `command -> rejected:` or `command -> event:` entry gets no gap when the context of its slice does not
 declare its command or its event, or when the scope of the slice does not declare its invariant. A
@@ -251,6 +264,18 @@ event or its command.
 emod sends one call for each slice with a gap. It checks the file with the specs of the answer added, as
 the check of emod checks each answer. A suggestion counts only when it closes each gap of its slice and
 adds no diagnostic. When an attempt fails, emod sends the diagnostics back to the model and asks again.
+
+Three findings that the first specs of a command cause do not stop a slice. Each other new diagnostic
+stops it.
+
+- The first specs of a model make the lint report `spec/command-without-spec` for each command of the
+  other slices. This is also true with `--slice`.
+- When none of the first specs of a command states a rejection, the lint reports
+  `spec/no-rejection-path` for that command. In a scope with an invariant, the next run of `emod ai specs`
+  gives the command a gap for this finding, and its spec states a rejection.
+- A `command -> event:` entry of the command gets no gap when the context of the slice does not declare
+  its event. The first specs of the command then make the lint report `spec/outcome-without-spec` for
+  that entry, and the finding stays in the file.
 
 | Flag | Default | Meaning |
 | --- | --- | --- |
