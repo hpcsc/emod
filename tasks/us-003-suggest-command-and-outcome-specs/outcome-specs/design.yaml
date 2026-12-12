@@ -1,0 +1,57 @@
+design: planned
+# Time: nothing waits, and nothing reads the clock. The gap list is a calculation over the AST, and the
+# suggestion takes the context of its caller and sets no deadline.
+types:
+  - name: Gap
+    package: internal/specs   # gaps.go
+    change: changed
+    does: names one spec that the model does not have, found from the model with no AI, and the shape of the spec that closes it
+    owns:
+      - Event is the event of the `command -> event:` entry of an outcome gap, which the then list of its spec holds; nil for the three rejection kinds
+      - OutcomeEvents are the events that the then list of the spec can name - the events of the `command -> event:` entries of its command in its slice, in the order of the flow, each resolved in the context of the slice; empty for the three rejection kinds
+      - an outcome gap holds the finding of spec/outcome-without-spec for its entry, and never the finding of spec/no-rejection-path, because a spec whose then is a list of events does not close it
+      - in a slice, the outcome gaps come after the gaps of the rejection kinds, in the order of the flow
+    fields: [SliceRef, Kind, Command, Invariants, Boundary, Findings, Event, OutcomeEvents]
+  - name: Kind
+    package: internal/specs   # gaps.go
+    change: changed
+    does: names what a gap lacks, as a string that a JSON answer can print
+    owns:
+      - OutcomeWithoutSpec ("outcome-without-spec") joins RejectionWithoutSpec, InvariantNeverExercised and NoRejectionPath
+  - name: answerOutcome
+    package: internal/ai/suggest   # answer.go
+    change: changed
+    does: holds the then of a spec of the answer - the invariant that rejects the command for a rejection gap, or the list of events for an outcome gap
+    owns:
+      - Events holds each event of the then list with its payload as the answer writes it; the render builds each payload from the declared fields of its event, as for given and when
+    fields: [Rejected, Events]
+functions:
+  - specs.Gaps(model *ast.Model) []specs.Gap   # internal/specs/gaps.go; changed; appends the outcome gaps of each slice after its rejection gaps and after the join of the spec/no-rejection-path findings, so those findings never join an outcome gap
+  - outcomeGaps(ref ast.SliceRef) []specs.Gap   # internal/specs/outcome_gaps.go; new; private; a gap for each event entry of the slice that linter.OutcomeWithoutSpec reports, with the command and the events resolved in the context of the slice; no gap for an entry whose command or event the context does not declare
+  - groupBySlice(gaps []specs.Gap) []sliceGaps   # internal/ai/suggest/slice_gaps.go; changed in Task 1 only; leaves out the gaps of kind specs.OutcomeWithoutSpec until the render can state a list of events, and takes each gap again from Task 3
+  - (s sliceGaps) outcomeEvents() []*ast.Event   # internal/ai/suggest/slice_gaps.go; new; private; the outcome events of the outcome gaps of a slice, once each by name, for the enum of the events list of the schema and for the declarations that the user turn copies
+  - schemaOf(gaps sliceGaps) json.RawMessage   # internal/ai/suggest/schema.go; changed; then is one object when the gaps of the slice state one shape (rejected or events), and an anyOf of the rejected object and the events object when they state both
+  - (s answerSpec) specFor(gap numberedGap) (*ast.Spec, error)   # internal/ai/suggest/answer.go; changed; checks the then by the kind of the gap - rejected for the rejection kinds, a list of events for an outcome gap that holds Event and names only OutcomeEvents
+  - systemPrompt(gaps sliceGaps) string   # internal/ai/suggest/prompt.go; changed; an opening, then one text for each kind of gap that the slice holds; the description of spec/outcome-without-spec when the slice holds an outcome gap
+  - userTurn(source string, gaps sliceGaps) string   # internal/ai/suggest/prompt.go; changed; writeGap writes an outcome gap with its event and its outcome events, and no line of findings for a gap that carries none; declarationsOutside copies each outcome event that another slice declares
+words:
+  - concept: an event of a `command -> event:` entry, which a command can produce
+    word: outcome event
+    not: [branch, result event, happy event]   # the DSL reference calls each then shape an outcome; an outcome event is one event of an events outcome
+  - concept: a `command -> event:` line of a flow block, ast.Flow
+    word: event entry
+    not: [flow, outcome edge]   # flow is the whole block; the rejection entry is the other kind of line
+  - concept: the then of a spec that lists events, ast.ThenEvents
+    word: list of events
+    not: [happy path, success list]   # "events" is the key of the arm of the schema
+  - concept: a spec whose then names an event, or lists events
+    word: states
+    not: [covers, names the outcome of]   # the message of spec/outcome-without-spec says "states that outcome"
+  - concept: a spec that emod proposes for a gap, from the answer of the language model
+    word: suggestion
+    not: [proposal, draft]
+dependencies:
+  - internal/specs -> internal/ast
+  - internal/specs -> internal/linter
+  - internal/specs -> internal/diagnostic
+  - internal/ai/suggest -> internal/specs

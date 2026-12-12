@@ -1,0 +1,59 @@
+design: planned
+# Time: nothing waits, and nothing reads the clock. The predicate and the gap list are calculations over the AST;
+# the repair loop has no timer, and Specs takes the context of its caller and sets no deadline.
+# No type is new. Gap keeps the fields Event and OutcomeEvents that the outcome gaps of exercised commands add, and
+# the gaps of a command that no spec exercises are outcome gaps too, so no kind is new either.
+types:
+  - name: Gap
+    package: internal/specs   # gaps.go
+    change: changed
+    does: names one spec that the model does not have, found from the model with no AI, and the shape of the spec that closes it
+    owns:
+      - a command that no spec of its slice names in when has an outcome gap for each of its outcome events in the slice, which carries no finding of spec/outcome-without-spec, because the rule waits for a spec of the command
+      - the outcome event of a command with no event entry is the event of a translation of its slice that issues it
+      - the finding of spec/command-without-spec of a command joins each gap whose command has its name, of each kind, after the findings that the gap holds already; a gap with no command is passed over
+      - a command with no outcome event, no rejection entry and no invariant gap in its slice has no gap
+    fields: [SliceRef, Kind, Command, Invariants, Boundary, Findings, Event, OutcomeEvents]
+  - name: Kind
+    package: internal/specs   # gaps.go
+    change: changed
+    does: names what a gap lacks, as a string that a JSON answer can print
+    owns:
+      - the doc comment no longer says that a gap carries the finding of its kind first - an outcome gap of a command that no spec exercises carries the finding of spec/command-without-spec, or none
+  - name: options
+    package: internal/llm/repair   # repair.go
+    change: changed
+    does: holds the settings that the options of Generate give
+    owns:
+      - failing reads the baseline from each source that the loop checks; WithBaseline answers one list for every source, and WithBaselineFor answers the list that its function gives for that source
+      - an unusable attempt reads no baseline
+    fields: [progress, failing, feedback, assemble]
+functions:
+  - linter.CommandWithoutSpec(model *ast.Model, command *ast.Command) *diagnostic.Entry   # internal/linter/linter.go; new; the finding of spec/command-without-spec for one command, at info, at the command name; nil when the model has no spec or a spec of the model names the command in when; walks the specs of both homes of each context with no sort
+  - linter.Lint(model *ast.Model) []*diagnostic.Entry   # internal/linter/linter.go; changed in structure only; reports spec/command-without-spec only through CommandWithoutSpec, with the same findings
+  - specs.Gaps(model *ast.Model) []specs.Gap   # internal/specs/gaps.go; changed; adds the outcome gaps of each command that no spec of its slice exercises, then joins each finding of spec/command-without-spec to the gaps of its command
+  - repair.WithBaselineFor(baseline func(source string) []*diagnostic.Entry) repair.Option   # internal/llm/repair/repair.go; new; for each checked source, the loop converges when the check adds no diagnostic to what baseline answers for that source; the feedback is the feedback of WithBaseline, or of WithAssemble when it is set
+  - suggest.Specs(ctx context.Context, model llm.Model, effort llm.Effort, request suggest.Request, opts ...suggest.Option) (suggest.Result, error)   # internal/ai/suggest/suggest.go; changed; each slice converges against the baseline of each checked source (below); on a model call that fails, the result keeps each slice that ended before it, the source and the diff of those that converged, and the usage of each call
+  - suggestFor(ctx context.Context, model llm.Model, effort llm.Effort, request suggest.Request, gaps sliceGaps, diagnostics []*diagnostic.Entry, progress func(suggest.Attempt)) (suggest.SliceResult, error)   # internal/ai/suggest/suggest.go; changed; passes WithBaselineFor - the diagnostics of the source without the findings of the gaps of the slice, plus from the checked source the spec/command-without-spec finding of each command that is not the command of a gap of the slice, and the spec/no-rejection-path finding of each command of a gap of the slice that no gap of the slice carries
+  - (a answer) specsFor(gaps sliceGaps) ([]*ast.Spec, error)   # internal/ai/suggest/answer.go; changed; refuses an answer that gives no spec to a gap that carries no finding, or to an outcome gap that carries no finding of spec/outcome-without-spec, because no check can see such a gap open
+  - cli.RunAISpecs(ctx context.Context, path string, slices []string, attempts int, loadConfig func() (config.Config, error), connect func(context.Context, config.Config) (llm.Model, error)) error   # internal/cli/ai_specs.go; changed; on a model call that fails, prints the slices, the diff, the number of suggestions and the tokens of the result before it returns the error
+words:
+  - concept: the first specs that name a command in when, in a model where no spec names it
+    word: first specs
+    not: [initial specs, seed specs, happy path]   # a happy path is one spec whose then lists events; the first specs of a command can be rejection specs too
+  - concept: a spec whose when names a command
+    word: exercises
+    not: [covers, tests, hits]   # as in exercisedCommands and the message of spec/command-without-spec
+  - concept: the diagnostics that do not stop a slice from converging
+    word: baseline
+    not: [allowed, accepted list, ignore list]   # repair.WithBaseline names it
+  - concept: an answer that emod does not check, because it cannot become specs or leaves a gap that no check sees without a spec
+    word: unusable
+    not: [refused, rejected, invalid]   # rejected is the outcome of a rejection spec; Attempt.UnusableReason names it
+  - concept: an event of a `command -> event:` entry, or of the translation that issues a command with no such entry
+    word: outcome event
+    not: [branch, result event]
+dependencies:
+  - internal/specs -> internal/linter
+  - internal/ai/suggest -> internal/linter
+  - internal/ai/suggest -> internal/llm/repair

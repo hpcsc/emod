@@ -1,0 +1,150 @@
+{
+  "story": "`emod ai specs` suggests a spec for each outcome event of an exercised command that no spec of its slice states",
+  "story_id": "spec-suggestions/US-003",
+  "tasks_file": "tasks/us-003-suggest-command-and-outcome-specs/outcome-specs/tasks.md",
+  "tasks": [
+    {
+      "n": 1,
+      "done": false,
+      "title": "Find a gap for each outcome event that spec/outcome-without-spec reports",
+      "language": "Go",
+      "testable": true,
+      "certainty": "high",
+      "blast_radius": "low",
+      "patterns_to_follow": [
+        "internal/specs/gaps.go:35-72",
+        "internal/specs/gaps.go:108-131",
+        "internal/specs/gaps.go:153-193",
+        "internal/specs/gaps.go:205-218",
+        "internal/linter/linter.go:267-306",
+        "internal/specs/gaps_test.go:23-50",
+        "internal/specs/gaps_test.go:1725-1739",
+        "internal/ai/suggest/slice_gaps.go:21-36",
+        "tasks/learnings.md:2309-2314",
+        "tasks/learnings.md:2330-2335",
+        "tasks/learnings.md:2484-2489"
+      ],
+      "depends_on": [],
+      "affected_files": [
+        "internal/specs/outcome_gaps.go",
+        "internal/specs/gaps.go",
+        "internal/specs/gaps_test.go",
+        "internal/ai/suggest/slice_gaps.go"
+      ]
+    },
+    {
+      "n": 2,
+      "done": false,
+      "title": "Hold the gap list to the findings of spec/outcome-without-spec on every model of the repository",
+      "language": "Go",
+      "testable": true,
+      "certainty": "high",
+      "blast_radius": "low",
+      "patterns_to_follow": [
+        "internal/specs/gaps_test.go:1317-1428",
+        "internal/specs/gaps_test.go:1431-1478",
+        "internal/specs/gaps_test.go:1480-1519",
+        "task:1"
+      ],
+      "depends_on": [
+        1
+      ],
+      "affected_files": [
+        "internal/specs/gaps_test.go"
+      ]
+    },
+    {
+      "n": 3,
+      "done": false,
+      "title": "Accept a list of events as the then of the spec of an outcome gap",
+      "language": "Go",
+      "testable": true,
+      "certainty": "medium",
+      "blast_radius": "high",
+      "patterns_to_follow": [
+        "internal/ai/suggest/answer.go:13-32",
+        "internal/ai/suggest/answer.go:43-147",
+        "internal/ai/suggest/schema.go:12-86",
+        "internal/ai/suggest/slice_gaps.go:56-81",
+        "internal/ai/suggest/suggest_test.go:26-75",
+        "internal/ai/suggest/suggest_test.go:1039-1213",
+        "internal/ai/suggest/suggest_test.go:1214-1413",
+        "internal/cli/ai_specs_test.go:24-60",
+        "docs/proposals/ai/05-spec-suggestions.md:317-345",
+        "tasks/learnings.md:2414-2419",
+        "tasks/learnings.md:2421-2426",
+        "tasks/learnings.md:2428-2433",
+        "tasks/learnings.md:2435-2440",
+        "task:1"
+      ],
+      "depends_on": [
+        1
+      ],
+      "affected_files": [
+        "internal/ai/suggest/answer.go",
+        "internal/ai/suggest/schema.go",
+        "internal/ai/suggest/slice_gaps.go",
+        "internal/ai/suggest/suggest_test.go",
+        "internal/cli/ai_specs_test.go"
+      ]
+    },
+    {
+      "n": 4,
+      "done": false,
+      "title": "Ask for the spec of each outcome gap in the request",
+      "language": "Go",
+      "testable": true,
+      "certainty": "medium",
+      "blast_radius": "high",
+      "patterns_to_follow": [
+        "internal/ai/suggest/prompt.go:11-41",
+        "internal/ai/suggest/prompt.go:43-84",
+        "internal/ai/suggest/prompt.go:94-112",
+        "internal/ai/suggest/suggest_test.go:888-1037",
+        "tasks/learnings.md:2100-2105",
+        "tasks/learnings.md:2282-2287",
+        "tasks/learnings.md:2295-2300",
+        "tasks/learnings.md:2484-2489",
+        "task:3"
+      ],
+      "depends_on": [
+        3
+      ],
+      "affected_files": [
+        "internal/ai/suggest/prompt.go",
+        "internal/ai/suggest/suggest_test.go"
+      ]
+    },
+    {
+      "n": 5,
+      "done": false,
+      "title": "Name the outcome gaps in the output and the docs of emod ai specs",
+      "language": "Go",
+      "testable": true,
+      "certainty": "high",
+      "blast_radius": "high",
+      "patterns_to_follow": [
+        "internal/cli/ai_specs.go:58-65",
+        "internal/cli/app.go:386-399",
+        "internal/cli/ai_specs_test.go:412-434",
+        "internal/cli/ai_specs_test.go:870-921",
+        "site/content/docs/ai.md:214-290",
+        "site/content/docs/ai.md:557-566",
+        "tasks/learnings.md:1156-1161",
+        "tasks/learnings.md:2512-2517",
+        "task:4"
+      ],
+      "depends_on": [
+        4
+      ],
+      "affected_files": [
+        "internal/cli/ai_specs.go",
+        "internal/cli/app.go",
+        "internal/cli/ai_specs_test.go",
+        "README.md",
+        "site/content/docs/ai.md"
+      ]
+    }
+  ],
+  "design_file": "tasks/us-003-suggest-command-and-outcome-specs/outcome-specs/design.yaml"
+}

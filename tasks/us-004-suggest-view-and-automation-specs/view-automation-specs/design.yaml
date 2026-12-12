@@ -1,0 +1,84 @@
+design: planned
+# Time: nothing waits, and nothing reads the clock. An `every` schedule is only text that the gap list reads to
+# know that a spec has no when; the gap list is a calculation over the AST, and suggest.Specs takes the context of
+# its caller and sets no deadline.
+types:
+  - name: Gap
+    package: internal/specs   # gaps.go
+    change: changed
+    does: names one spec that the model does not have, found from the model with no AI, and the shape of the spec that closes it
+    owns:
+      - a view gap names View, which the then of its spec names as view(...); its spec has no when
+      - an automation gap names Automation, whose Command is the name that the then of its spec names as command(...); OnEvent is the event that the when of its spec names, and nil for an automation on an every schedule, whose spec has no when
+      - Command, Invariants and Findings are empty for a view gap and an automation gap; each reader of Gap.Command skips a gap with no command
+      - the Boundary of a view gap is the events that View subscribes to, in the order of subscribes, each once; of an automation gap, the events that the view it reads subscribes to, and none when it reads no view; for a slice in an aggregate, only the events that the aggregate declares; for a slice on a context, each event resolved in the context of the slice first, else in the first context of the model that declares it
+      - OnEvent, and the view that an automation reads, resolve as a subscribed event does
+    fields: [Kind, SliceRef, Command, Invariants, Boundary, Findings, View, Automation, OnEvent]
+  - name: Kind
+    package: internal/specs   # gaps.go
+    change: changed
+    does: names what a gap lacks, as a string that a JSON answer can print
+    owns:
+      - ViewWithoutSpec ("view-without-spec") and AutomationWithoutSpec ("automation-without-spec") name a gap that no lint rule reports, after the element whose spec the slice lacks
+  - name: answerSpec
+    package: internal/ai/suggest   # answer.go
+    change: changed
+    does: holds one spec of the answer, with the number of its gap
+    owns:
+      - When is absent for a spec that the answer gives no when
+    fields: [GapNumber, Name, Given, When, Then]
+  - name: answerOutcome
+    package: internal/ai/suggest   # answer.go
+    change: changed
+    does: holds the then of a spec of the answer, one outcome of the gap of the spec
+    owns:
+      - Rejected names an invariant, View a view and Command the command that an automation issues; the render reads the one that the kind of the gap of the spec states
+    fields: [Rejected, View, Command]
+  - name: sliceGaps
+    package: internal/ai/suggest   # slice_gaps.go
+    change: changed
+    does: holds the numbered gaps of one slice and answers what the schema, the render and the prompt need of them
+    owns:
+      - commands holds the command of each gap that has one, and no entry for a view gap or an automation gap
+      - closed does not change; a gap with no finding counts as closed for each answer that the render accepts, because the render refuses an answer that gives such a gap no spec
+    methods: [commands, views, onEvents, closed]
+functions:
+  - specs.Gaps(model *ast.Model) []specs.Gap   # internal/specs/gaps.go; changed; after every other gap of a slice that holds no spec, a view gap for each of its views and then an automation gap for each of its automations, in declaration order
+  - viewGaps(model *ast.Model, ref ast.SliceRef) []specs.Gap   # internal/specs/view_automation_gaps.go; new; private; none for a slice that holds a spec
+  - automationGaps(model *ast.Model, ref ast.SliceRef) []specs.Gap   # internal/specs/view_automation_gaps.go; new; private; none for a slice that holds a spec, and none for an automation that states neither on nor every, or both, or whose on event or command the model does not declare
+  - (a answer) specsFor(gaps sliceGaps) ([]*ast.Spec, error)   # internal/ai/suggest/answer.go; changed; refuses an answer that gives a gap with no finding no spec, and checks the when and the then of each spec by the kind of its gap
+  - schemaOf(gaps sliceGaps) json.RawMessage   # internal/ai/suggest/schema.go; changed; when takes the commands of the gaps, the on events of the automation gaps, and no value when a gap of the slice has no when; then is one object for a slice whose gaps state one outcome, and an anyOf of the outcome objects otherwise
+  - systemPrompt(gaps sliceGaps) string   # internal/ai/suggest/prompt.go; changed; one opening, then one text for each kind of gap that the slice holds
+  - userTurn(source string, gaps sliceGaps) string   # internal/ai/suggest/prompt.go; changed; writes a view gap and an automation gap, and the declaration of an on event from another slice
+  - cli.RunAISpecs(ctx context.Context, path string, slices []string, attempts int, loadConfig func() (config.Config, error), connect func(context.Context, config.Config) (llm.Model, error)) error   # internal/cli/ai_specs.go; signature unchanged; its line for a run with no gap says "gap" for a gap of any kind
+words:
+  - concept: the gap of a view of a slice that holds no spec, kind view-without-spec
+    word: view gap
+    not: [view slice gap, read model gap, projection gap]
+  - concept: the gap of an automation of a slice that holds no spec, kind automation-without-spec
+    word: automation gap
+    not: [processor gap, reactor gap, trigger gap]
+  - concept: the event whose arrival wakes an automation, the `on` of ast.Automation
+    word: on event
+    not: [trigger, triggering event, activation event]   # ast.Automation.OnEvent and the linter say on event
+  - concept: what an automation does with the command of its `command =` line
+    word: issues
+    not: [sends, dispatches, emits, fires]   # the DSL reference says the command the automation issues
+  - concept: the then shape of a spec, view(...) or command(...) or rejected(...) or an event list
+    word: outcome
+    not: [result, assertion, expectation]   # tasks/learnings.md:2484-2489; Result is the result of suggest.Specs
+  - concept: a slice whose specs list is not empty
+    word: holds a spec
+    not: [covered, specified, tested]
+  - concept: an answer that emod does not check, here one that gives a gap with no finding no spec
+    word: unusable
+    not: [refused, rejected, invalid]   # rejected is the outcome of a rejection spec; repair.Attempt.UnusableReason
+  - concept: a gap whose spec the answer gives and the render accepts, or none of whose findings the check still reports
+    word: closed
+    not: [resolved, fixed, covered]
+  - concept: the events that a given of the spec of a gap can name
+    word: boundary
+    not: [history, subscriptions, todo list]   # the todo list is the view that an automation reads
+dependencies: []
+# No new dependency: internal/specs already imports internal/ast, internal/diagnostic and internal/linter, and
+# internal/ai/suggest already imports internal/specs.

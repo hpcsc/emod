@@ -1,0 +1,178 @@
+{
+  "story": "`emod ai specs` suggests a spec for each gap that no lint rule reports",
+  "story_id": "spec-suggestions/US-004",
+  "tasks_file": "tasks/us-004-suggest-view-and-automation-specs/view-automation-specs/tasks.md",
+  "tasks": [
+    {
+      "n": 1,
+      "done": false,
+      "title": "Find a gap for each view of a slice that holds no spec",
+      "language": "Go",
+      "testable": true,
+      "certainty": "medium",
+      "blast_radius": "low",
+      "patterns_to_follow": [
+        "internal/specs/gaps.go:34-72",
+        "internal/specs/gaps.go:108-131",
+        "internal/specs/gaps.go:153-218",
+        "internal/linter/linter.go:1006-1035",
+        "internal/specs/gaps_test.go:1279-1315",
+        "internal/specs/gaps_test.go:1685-1739",
+        "internal/test/fixtures.go:1049-1373",
+        "examples/all_patterns.emod:294-312",
+        "docs/dsl-reference.md:425-441",
+        "docs/dsl-reference.md:564-571",
+        "tasks/learnings.md:146-150",
+        "tasks/learnings.md:596-600",
+        "tasks/learnings.md:2163-2168",
+        "tasks/learnings.md:2330-2335"
+      ],
+      "depends_on": [],
+      "affected_files": [
+        "internal/specs/gaps.go",
+        "internal/specs/view_automation_gaps.go",
+        "internal/specs/gaps_test.go"
+      ]
+    },
+    {
+      "n": 2,
+      "done": false,
+      "title": "Suggest the spec of a view gap",
+      "language": "Go",
+      "testable": true,
+      "certainty": "medium",
+      "blast_radius": "high",
+      "patterns_to_follow": [
+        "internal/ai/suggest/answer.go:43-95",
+        "internal/ai/suggest/schema.go:12-47",
+        "internal/ai/suggest/slice_gaps.go:56-72",
+        "internal/ai/suggest/prompt.go:43-112",
+        "internal/ai/suggest/suggest_test.go:300-446",
+        "internal/validator/validator.go:458-483",
+        "internal/validator/validator.go:502-556",
+        "docs/dsl-reference.md:564-571",
+        "tasks/learnings.md:36-40",
+        "tasks/learnings.md:2421-2440",
+        "tasks/learnings.md:2449-2454",
+        "task:1"
+      ],
+      "depends_on": [1],
+      "affected_files": [
+        "internal/ai/suggest/slice_gaps.go",
+        "internal/ai/suggest/schema.go",
+        "internal/ai/suggest/answer.go",
+        "internal/ai/suggest/prompt.go",
+        "internal/ai/suggest/suggest_test.go"
+      ]
+    },
+    {
+      "n": 3,
+      "done": false,
+      "title": "Find a gap for each automation of a slice that holds no spec",
+      "language": "Go",
+      "testable": true,
+      "certainty": "high",
+      "blast_radius": "low",
+      "patterns_to_follow": [
+        "internal/specs/gaps.go:205-218",
+        "internal/specs/gaps_test.go:1317-1332",
+        "internal/specs/gaps_test.go:1431-1467",
+        "internal/test/fixtures.go:1818-2029",
+        "internal/validator/validator.go:587-604",
+        "docs/dsl-reference.md:443-494",
+        "docs/dsl-reference.md:573-590",
+        "tasks/learnings.md:176-180",
+        "tasks/learnings.md:812-816",
+        "task:1"
+      ],
+      "depends_on": [2],
+      "affected_files": [
+        "internal/specs/gaps.go",
+        "internal/specs/view_automation_gaps.go",
+        "internal/specs/gaps_test.go"
+      ]
+    },
+    {
+      "n": 4,
+      "done": false,
+      "title": "Suggest the spec of an automation gap",
+      "language": "Go",
+      "testable": true,
+      "certainty": "high",
+      "blast_radius": "high",
+      "patterns_to_follow": [
+        "internal/ai/suggest/prompt.go:94-112",
+        "internal/ai/suggest/suggest_test.go:300-446",
+        "docs/dsl-reference.md:573-590",
+        "tasks/learnings.md:176-180",
+        "tasks/learnings.md:586-590",
+        "tasks/learnings.md:2463-2468",
+        "task:2",
+        "task:3"
+      ],
+      "depends_on": [3],
+      "affected_files": [
+        "internal/ai/suggest/slice_gaps.go",
+        "internal/ai/suggest/schema.go",
+        "internal/ai/suggest/answer.go",
+        "internal/ai/suggest/prompt.go",
+        "internal/ai/suggest/suggest_test.go"
+      ]
+    },
+    {
+      "n": 5,
+      "done": false,
+      "title": "Give the system prompt the rules of each kind of gap that the slice holds",
+      "language": "Go",
+      "testable": true,
+      "certainty": "medium",
+      "blast_radius": "low",
+      "patterns_to_follow": [
+        "internal/ai/suggest/prompt.go:11-41",
+        "internal/ai/suggest/suggest_test.go:888-1038",
+        "internal/linter/descriptions.go:14-30",
+        "tasks/learnings.md:1403-1407",
+        "tasks/learnings.md:2288-2307",
+        "tasks/learnings.md:2484-2489",
+        "task:4"
+      ],
+      "depends_on": [4],
+      "affected_files": [
+        "internal/ai/suggest/prompt.go",
+        "internal/ai/suggest/suggest_test.go"
+      ]
+    },
+    {
+      "n": 6,
+      "done": false,
+      "title": "Describe the gaps of views and automations in `emod ai specs` and its docs",
+      "language": "Go",
+      "testable": true,
+      "certainty": "high",
+      "blast_radius": "high",
+      "patterns_to_follow": [
+        "internal/cli/ai_specs.go:58-65",
+        "internal/cli/app.go:387-400",
+        "internal/cli/ai_specs_test.go:412-445",
+        "internal/cli/ai_specs_test.go:660-777",
+        "internal/cli/ai_specs_test.go:870-922",
+        "internal/cli/ai_specs_test.go:948-971",
+        "site/content/docs/ai.md:214-291",
+        "site/content/docs/ai.md:557-566",
+        "tasks/learnings.md:1156-1161",
+        "tasks/learnings.md:2512-2517",
+        "tasks/learnings.md:2456-2461",
+        "task:5"
+      ],
+      "depends_on": [5],
+      "affected_files": [
+        "internal/cli/ai_specs.go",
+        "internal/cli/app.go",
+        "internal/cli/ai_specs_test.go",
+        "README.md",
+        "site/content/docs/ai.md"
+      ]
+    }
+  ],
+  "design_file": "tasks/us-004-suggest-view-and-automation-specs/view-automation-specs/design.yaml"
+}

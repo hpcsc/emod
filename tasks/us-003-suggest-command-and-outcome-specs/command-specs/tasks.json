@@ -1,0 +1,186 @@
+{
+  "story": "`emod ai specs` suggests the first specs of each command that no spec exercises, also in a model with no specs",
+  "story_id": "spec-suggestions/US-003",
+  "tasks_file": "tasks/us-003-suggest-command-and-outcome-specs/command-specs/tasks.md",
+  "tasks": [
+    {
+      "n": 1,
+      "done": false,
+      "title": "Give spec/command-without-spec one predicate that the linter and the gap list both call",
+      "language": "Go",
+      "testable": true,
+      "certainty": "high",
+      "blast_radius": "low",
+      "patterns_to_follow": [
+        "internal/linter/linter.go:98-107",
+        "internal/linter/linter.go:193-206",
+        "internal/linter/linter.go:737-773",
+        "internal/linter/linter_test.go:4424-4466",
+        "internal/linter/linter_test.go:4823-5157",
+        "internal/linter/descriptions_test.go:47-56",
+        "tasks/learnings.md:2316-2321"
+      ],
+      "depends_on": [],
+      "affected_files": [
+        "internal/linter/linter.go",
+        "internal/linter/linter_test.go"
+      ]
+    },
+    {
+      "n": 2,
+      "done": false,
+      "title": "Find a gap for each outcome event of a command that no spec of its slice exercises",
+      "language": "Go",
+      "testable": true,
+      "certainty": "medium",
+      "blast_radius": "low",
+      "patterns_to_follow": [
+        "internal/specs/gaps.go:35-72",
+        "internal/specs/gaps.go:94-131",
+        "internal/specs/gaps.go:174-193",
+        "internal/specs/gaps_test.go:892-968",
+        "internal/ast/ast.go:368-383",
+        "internal/ai/suggest/suggest.go:85-100",
+        "tasks/learnings.md:2309-2314",
+        "task:1"
+      ],
+      "depends_on": [
+        1
+      ],
+      "affected_files": [
+        "internal/specs/outcome_gaps.go",
+        "internal/specs/gaps.go",
+        "internal/specs/gaps_test.go",
+        "internal/ai/suggest/suggest.go"
+      ]
+    },
+    {
+      "n": 3,
+      "done": false,
+      "title": "Hold the gap list to the findings of spec/command-without-spec on every model of the repository",
+      "language": "Go",
+      "testable": true,
+      "certainty": "high",
+      "blast_radius": "low",
+      "patterns_to_follow": [
+        "internal/specs/gaps_test.go:1317-1428",
+        "internal/specs/gaps_test.go:1431-1478",
+        "internal/specs/gaps_test.go:1480-1600",
+        "task:2"
+      ],
+      "depends_on": [
+        2
+      ],
+      "affected_files": [
+        "internal/specs/gaps_test.go"
+      ]
+    },
+    {
+      "n": 4,
+      "done": false,
+      "title": "Let the repair loop take a baseline for each source that it checks",
+      "language": "Go",
+      "testable": true,
+      "certainty": "high",
+      "blast_radius": "low",
+      "patterns_to_follow": [
+        "internal/llm/repair/repair.go:40-68",
+        "internal/llm/repair/repair.go:70-125",
+        "internal/llm/repair/repair_test.go:351-448",
+        "internal/llm/repair/repair_test.go:450-520",
+        "tasks/learnings.md:2449-2454"
+      ],
+      "depends_on": [],
+      "affected_files": [
+        "internal/llm/repair/repair.go",
+        "internal/llm/repair/repair_test.go"
+      ]
+    },
+    {
+      "n": 5,
+      "done": false,
+      "title": "Let a slice converge with the findings that the first specs of a command cause, and nothing else",
+      "language": "Go",
+      "testable": true,
+      "certainty": "medium",
+      "blast_radius": "high",
+      "patterns_to_follow": [
+        "internal/ai/suggest/suggest.go:68-162",
+        "internal/ai/suggest/answer.go:43-64",
+        "internal/llm/repair/repair.go:55-62",
+        "internal/linter/linter.go:747-773",
+        "internal/ai/suggest/suggest_test.go:761-776",
+        "internal/ai/suggest/suggest_test.go:1039-1140",
+        "internal/cli/ai_specs_test.go:412-422",
+        "tasks/learnings.md:2421-2426",
+        "task:4"
+      ],
+      "depends_on": [
+        2,
+        4
+      ],
+      "affected_files": [
+        "internal/ai/suggest/suggest.go",
+        "internal/ai/suggest/answer.go",
+        "internal/ai/suggest/suggest_test.go",
+        "internal/cli/ai_specs_test.go"
+      ]
+    },
+    {
+      "n": 6,
+      "done": false,
+      "title": "Suggest the first specs of a model with no specs through emod ai specs, and document them",
+      "language": "Go",
+      "testable": true,
+      "certainty": "high",
+      "blast_radius": "low",
+      "patterns_to_follow": [
+        "internal/cli/ai_specs_test.go:184-212",
+        "internal/cli/ai_specs_test.go:660-692",
+        "internal/cli/ai_specs_test.go:870-921",
+        "site/content/docs/ai.md:214-290",
+        "site/content/docs/ai.md:557-566",
+        "tasks/learnings.md:1156-1161",
+        "tasks/learnings.md:2505-2510",
+        "tasks/learnings.md:2512-2517",
+        "task:5"
+      ],
+      "depends_on": [
+        5
+      ],
+      "affected_files": [
+        "internal/cli/ai_specs_test.go",
+        "site/content/docs/ai.md"
+      ]
+    },
+    {
+      "n": 7,
+      "done": false,
+      "title": "Keep the suggestions of the slices before a model call that fails",
+      "language": "Go",
+      "testable": true,
+      "certainty": "high",
+      "blast_radius": "low",
+      "patterns_to_follow": [
+        "internal/ai/suggest/suggest.go:85-106",
+        "internal/llm/repair/repair.go:70-71",
+        "internal/ai/suggest/suggest_test.go:798-809",
+        "internal/cli/ai_specs.go:53-88",
+        "internal/cli/ai_specs_test.go:753-766",
+        "tasks/learnings.md:2505-2510",
+        "task:6"
+      ],
+      "depends_on": [
+        6
+      ],
+      "affected_files": [
+        "internal/ai/suggest/suggest.go",
+        "internal/ai/suggest/suggest_test.go",
+        "internal/cli/ai_specs.go",
+        "internal/cli/ai_specs_test.go",
+        "site/content/docs/ai.md"
+      ]
+    }
+  ],
+  "design_file": "tasks/us-003-suggest-command-and-outcome-specs/command-specs/design.yaml"
+}
