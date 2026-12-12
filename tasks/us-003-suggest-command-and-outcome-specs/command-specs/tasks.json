@@ -5,7 +5,7 @@
   "tasks": [
     {
       "n": 1,
-      "done": false,
+      "done": true,
       "title": "Give spec/command-without-spec one predicate that the linter and the gap list both call",
       "language": "Go",
       "testable": true,

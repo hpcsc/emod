@@ -3,6 +3,7 @@ package linter
 import (
 	"cmp"
 	"fmt"
+	"iter"
 	"math/big"
 	"slices"
 	"strings"
@@ -95,17 +96,6 @@ func Lint(model *ast.Model) []*diagnostic.Entry {
 		}
 	}
 
-	hasSpec := false
-	exercisedCommands := make(map[string]bool)
-	for _, slice := range model.AllSlices() {
-		for _, spec := range slice.Specs {
-			hasSpec = true
-			if spec.When != nil {
-				exercisedCommands[spec.When.Name] = true
-			}
-		}
-	}
-
 	for _, ctx := range model.Contexts {
 		// Mode-aware checks
 		if isAggregateMode(ctx.Mode) {
@@ -140,7 +130,7 @@ func Lint(model *ast.Model) []*diagnostic.Entry {
 			if ref.Aggregate != nil {
 				aggregateName = ref.Aggregate.Name
 			}
-			diags = append(diags, checkSlice(model, ref.Slice, aggregateName, flowCount, hasSpec, exercisedCommands, readViews, readsUnresolved)...)
+			diags = append(diags, checkSlice(model, ref.Slice, aggregateName, flowCount, readViews, readsUnresolved)...)
 		}
 	}
 
@@ -168,7 +158,7 @@ func byPosition(a, b *diagnostic.Entry) int {
 
 // checkSlice applies all existing lint checks to a single slice.
 // aggregateName is used for property-sourcing detection; pass "" for context-level slices.
-func checkSlice(model *ast.Model, slice *ast.Slice, aggregateName string, flowCount map[string]int, hasSpec bool, exercisedCommands map[string]bool, readViews map[string]bool, readsUnresolved bool) []*diagnostic.Entry {
+func checkSlice(model *ast.Model, slice *ast.Slice, aggregateName string, flowCount map[string]int, readViews map[string]bool, readsUnresolved bool) []*diagnostic.Entry {
 	var diags []*diagnostic.Entry
 	for _, evt := range slice.Events {
 		diags = append(diags, checkEvent(evt, aggregateName)...)
@@ -197,7 +187,7 @@ func checkSlice(model *ast.Model, slice *ast.Slice, aggregateName string, flowCo
 		if d := checkLeftChair(cmd, flowCount); d != nil {
 			diags = append(diags, d)
 		}
-		if d := checkCommandWithoutSpec(cmd, hasSpec, exercisedCommands); d != nil {
+		if d := CommandWithoutSpec(model, cmd); d != nil {
 			diags = append(diags, d)
 		}
 		if d := NoRejectionPath(model, cmd); d != nil {
@@ -734,37 +724,34 @@ func checkLeftChair(cmd *ast.Command, flowCount map[string]int) *diagnostic.Entr
 	return nil
 }
 
-func checkCommandWithoutSpec(cmd *ast.Command, hasSpec bool, exercisedCommands map[string]bool) *diagnostic.Entry {
+// CommandWithoutSpec answers the finding of spec/command-without-spec for
+// command, or nil when model has no spec or a spec of model exercises command.
+func CommandWithoutSpec(model *ast.Model, command *ast.Command) *diagnostic.Entry {
+	hasSpec := false
+	for spec := range specsOf(model) {
+		if spec.When != nil && spec.When.Name == command.Name {
+			return nil
+		}
+		hasSpec = true
+	}
 	if !hasSpec {
 		return nil
 	}
-	if exercisedCommands[cmd.Name] {
-		return nil
-	}
-	return info(cmd.NamePos, "spec/command-without-spec", fmt.Sprintf("command %q is not exercised by any spec", cmd.Name))
+
+	return info(command.NamePos, "spec/command-without-spec", fmt.Sprintf("command %q is not exercised by any spec", command.Name))
 }
 
 // NoRejectionPath answers the finding of spec/no-rejection-path for command, or
 // nil when no spec of model exercises it or a spec states its rejection.
 func NoRejectionPath(model *ast.Model, command *ast.Command) *diagnostic.Entry {
 	exercised, rejected := false, false
-	readSpecs := func(homeSlices []*ast.Slice) {
-		for _, slice := range homeSlices {
-			for _, spec := range slice.Specs {
-				if spec.When == nil || spec.When.Name != command.Name {
-					continue
-				}
-				exercised = true
-				if _, isRejection := spec.Then.(*ast.ThenRejected); isRejection {
-					rejected = true
-				}
-			}
+	for spec := range specsOf(model) {
+		if spec.When == nil || spec.When.Name != command.Name {
+			continue
 		}
-	}
-	for _, context := range model.Contexts {
-		readSpecs(context.Slices)
-		for _, aggregate := range context.Aggregates {
-			readSpecs(aggregate.Slices)
+		exercised = true
+		if _, isRejection := spec.Then.(*ast.ThenRejected); isRejection {
+			rejected = true
 		}
 	}
 	if !exercised || rejected {
@@ -772,6 +759,33 @@ func NoRejectionPath(model *ast.Model, command *ast.Command) *diagnostic.Entry {
 	}
 
 	return info(command.NamePos, "spec/no-rejection-path", fmt.Sprintf("command %q is exercised by specs but none states a rejection", command.Name))
+}
+
+// specsOf reads both homes of each slice with no sort, because AllSlices sorts
+// on each call and the predicates of one command run once for each command.
+func specsOf(model *ast.Model) iter.Seq[*ast.Spec] {
+	return func(yield func(*ast.Spec) bool) {
+		yieldHome := func(homeSlices []*ast.Slice) bool {
+			for _, slice := range homeSlices {
+				for _, spec := range slice.Specs {
+					if !yield(spec) {
+						return false
+					}
+				}
+			}
+			return true
+		}
+		for _, context := range model.Contexts {
+			if !yieldHome(context.Slices) {
+				return
+			}
+			for _, aggregate := range context.Aggregates {
+				if !yieldHome(aggregate.Slices) {
+					return
+				}
+			}
+		}
+	}
 }
 
 func checkMissingTodoList(auto *ast.Automation) *diagnostic.Entry {

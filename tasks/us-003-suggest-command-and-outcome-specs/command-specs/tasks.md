@@ -142,14 +142,14 @@ command in `when`. `Lint` reports the rule only through it, with the same findin
 of both homes of each context with no sort.
 
 **Acceptance Criteria:**
-- [ ] `Lint` decides `spec/command-without-spec` only through `CommandWithoutSpec`; no other function of the
+- [x] `Lint` decides `spec/command-without-spec` only through `CommandWithoutSpec`; no other function of the
   package decides it.
-- [ ] Each leaf of the group `spec/command-without-spec` of `TestLint`, each leaf of `TestCheck` in
+- [x] Each leaf of the group `spec/command-without-spec` of `TestLint`, each leaf of `TestCheck` in
   `internal/oracle`, and `TestRuleDescription` pass with no change to their expected values.
-- [ ] For a model with specs in two slices of two contexts, a model with no spec, and a model whose one spec sits in
+- [x] For a model with specs in two slices of two contexts, a model with no spec, and a model whose one spec sits in
   another slice than its command, the non-nil answers of `CommandWithoutSpec` over every command are, as whole
   lines, the findings of the rule that `Lint` reports.
-- [ ] It answers nil for a command that a spec of another slice or of another context names by the same name, and
+- [x] It answers nil for a command that a spec of another slice or of another context names by the same name, and
   for each command of a model with no spec.
 
 **Affected Files/Modules:**

@@ -4821,6 +4821,48 @@ context "Lending" {
 	})
 
 	t.Run("spec/command-without-spec", func(t *testing.T) {
+		parsed := func(t *testing.T, source string) *ast.Model {
+			t.Helper()
+			model, diags := parser.Parse(source, "lending.emod")
+			require.Empty(t, diags)
+
+			return model
+		}
+		commandIn := func(t *testing.T, model *ast.Model, contextName, commandName string) *ast.Command {
+			t.Helper()
+			for _, context := range model.Contexts {
+				if context.Name != contextName {
+					continue
+				}
+				for _, slice := range context.AllSlices() {
+					for _, command := range slice.Commands {
+						if command.Name == commandName {
+							return command
+						}
+					}
+				}
+			}
+			require.FailNow(t, "the model declares no such command", "%s in %s", commandName, contextName)
+
+			return nil
+		}
+		agreedFindings := func(t *testing.T, model *ast.Model) []string {
+			t.Helper()
+			var answers []string
+			for _, slice := range model.AllSlices() {
+				for _, command := range slice.Commands {
+					if finding := linter.CommandWithoutSpec(model, command); finding != nil {
+						answers = append(answers, finding.String())
+					}
+				}
+			}
+			findings := linesReportedBy(linter.Lint(model), "spec/command-without-spec")
+			require.ElementsMatch(t, answers, findings,
+				"CommandWithoutSpec over every command answers the findings that Lint reports")
+
+			return findings
+		}
+
 		t.Run("reports a command no spec exercises at info severity", func(t *testing.T) {
 			model := &ast.Model{
 				Contexts: []*ast.Context{
@@ -5152,6 +5194,98 @@ context "Lending" {
 				`lending.emod:5: [spec/command-without-spec] command "BorrowCopy" is not exercised by any spec`,
 				`lending.emod:20: [spec/command-without-spec] command "ReleaseDesk" is not exercised by any spec`,
 			}, reportedLines(diags))
+		})
+
+		t.Run("answers the findings that Lint reports for specs in a slice of each of two contexts", func(t *testing.T) {
+			model := parsed(t, `emod = 1
+
+model "Library Lending" {
+}
+
+context "Lending" {
+  aggregate "Loan" {
+    slice "Borrow Copy" {
+      command "BorrowCopy" {
+      }
+
+      spec "lends a copy" {
+        when = BorrowCopy
+        then = [CopyBorrowed]
+      }
+    }
+
+    slice "Return Copy" {
+      command "ReturnCopy" {
+      }
+    }
+  }
+}
+
+context "Reading Room" {
+  mode = dcb
+
+  slice "Claim Desk" {
+    command "ClaimDesk" {
+    }
+
+    spec "seats a reader" {
+      when = ClaimDesk
+      then = [DeskClaimed]
+    }
+  }
+
+  slice "Release Desk" {
+    command "ReleaseDesk" {
+    }
+  }
+}
+`)
+
+			require.Equal(t, []string{
+				`lending.emod:19: [spec/command-without-spec] command "ReturnCopy" is not exercised by any spec`,
+				`lending.emod:39: [spec/command-without-spec] command "ReleaseDesk" is not exercised by any spec`,
+			}, agreedFindings(t, model))
+		})
+
+		t.Run("answers nil for a command that a spec of another context exercises by the same name", func(t *testing.T) {
+			model := parsed(t, `emod = 1
+
+model "Library Lending" {
+}
+
+context "Lending" {
+  aggregate "Loan" {
+    slice "Borrow Copy" {
+      command "BorrowCopy" {
+      }
+    }
+
+    slice "Return Copy" {
+      command "ReturnCopy" {
+      }
+    }
+  }
+}
+
+context "Branch Lending" {
+  mode = dcb
+
+  slice "Borrow Copy" {
+    command "BorrowCopy" {
+    }
+
+    spec "lends a copy at the branch" {
+      when = BorrowCopy
+      then = [CopyBorrowed]
+    }
+  }
+}
+`)
+
+			require.Nil(t, linter.CommandWithoutSpec(model, commandIn(t, model, "Lending", "BorrowCopy")))
+			require.Equal(t, []string{
+				`lending.emod:14: [spec/command-without-spec] command "ReturnCopy" is not exercised by any spec`,
+			}, agreedFindings(t, model))
 		})
 	})
 
