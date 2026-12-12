@@ -332,27 +332,27 @@ or both, or whose `on` event or `command` the model does not declare, gets no ga
 automations to each model of the repository.
 
 **Acceptance Criteria:**
-- [ ] For `test.AutomationScheduleLibraryLending`, the automation gaps are, in this order: `RemindMemberEachMorning`
+- [x] For `test.AutomationScheduleLibraryLending`, the automation gaps are, in this order: `RemindMemberEachMorning`
   (no on event, boundary `CopyBorrowed`), `RecallOnSecondReminder` (on event `MemberReminded`, no boundary) and
   `SweepOverdueLoans` (no on event, no boundary) in "Chase Overdue Copy"; `CloseDesksAtNight` (no on event, boundary
   `DeskClaimed`, `DeskReleased`), `RemindReaderOfLoans` (on event `DeskReleased`, boundary `CopyBorrowed` of the
   context "Lending") and `SweepIdleDesks` (no on event, no boundary) in "Close Reading Room". The leaf reads the
   gaps of the automation kind and compares one record of them with values written in the test.
-- [ ] In a slice with a view and an automation and no spec, the view gap comes first and the automation gap after
+- [x] In a slice with a view and an automation and no spec, the view gap comes first and the automation gap after
   it.
-- [ ] The on event of an automation in an aggregate slice is the event that its own context declares when another
+- [x] The on event of an automation in an aggregate slice is the event that its own context declares when another
   context declares an event with the same name (the same pointer).
-- [ ] An automation whose `on` names no declared event, one whose `command` names no declared command, and one that
+- [x] An automation whose `on` names no declared event, one whose `command` names no declared command, and one that
   states both `on` and `every`, get no gap.
-- [ ] A slice with an automation that holds a spec gets no automation gap.
-- [ ] For each model of `examples/` (as it is, and with no spec) and for `test.SlicePatternLibraryLending`,
+- [x] A slice with an automation that holds a spec gets no automation gap.
+- [x] For each model of `examples/` (as it is, and with no spec) and for `test.SlicePatternLibraryLending`,
   `test.AutomationScheduleLibraryLending` and `test.AutomationReadsLibraryLending`: each slice that holds no spec
   has a gap for each of its views and for each of its automations with a declared on event or a schedule and a
   declared command, each with no finding, and a slice that holds a spec has none of these gaps.
-- [ ] On the same models, a spec added for each view gap and each automation gap, whose `given` names each event of
+- [x] On the same models, a spec added for each view gap and each automation gap, whose `given` names each event of
   its boundary, whose `when` names its on event or is left out, and whose `then` names its view or the command of its
   automation, adds no error and no finding of `spec/given-outside-boundary` to `oracle.Check`.
-- [ ] Across those models, the leaf checks at least one view gap, one automation gap on an event and one on a
+- [x] Across those models, the leaf checks at least one view gap, one automation gap on an event and one on a
   schedule, and it fails when the folder of examples yields no model.
 
 **Affected Files/Modules:**

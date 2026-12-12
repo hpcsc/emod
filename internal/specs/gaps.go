@@ -14,6 +14,7 @@ const (
 	RejectedForm ThenForm = "rejected"
 	EventsForm   ThenForm = "events"
 	ViewForm     ThenForm = "view"
+	CommandForm  ThenForm = "command"
 )
 
 // Kind names what a gap lacks, after the rule whose finding the gap carries
@@ -27,6 +28,7 @@ const (
 	NoRejectionPath         Kind = "no-rejection-path"
 	OutcomeWithoutSpec      Kind = "outcome-without-spec"
 	ViewWithoutSpec         Kind = "view-without-spec"
+	AutomationWithoutSpec   Kind = "automation-without-spec"
 )
 
 func (k Kind) ThenForm() ThenForm {
@@ -37,6 +39,8 @@ func (k Kind) ThenForm() ThenForm {
 		return EventsForm
 	case ViewWithoutSpec:
 		return ViewForm
+	case AutomationWithoutSpec:
+		return CommandForm
 	}
 
 	return ""
@@ -47,8 +51,10 @@ func (k Kind) ThenForm() ThenForm {
 // Findings are the lint findings that it closes, its own first. The then of a
 // rejection gap can name each of Invariants; the then of an outcome gap is a
 // list of events that holds Event and names only OutcomeEvents. The spec of a
-// view gap has no when and names View in its then; no lint rule reports a view
-// gap, so it has no Command, no Invariants and no Findings.
+// view gap has no when and names View in its then. The spec of an automation
+// gap names OnEvent in its when, or has no when when OnEvent is nil, and names
+// the command of Automation in its then. No lint rule reports a view gap or an
+// automation gap, so neither has a Command, Invariants or Findings.
 type Gap struct {
 	ast.SliceRef
 	Kind          Kind
@@ -59,6 +65,8 @@ type Gap struct {
 	Event         *ast.Event
 	OutcomeEvents []*ast.Event
 	View          *ast.View
+	Automation    *ast.Automation
+	OnEvent       *ast.Event
 }
 
 // Gaps answers the gaps of model, slice by slice in source order.
@@ -100,6 +108,7 @@ func Gaps(model *ast.Model) []Gap {
 	for i, ref := range refs {
 		gapsOfSlices[i] = append(gapsOfSlices[i], outcomeGaps(ref)...)
 		gapsOfSlices[i] = append(gapsOfSlices[i], viewGaps(model, ref)...)
+		gapsOfSlices[i] = append(gapsOfSlices[i], automationGaps(model, ref)...)
 	}
 
 	return slices.Concat(gapsOfSlices...)

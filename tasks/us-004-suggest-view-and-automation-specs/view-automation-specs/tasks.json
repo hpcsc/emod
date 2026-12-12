@@ -69,7 +69,7 @@
     },
     {
       "n": 3,
-      "done": false,
+      "done": true,
       "title": "Find a gap for each automation of a slice that holds no spec",
       "language": "Go",
       "testable": true,

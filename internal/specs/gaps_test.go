@@ -2132,6 +2132,408 @@ context "Lending" {
 		})
 	})
 
+	t.Run("automations", func(t *testing.T) {
+		t.Run("each automation of a slice that holds no spec gets a gap, with its on event or none for a schedule, and the events that the view it reads subscribes to", func(t *testing.T) {
+			model := test.AutomationScheduleLibraryLendingModel(t)
+			gaps := gapsOfKinds(specs.Gaps(model), specs.AutomationWithoutSpec)
+
+			require.Equal(t, []gapRecord{
+				{Kind: specs.AutomationWithoutSpec, Slice: "Chase Overdue Copy", Automation: "RemindMemberEachMorning"},
+				{Kind: specs.AutomationWithoutSpec, Slice: "Chase Overdue Copy", Automation: "RecallOnSecondReminder", OnEvent: "MemberReminded"},
+				{Kind: specs.AutomationWithoutSpec, Slice: "Chase Overdue Copy", Automation: "SweepOverdueLoans"},
+				{Kind: specs.AutomationWithoutSpec, Slice: "Close Reading Room", Automation: "CloseDesksAtNight"},
+				{Kind: specs.AutomationWithoutSpec, Slice: "Close Reading Room", Automation: "RemindReaderOfLoans", OnEvent: "DeskReleased"},
+				{Kind: specs.AutomationWithoutSpec, Slice: "Close Reading Room", Automation: "SweepIdleDesks"},
+			}, recordsOf(gaps))
+			require.Equal(t, [][]string{{"CopyBorrowed"}, nil, nil, {"DeskClaimed", "DeskReleased"}, {"CopyBorrowed"}, nil}, boundariesOf(gaps))
+			require.Same(t, model.Contexts[0].Aggregates[0].Slices[0].Events[0], gaps[4].Boundary[0])
+		})
+
+		t.Run("an automation gap holds its slice, its context, its automation and the declaration of its on event", func(t *testing.T) {
+			model := test.AutomationScheduleLibraryLendingModel(t)
+			readingRoom := model.Contexts[1]
+			closeReadingRoom := readingRoom.Slices[3]
+
+			gap := gapsOfKinds(specs.Gaps(model), specs.AutomationWithoutSpec)[4]
+
+			require.Same(t, closeReadingRoom, gap.Slice)
+			require.Same(t, readingRoom, gap.Context)
+			require.Nil(t, gap.Aggregate)
+			require.Same(t, closeReadingRoom.Automations[1], gap.Automation)
+			require.Same(t, readingRoom.Slices[1].Events[0], gap.OnEvent)
+			require.Nil(t, gap.View)
+		})
+
+		t.Run("a slice with a view and an automation and no spec gets the gap of the view first and the gap of the automation after it", func(t *testing.T) {
+			model := parsed(t, `emod = 1
+
+model "Library Lending" {
+}
+
+context "Lending" {
+  aggregate "Loan" {
+    slice "Borrow Copy" {
+      command "BorrowCopy" {
+      }
+
+      command "RemindMember" {
+      }
+
+      event "CopyBorrowed" {
+      }
+
+      flow = <<-FLOW
+        command -> event:    BorrowCopy -> CopyBorrowed
+      FLOW
+
+      spec "borrows a copy no one holds" {
+        when = BorrowCopy
+        then = [CopyBorrowed]
+      }
+    }
+
+    slice "Chase Overdue Copy" {
+      automation "RemindOnDueDate" {
+        on      = CopyBorrowed
+        reads   = OverdueLoansView
+        command = RemindMember
+      }
+
+      view "OverdueLoansView" {
+        subscribes = [CopyBorrowed]
+      }
+    }
+  }
+}
+`, "lending.emod")
+
+			require.Equal(t, []gapRecord{
+				{Kind: specs.ViewWithoutSpec, Slice: "Chase Overdue Copy", View: "OverdueLoansView"},
+				{Kind: specs.AutomationWithoutSpec, Slice: "Chase Overdue Copy", Automation: "RemindOnDueDate", OnEvent: "CopyBorrowed"},
+			}, recordsOf(specs.Gaps(model)))
+		})
+
+		t.Run("the on event of an automation in an aggregate is the event of its own context, not an event of an earlier context with the same name", func(t *testing.T) {
+			model := parsed(t, `emod = 1
+
+model "Library" {
+}
+
+context "Archive" {
+  mode = dcb
+
+  slice "Archive Loan" {
+    event "CopyBorrowed" {
+    }
+  }
+}
+
+context "Lending" {
+  aggregate "Loan" {
+    slice "Borrow Copy" {
+      command "RemindMember" {
+      }
+
+      event "CopyBorrowed" {
+      }
+    }
+
+    slice "Chase Overdue Copy" {
+      automation "RemindOnDueDate" {
+        on      = CopyBorrowed
+        command = RemindMember
+      }
+    }
+  }
+}
+`, "library.emod")
+
+			gaps := gapsOfKinds(specs.Gaps(model), specs.AutomationWithoutSpec)
+
+			require.Len(t, gaps, 1)
+			require.Same(t, model.Contexts[1].Aggregates[0].Slices[0].Events[0], gaps[0].OnEvent)
+		})
+
+		t.Run("the on event of an automation in an aggregate can be an event that only a later context declares, and is the one of the first such context", func(t *testing.T) {
+			model := parsed(t, `emod = 1
+
+model "Library" {
+}
+
+context "Lending" {
+  aggregate "Loan" {
+    slice "Borrow Copy" {
+      command "RemindMember" {
+      }
+    }
+
+    slice "Chase Overdue Copy" {
+      automation "RemindOnDeskRelease" {
+        on      = DeskReleased
+        command = RemindMember
+      }
+    }
+  }
+}
+
+context "Archive" {
+  mode = dcb
+
+  slice "Archive Release" {
+    event "Archived" {
+    }
+  }
+}
+
+context "Reading Room" {
+  mode = dcb
+
+  slice "Release Desk" {
+    event "DeskReleased" {
+    }
+  }
+}
+
+context "Study Hall" {
+  mode = dcb
+
+  slice "Release Carrel" {
+    event "DeskReleased" {
+    }
+  }
+}
+`, "library.emod")
+
+			gaps := gapsOfKinds(specs.Gaps(model), specs.AutomationWithoutSpec)
+
+			require.Len(t, gaps, 1)
+			require.Same(t, model.Contexts[2].Slices[0].Events[0], gaps[0].OnEvent)
+		})
+
+		t.Run("the view that an automation reads is the view of its own context, not a view of an earlier context with the same name", func(t *testing.T) {
+			model := parsed(t, `emod = 1
+
+model "Library" {
+}
+
+context "Archive" {
+  mode = dcb
+
+  slice "Archive Loan" {
+    event "CopyArchived" {
+    }
+
+    view "LoansView" {
+      subscribes = [CopyArchived]
+    }
+  }
+}
+
+context "Reading Room" {
+  mode = dcb
+
+  slice "Claim Desk" {
+    command "ReleaseDesk" {
+    }
+
+    event "DeskClaimed" {
+    }
+
+    view "ClaimsView" {
+      subscribes = [DeskClaimed]
+    }
+
+    view "LoansView" {
+      subscribes = [DeskClaimed]
+    }
+
+    spec "lists the claimed desks" {
+      given = [DeskClaimed]
+      then  = view(LoansView)
+    }
+  }
+
+  slice "Close Reading Room" {
+    automation "CloseDesksAtNight" {
+      every   = "0 22 * * *"
+      reads   = LoansView
+      command = ReleaseDesk
+    }
+  }
+}
+`, "library.emod")
+
+			require.Equal(t, [][]string{{"DeskClaimed"}}, boundariesOf(gapsOfKinds(specs.Gaps(model), specs.AutomationWithoutSpec)))
+		})
+
+		t.Run("an automation whose on names no declared event, whose command names no declared command, that states both on and every, or neither, gets no gap, beside one that gets a gap", func(t *testing.T) {
+			model := parsed(t, `emod = 1
+
+model "Library Lending" {
+}
+
+context "Lending" {
+  aggregate "Loan" {
+    slice "Borrow Copy" {
+      command "RemindMember" {
+      }
+
+      event "CopyBorrowed" {
+      }
+    }
+
+    slice "Chase Overdue Copy" {
+      automation "RemindOnLostCopy" {
+        on      = CopyLost
+        command = RemindMember
+      }
+
+      automation "RecallOnDueDate" {
+        on      = CopyBorrowed
+        command = RecallCopy
+      }
+
+      automation "RemindTwice" {
+        on      = CopyBorrowed
+        every   = "15m"
+        command = RemindMember
+      }
+
+      automation "RemindSometime" {
+        command = RemindMember
+      }
+
+      automation "RemindOnDueDate" {
+        on      = CopyBorrowed
+        command = RemindMember
+      }
+    }
+  }
+}
+`, "lending.emod")
+
+			require.Equal(t, []gapRecord{
+				{Kind: specs.AutomationWithoutSpec, Slice: "Chase Overdue Copy", Automation: "RemindOnDueDate", OnEvent: "CopyBorrowed"},
+			}, recordsOf(specs.Gaps(model)))
+		})
+
+		t.Run("a slice with an automation that holds a spec gets no automation gap, and a slice beside it that holds none gets one", func(t *testing.T) {
+			model := parsed(t, `emod = 1
+
+model "Library Lending" {
+}
+
+context "Lending" {
+  aggregate "Loan" {
+    slice "Borrow Copy" {
+      command "RemindMember" {
+      }
+
+      command "RecallCopy" {
+      }
+
+      event "CopyBorrowed" {
+      }
+    }
+
+    slice "Chase Overdue Copy" {
+      automation "RemindOnDueDate" {
+        on      = CopyBorrowed
+        command = RemindMember
+      }
+
+      spec "reminds a member when a copy becomes due" {
+        when = CopyBorrowed
+        then = command(RemindMember)
+      }
+    }
+
+    slice "Sweep Overdue Loans" {
+      automation "RecallOverdueCopy" {
+        every   = "15m"
+        command = RecallCopy
+      }
+    }
+  }
+}
+`, "lending.emod")
+
+			require.Equal(t, []gapRecord{
+				{Kind: specs.AutomationWithoutSpec, Slice: "Sweep Overdue Loans", Automation: "RecallOverdueCopy"},
+			}, recordsOf(gapsOfKinds(specs.Gaps(model), specs.AutomationWithoutSpec)))
+		})
+
+		t.Run("an automation with an empty name gets no gap, and an automation that reads no view does not read a view with an empty name", func(t *testing.T) {
+			model := &ast.Model{Contexts: []*ast.Context{{
+				Name: "Lending",
+				Aggregates: []*ast.Aggregate{{
+					Name: "Loan",
+					Slices: []*ast.Slice{{
+						Name:     "Sweep Overdue Loans",
+						Commands: []*ast.Command{{Name: "RecallCopy"}},
+						Events:   []*ast.Event{{Name: "CopyBorrowed"}},
+						Views:    []*ast.View{{Name: "", Subscribes: []string{"CopyBorrowed"}}},
+						Automations: []*ast.Automation{
+							{Name: "", Schedule: "15m", Command: "RecallCopy"},
+							{Name: "RecallOverdueCopy", Schedule: "15m", Command: "RecallCopy"},
+						},
+					}},
+				}},
+			}}}
+			gaps := specs.Gaps(model)
+
+			require.Equal(t, []gapRecord{
+				{Kind: specs.AutomationWithoutSpec, Slice: "Sweep Overdue Loans", Automation: "RecallOverdueCopy"},
+			}, recordsOf(gaps))
+			require.Equal(t, [][]string{nil}, boundariesOf(gaps))
+		})
+
+		t.Run("each slice of each model of the repository that holds no spec has a gap for each view and each automation that can converge, with no finding, and a slice that holds a spec has none", func(t *testing.T) {
+			counts := make(map[string]int)
+			for _, named := range elementModels(t) {
+				t.Run(named.name, func(t *testing.T) {
+					gaps := gapsOfKinds(specs.Gaps(named.model), specs.ViewWithoutSpec, specs.AutomationWithoutSpec)
+
+					require.Equal(t, expectedElementGaps(named.model), elementsOfGaps(gaps))
+					for _, gap := range gaps {
+						require.Empty(t, gap.Findings)
+						require.Nil(t, gap.Command)
+						require.Empty(t, gap.Invariants)
+						switch {
+						case gap.View != nil:
+							counts["view"]++
+						case gap.OnEvent != nil:
+							counts["automation on an event"]++
+						default:
+							counts["automation on a schedule"]++
+						}
+					}
+				})
+			}
+
+			require.Positive(t, counts["view"])
+			require.Positive(t, counts["automation on an event"])
+			require.Positive(t, counts["automation on a schedule"])
+		})
+
+		t.Run("a spec for each view gap and each automation gap of each model of the repository adds no error and no finding of spec/given-outside-boundary", func(t *testing.T) {
+			for _, named := range elementModels(t) {
+				t.Run(named.name, func(t *testing.T) {
+					before := errorsAndBoundaryFindings(named.model)
+					for _, gap := range gapsOfKinds(specs.Gaps(named.model), specs.ViewWithoutSpec, specs.AutomationWithoutSpec) {
+						if gap.View != nil {
+							addViewSpec(gap, boundaryNames(gap))
+						} else {
+							addAutomationSpec(gap, boundaryNames(gap))
+						}
+					}
+
+					require.ElementsMatch(t, before, errorsAndBoundaryFindings(named.model))
+				})
+			}
+		})
+	})
+
 	t.Run("agreement with the lint rules", func(t *testing.T) {
 		t.Run("each finding of the rules of the gaps belongs to a gap, and each finding of a gap is one that the rules report, on each model of the repository", func(t *testing.T) {
 			checked := make(map[string]int)
@@ -2259,9 +2661,9 @@ context "Lending" {
 
 func TestKind(t *testing.T) {
 	t.Run("then form", func(t *testing.T) {
-		t.Run("each kind of a rejection asks for a rejection, the kind of an outcome event for a list of events, and the kind of a view for its view", func(t *testing.T) {
+		t.Run("each kind of a rejection asks for a rejection, the kind of an outcome event for a list of events, the kind of a view for its view, and the kind of an automation for its command", func(t *testing.T) {
 			forms := make(map[specs.Kind]specs.ThenForm)
-			for _, kind := range []specs.Kind{specs.RejectionWithoutSpec, specs.InvariantNeverExercised, specs.NoRejectionPath, specs.OutcomeWithoutSpec, specs.ViewWithoutSpec} {
+			for _, kind := range []specs.Kind{specs.RejectionWithoutSpec, specs.InvariantNeverExercised, specs.NoRejectionPath, specs.OutcomeWithoutSpec, specs.ViewWithoutSpec, specs.AutomationWithoutSpec} {
 				forms[kind] = kind.ThenForm()
 			}
 
@@ -2271,6 +2673,7 @@ func TestKind(t *testing.T) {
 				specs.NoRejectionPath:         specs.RejectedForm,
 				specs.OutcomeWithoutSpec:      specs.EventsForm,
 				specs.ViewWithoutSpec:         specs.ViewForm,
+				specs.AutomationWithoutSpec:   specs.CommandForm,
 			}, forms)
 		})
 
@@ -2342,6 +2745,100 @@ func repositoryModels(t *testing.T) []namedModel {
 	}
 
 	return models
+}
+
+func elementModels(t *testing.T) []namedModel {
+	t.Helper()
+
+	paths, err := filepath.Glob("../../examples/*.emod")
+	require.NoError(t, err)
+	require.NotEmpty(t, paths, "the examples folder must hold a model")
+
+	sources := []struct{ name, source string }{
+		{"slice-patterns.emod", test.SlicePatternLibraryLending},
+		{"automation-schedules.emod", test.AutomationScheduleLibraryLending},
+		{"automation-reads.emod", test.AutomationReadsLibraryLending},
+	}
+	for _, path := range paths {
+		source, err := os.ReadFile(path)
+		require.NoError(t, err)
+		sources = append(sources, struct{ name, source string }{filepath.Base(path), string(source)})
+	}
+
+	var models []namedModel
+	for _, each := range sources {
+		read := func() *ast.Model {
+			model, _ := oracle.Parse(each.source, each.name)
+			return model
+		}
+		models = append(models,
+			namedModel{each.name + " as it is", read()},
+			namedModel{each.name + " with no spec", test.WithoutSpecs(read())},
+		)
+	}
+
+	return models
+}
+
+func expectedElementGaps(model *ast.Model) []string {
+	declaredEvents := make(map[string]bool)
+	declaredCommands := make(map[string]bool)
+	for _, slice := range model.AllSlices() {
+		for _, event := range slice.Events {
+			declaredEvents[event.Name] = true
+		}
+		for _, translation := range slice.Translations {
+			if translation.Event != nil {
+				declaredEvents[translation.Event.Name] = true
+			}
+		}
+		for _, command := range slice.Commands {
+			declaredCommands[command.Name] = true
+		}
+	}
+
+	var expected []string
+	for _, slice := range model.AllSlices() {
+		if len(slice.Specs) > 0 {
+			continue
+		}
+		for _, view := range slice.Views {
+			expected = append(expected, slice.Name+": view "+view.Name)
+		}
+		for _, automation := range slice.Automations {
+			onEvent := automation.OnEvent != "" && automation.Schedule == "" && declaredEvents[automation.OnEvent]
+			schedule := automation.OnEvent == "" && automation.Schedule != ""
+			if (onEvent || schedule) && declaredCommands[automation.Command] {
+				expected = append(expected, slice.Name+": automation "+automation.Name)
+			}
+		}
+	}
+
+	return expected
+}
+
+func elementsOfGaps(gaps []specs.Gap) []string {
+	var elements []string
+	for _, gap := range gaps {
+		if gap.View != nil {
+			elements = append(elements, gap.Slice.Name+": view "+gap.View.Name)
+		} else {
+			elements = append(elements, gap.Slice.Name+": automation "+gap.Automation.Name)
+		}
+	}
+
+	return elements
+}
+
+func errorsAndBoundaryFindings(model *ast.Model) []string {
+	var messages []string
+	for _, d := range oracle.Check(formatter.Format(model), "closed.emod") {
+		if d.Severity == diagnostic.Error || d.RuleName == "spec/given-outside-boundary" {
+			messages = append(messages, d.Message)
+		}
+	}
+
+	return messages
 }
 
 func withoutRejectionSpecs(model *ast.Model) *ast.Model {
@@ -2583,6 +3080,20 @@ func addSpec(gap specs.Gap, given []string) {
 	gap.Slice.Specs = append(gap.Slice.Specs, spec)
 }
 
+func addAutomationSpec(gap specs.Gap, given []string) {
+	spec := &ast.Spec{
+		Name: "closes the gap",
+		Then: &ast.ThenCommand{CommandName: gap.Automation.Command},
+	}
+	if gap.OnEvent != nil {
+		spec.When = &ast.SpecElement{Name: gap.OnEvent.Name}
+	}
+	for _, name := range given {
+		spec.Given = append(spec.Given, &ast.SpecElement{Name: name})
+	}
+	gap.Slice.Specs = append(gap.Slice.Specs, spec)
+}
+
 func addViewSpec(gap specs.Gap, given []string) {
 	spec := &ast.Spec{
 		Name: "closes the gap",
@@ -2642,6 +3153,8 @@ type gapRecord struct {
 	Event         string
 	OutcomeEvents []string
 	View          string
+	Automation    string
+	OnEvent       string
 	Findings      []string
 }
 
@@ -2654,6 +3167,12 @@ func recordsOf(gaps []specs.Gap) []gapRecord {
 		}
 		if gap.View != nil {
 			record.View = gap.View.Name
+		}
+		if gap.Automation != nil {
+			record.Automation = gap.Automation.Name
+		}
+		if gap.OnEvent != nil {
+			record.OnEvent = gap.OnEvent.Name
 		}
 		for _, invariant := range gap.Invariants {
 			record.Invariants = append(record.Invariants, invariant.Name)
