@@ -2453,3 +2453,31 @@ in this repo; append only learnings that generalise beyond the task that surface
 - Observed: task 1 — us-002-spec-suggestions
 - Learning: The spec-suggestions breakdown put repair.WithAssemble(func(answer string) (string, error)) in Task 1 and the behaviour of the error of assemble in Task 2, but the Task 1 code had to handle the error to compile, so the branch and its leaf landed in Task 1 and a Task 2 criterion was met before Task 2 began.
 - Apply when: decomposing a story that adds an option, a callback or a function whose signature returns an error, when a later task describes what that error does
+
+## A fresh worktree has no internal/frontend/generated, so task test fails in setup until task build:wasm runs
+- Type: constraint
+- Recorded: 2026-12-12
+- Observed: us-002-confidence-threshold
+- Learning: internal/frontend/embed.go embeds generated/*, which git ignores, so in a new worktree task test:unit reports [setup failed] for cmd/emod, internal/cli, internal/frontend, internal/pipeline and internal/viewer with 'pattern generated/*: no matching files found', and no test of the run is at fault. task build:wasm writes the folder (emod.wasm and wasm_exec.js), and the suite then passes.
+- Apply when: running the suite step of a run in a new worktree, or reading [setup failed] for packages that import internal/frontend
+
+## Two tasks whose criteria use the same example on one path give one leaf that the other subsumes
+- Type: convention
+- Recorded: 2026-12-12
+- Observed: task 1,2 — us-002-confidence-threshold
+- Learning: In us-002-confidence-threshold the criterion of Task 1 (with no option, 0.70 stays and 0.69 drops) and the criterion of Task 2 (findings at 0.69, 0.5, 0.7 and 0.9 give two findings and the count 2) ran the same inputs with no option, so the Task 2 leaf failed for every reason that the Task 1 leaf did, and audit round 1 raised the Task 1 leaf as a redundant test. When a later task adds a number or a field about a filter that an earlier criterion tests with an example, write in the later criterion that it extends the leaf of the earlier one, or give it inputs away from the earlier boundary.
+- Apply when: decomposing a story where a later task reports a count, a field or a total about the same filter or check that an earlier task's criterion tests with an example value
+
+## A design.yaml words list that leaves out the verb of the main action lets the code take the verb of the story title
+- Type: recurring-finding
+- Recorded: 2026-12-12
+- Observed: task 1 — us-002-confidence-threshold
+- Learning: The title of semantic-model-review/US-002 says 'Leave out' and its criteria say 'drops'. The words list of the planned design named the count (below threshold) and not the verb, so the method became leaveOutBelowThreshold while the tests and the design said drop, and the final-pass guidelines lens raised two words for one concept. Later tasks had changed both lines that held the name, so clerk fixup could not fold the rename into Task 1; a loop over each commit (git read-tree -u --reset <commit>, the same perl substitution, git commit -C <commit>) rebuilt the three commits.
+- Apply when: writing the words list of a design.yaml for a story whose title and criteria use different verbs for one action, or naming the function or method that does the main action of a story
+
+## A float range check refuses NaN only when it is written as inside the range
+- Type: pattern
+- Recorded: 2026-12-12
+- Observed: task 3 — us-002-confidence-threshold
+- Learning: internal/ai/review/option.go checkThreshold returns nil when 'threshold >= 0 && threshold <= 1' and an error otherwise, which refuses NaN and both infinities. A check that gives the error when 'threshold < 0 || threshold > 1' lets NaN through, because each comparison with NaN is false; no mutant operator makes that form, so a proposed mutant (clerk mutants --proposals) showed that the NaN leaf kills it. Task 3 of us-002-confidence-threshold was rated medium for want of this precedent and went green on the first try.
+- Apply when: refusing a float64 option, setting or input outside a range, or rating the certainty of a task that does
