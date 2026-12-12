@@ -1,0 +1,22 @@
+design: planned
+# Time: nothing new waits. Send to AI panel starts a change of the chat, which waits on its binding call under the
+# 10 minutes of AIService.Edit; Cancel and Escape stop it as they stop each change.
+# No Go type changes: the rejection and the instruction live in the page, and AIService.Edit reads the focus that the
+# chat already sends.
+types: []
+functions:
+  - "UI.setAddedDiagnostics(store, diagnostics, options)"   # internal/frontend/static/ui.js; changed; an added diagnostic can carry buttons, a list of { label, run }; the row shows a button for each after its detail, and a click on one runs run with the added diagnostic and reaches no handler of the row
+  - "AIChat.mount(container, store, edit, setUndoAvailable, ask, review) returns { showAttempt, undo, convertToDCB, review, sendInstruction }"   # internal/frontend/desktop/ai-chat.js; changed; sendInstruction(instruction, focus) switches to the change mode, writes the instruction into the instruction field and sends it with that focus through runCall, focusing Cancel; it starts nothing while a call runs or a diagram edit is unresolved; Try Again and Run again of such a call send the same instruction with the same focus
+  - "AIPanel.mount(store, service)"   # internal/frontend/desktop/ai-panel.js; changed; gives AIFindings a function that opens the panel and calls sendInstruction of the chat
+  - "AIFindings.mount(store, moveFindings, sendInstruction)"   # internal/frontend/desktop/ai-findings.js; changed; each finding gets the buttons Reject and Send to AI panel; the rejected findings, keyed by the rule and the element, last for the life of the page and are left out of each later review
+words:
+  - concept: a control in the row of an added diagnostic that runs a function of the module that added it
+    word: button
+    not: [action, item, command, handler]   # action is the name that a context menu item runs; item is a line of the context menu; command is an element of emod
+  - concept: hiding a finding for the life of the page because the group does not accept it
+    word: reject
+    not: [dismiss, ignore, suppress, mute]   # Reject is also the decision on a proposal, which discards it the same way
+  - concept: the text of a change that the chat sends to the model
+    word: instruction
+    not: [prompt, request, message]   # message is the text of a finding or a diagnostic
+dependencies: []

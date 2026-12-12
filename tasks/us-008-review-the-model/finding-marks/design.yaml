@@ -1,0 +1,32 @@
+design: planned
+# Time: nothing waits. The marks are drawn after each render and in place when their list changes, with no timer.
+types:
+  - name: Element
+    package: internal/ai/review   # element.go
+    change: changed
+    does: names the element of the model that a finding is about
+    owns:
+      - the node of a spec is the slice that declares it, the node of an invariant is the aggregate or the context that declares it, and the node of every other kind is the element itself
+      - NodePositionIn finds an element only where PositionIn finds it
+    fields: [Kind, Name, Scope]
+    methods: [PositionIn, NodePositionIn]
+  - name: finding
+    package: internal/desktop   # ai_service.go
+    change: changed
+    does: one finding of a review on the wire
+    owns:
+      - node_line and node_column are those of the declaration whose node the diagram draws, computed from the text of each answer and never kept from a request
+    fields: [File, Line, Column, Severity, Message, RuleName, Confidence, Direction, Evidence, Element, NodeLine, NodeColumn]   # json ..., node_line, node_column
+functions:
+  - "Element.NodePositionIn(model *ast.Model) (ast.Position, bool)"   # internal/ai/review/element.go; new
+  - "UI.setAddedMarks(store, marks)"   # internal/frontend/static/ui.js; new; marks is a list of { line, column, text }; keeps it in store.addedMarks and draws each text at the top-left corner of each drawn node, and drawn copy, declared at that line and column; draws again after each render; the marks take no pointer and carry no data-marker
+  - "createStore()"   # internal/frontend/static/store.js; changed; addedMarks starts as an empty list
+  - "AIFindings.mount(store, moveFindings)"   # internal/frontend/desktop/ai-findings.js; changed; gives the viewer one mark with the text AI for the node of each finding, after each show, move and drop
+words:
+  - concept: the box that the diagram draws for a declaration of the model
+    word: node
+    not: [box, shape, block]   # block is a drawn command, event, view, automation or translation, not a container
+  - concept: a text that a module outside the viewer puts on a node of the diagram
+    word: added mark
+    not: [badge, flag, marker, marking]   # marker and marking are the prose marks that the renderer draws with data-marker
+dependencies: []

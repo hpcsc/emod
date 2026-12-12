@@ -1,0 +1,102 @@
+{
+  "story": "The facilitator acts on each AI finding from the diagnostics panel",
+  "story_id": "desktop-ai-panel/US-008",
+  "tasks_file": "tasks/us-008-review-the-model/finding-actions/tasks.md",
+  "tasks": [
+    {
+      "n": 1,
+      "done": false,
+      "title": "Show the buttons of an added diagnostic in its row of the diagnostics panel",
+      "language": "JavaScript",
+      "testable": true,
+      "certainty": "medium",
+      "blast_radius": "low",
+      "patterns_to_follow": [
+        "internal/frontend/static/ui.js:299-409",
+        "internal/frontend/static/ctx-actions.js:96-121",
+        "internal/frontend/static/viewer.html:344-380",
+        "tasks/learnings.md:2272-2277",
+        "tasks/learnings.md:1861-1866",
+        "tasks/learnings.md:526-530"
+      ],
+      "depends_on": [],
+      "affected_files": [
+        "internal/frontend/static/ui.js",
+        "internal/frontend/static/viewer.html",
+        "internal/frontend/tests/added-diagnostics.test.js"
+      ]
+    },
+    {
+      "n": 2,
+      "done": false,
+      "title": "Reject a finding for as long as the window shows the page",
+      "language": "JavaScript",
+      "testable": true,
+      "certainty": "medium",
+      "blast_radius": "low",
+      "patterns_to_follow": [
+        "internal/frontend/desktop/ai-chat.js:625-660",
+        "task:1",
+        "tasks/learnings.md:2084-2089"
+      ],
+      "depends_on": [1],
+      "affected_files": [
+        "internal/frontend/desktop/ai-findings.js",
+        "internal/frontend/tests/ai-findings.test.js"
+      ]
+    },
+    {
+      "n": 3,
+      "done": false,
+      "title": "Send a finding to the AI panel as an instruction with its element as the focus",
+      "language": "JavaScript",
+      "testable": true,
+      "certainty": "medium",
+      "blast_radius": "high",
+      "patterns_to_follow": [
+        "internal/frontend/desktop/ai-chat.js:358-395",
+        "internal/frontend/desktop/ai-chat.js:480-484",
+        "internal/frontend/desktop/ai-chat.js:562-571",
+        "internal/frontend/desktop/ai-panel.js:110-120",
+        "internal/frontend/tests/ai-chat.test.js:2044-2345",
+        "internal/frontend/tests/ai-panel.test.js:873-963",
+        "internal/ai/edit/changes.go:36-58",
+        "tasks/learnings.md:2362-2374",
+        "tasks/learnings.md:2306-2311"
+      ],
+      "depends_on": [1],
+      "affected_files": [
+        "internal/frontend/desktop/ai-chat.js",
+        "internal/frontend/tests/ai-chat.test.js",
+        "internal/frontend/desktop/ai-panel.js",
+        "internal/frontend/tests/ai-panel.test.js",
+        "internal/frontend/desktop/ai-findings.js",
+        "internal/frontend/tests/ai-findings.test.js"
+      ]
+    },
+    {
+      "n": 4,
+      "done": false,
+      "title": "Describe the review in the AI guide",
+      "language": "Markdown",
+      "testable": true,
+      "certainty": "high",
+      "blast_radius": "low",
+      "patterns_to_follow": [
+        "internal/desktop/ai_guide_test.go:79-104",
+        "internal/desktop/ai_guide_test.go:106-155",
+        "internal/desktop/ai_guide_test.go:157-175",
+        "site/content/docs/ai.md:372-449",
+        "site/content/docs/ai.md:449-476",
+        "tasks/learnings.md:2195-2200",
+        "tasks/learnings.md:2279-2284"
+      ],
+      "depends_on": [2, 3],
+      "affected_files": [
+        "site/content/docs/ai.md",
+        "internal/desktop/ai_guide_test.go"
+      ]
+    }
+  ],
+  "design_file": "tasks/us-008-review-the-model/finding-actions/design.yaml"
+}

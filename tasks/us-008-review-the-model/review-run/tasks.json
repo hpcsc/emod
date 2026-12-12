@@ -1,0 +1,146 @@
+{
+  "story": "The facilitator starts the AI review of the open model from the app",
+  "story_id": "desktop-ai-panel/US-008",
+  "tasks_file": "tasks/us-008-review-the-model/review-run/tasks.md",
+  "tasks": [
+    {
+      "n": 1,
+      "done": false,
+      "title": "Review the source that the page sends through AIService.Review",
+      "language": "Go",
+      "testable": true,
+      "certainty": "high",
+      "blast_radius": "high",
+      "patterns_to_follow": [
+        "internal/desktop/ai_service.go:238-275",
+        "internal/desktop/ai_service.go:352-367",
+        "internal/desktop/ai_service.go:378-385",
+        "internal/desktop/ai_service.go:614-630",
+        "internal/desktop/ai_service_test.go:1328-1571",
+        "internal/pipeline/pipeline.go:32-47",
+        "internal/ai/review/review.go:132-155",
+        "tasks/learnings.md:1910-1928",
+        "tasks/learnings.md:1965-1970",
+        "tasks/learnings.md:1868-1873"
+      ],
+      "depends_on": [],
+      "affected_files": [
+        "internal/desktop/ai_service.go",
+        "internal/pipeline/pipeline.go",
+        "internal/desktop/ai_service_test.go"
+      ]
+    },
+    {
+      "n": 2,
+      "done": false,
+      "title": "Add the Review button to the chat, which shows the count of the findings",
+      "language": "JavaScript",
+      "testable": true,
+      "certainty": "medium",
+      "blast_radius": "high",
+      "patterns_to_follow": [
+        "internal/frontend/desktop/ai-chat.js:202-285",
+        "internal/frontend/desktop/ai-chat.js:362-384",
+        "internal/frontend/desktop/ai-chat.js:397-438",
+        "internal/frontend/desktop/ai-chat.js:472-478",
+        "internal/frontend/tests/ai-chat.test.js:447-698",
+        "internal/frontend/tests/ai-chat.test.js:2044-2345",
+        "internal/desktop/binding_names_test.go:248-336",
+        "tasks/learnings.md:2160-2165",
+        "tasks/learnings.md:2362-2367",
+        "tasks/learnings.md:2104-2109"
+      ],
+      "depends_on": [
+        1
+      ],
+      "affected_files": [
+        "internal/frontend/desktop/ai-chat.js",
+        "internal/frontend/tests/ai-chat.test.js",
+        "internal/desktop/binding_names_test.go"
+      ]
+    },
+    {
+      "n": 3,
+      "done": false,
+      "title": "Route the review of the chat through the status check and the tokens of the session",
+      "language": "JavaScript",
+      "testable": true,
+      "certainty": "high",
+      "blast_radius": "low",
+      "patterns_to_follow": [
+        "internal/frontend/desktop/ai-panel.js:86-94",
+        "internal/frontend/desktop/ai-panel.js:123-150",
+        "internal/frontend/tests/ai-panel.test.js:557-849",
+        "internal/desktop/binding_names_test.go:326-336"
+      ],
+      "depends_on": [
+        2
+      ],
+      "affected_files": [
+        "internal/frontend/desktop/ai-panel.js",
+        "internal/frontend/tests/ai-panel.test.js",
+        "internal/desktop/binding_names_test.go"
+      ]
+    },
+    {
+      "n": 4,
+      "done": false,
+      "title": "Call AIService.Review from the desktop page so that Cancel ends the request",
+      "language": "JavaScript",
+      "testable": true,
+      "certainty": "high",
+      "blast_radius": "high",
+      "patterns_to_follow": [
+        "internal/frontend/desktop/platform.desktop.js:565-584",
+        "internal/frontend/desktop/platform.desktop.js:607-617",
+        "internal/frontend/tests/bindings-stub.js:104-150",
+        "internal/frontend/tests/platform.desktop.test.js:1727-1801",
+        "internal/frontend/tests/platform.desktop.test.js:1863-2022",
+        "internal/desktop/cancellable_calls_test.go:15-33",
+        "tasks/learnings.md:1910-1915"
+      ],
+      "depends_on": [
+        3
+      ],
+      "affected_files": [
+        "internal/frontend/desktop/platform.desktop.js",
+        "internal/frontend/tests/bindings-stub.js",
+        "internal/frontend/tests/platform.desktop.test.js"
+      ]
+    },
+    {
+      "n": 5,
+      "done": false,
+      "title": "Add AI ▸ Review Model, which opens the panel and starts the review",
+      "language": "JavaScript",
+      "testable": true,
+      "certainty": "high",
+      "blast_radius": "high",
+      "patterns_to_follow": [
+        "cmd/emod-desktop/ai_menu.go:21-36",
+        "internal/desktop/ai_service_test.go:2251-2266",
+        "internal/frontend/desktop/ai-panel.js:110-120",
+        "internal/frontend/desktop/ai-panel.js:182-187",
+        "internal/frontend/desktop/platform.desktop.js:586-597",
+        "internal/frontend/tests/platform.desktop.test.js:2121-2178",
+        "internal/desktop/event_names_test.go:23-33",
+        "tasks/learnings.md:2362-2367",
+        "tasks/learnings.md:1044-1049",
+        "tasks/learnings.md:1993-1998",
+        "tasks/learnings.md:2174-2179"
+      ],
+      "depends_on": [
+        4
+      ],
+      "affected_files": [
+        "cmd/emod-desktop/ai_menu.go",
+        "internal/desktop/ai_service_test.go",
+        "internal/frontend/desktop/ai-panel.js",
+        "internal/frontend/tests/ai-panel.test.js",
+        "internal/frontend/desktop/platform.desktop.js",
+        "internal/frontend/tests/platform.desktop.test.js"
+      ]
+    }
+  ],
+  "design_file": "tasks/us-008-review-the-model/review-run/design.yaml"
+}

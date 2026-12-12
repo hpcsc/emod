@@ -1,0 +1,54 @@
+design: planned
+# Time: nothing waits. AIService.MoveFindings is a parse with no model call and no deadline. The page keeps one move
+# out at a time and sends the next one when the first answers, with no timer.
+types:
+  - name: AIService
+    package: internal/desktop   # ai_service.go
+    change: changed
+    does: the AI calls of the desktop app, behind the bindings of the page
+    owns:
+      - a move finds the element of each finding with review.Element.PositionIn, so it keeps a finding only where the review would have kept it
+      - a move of a source that does not parse answers the error envelope, so the page keeps its findings where they were
+    methods: [MoveFindings]
+  - name: findingsToMove
+    package: internal/desktop   # ai_service.go
+    change: new
+    does: the request of a move that the page sends
+    owns:
+      - it is read with no unknown key, and its findings have the keys of a finding of a review
+    fields: [Source, Filename, Findings]   # json source, filename, findings
+  - name: movedFindings
+    package: internal/desktop   # ai_service.go
+    change: new
+    does: the answer of a move
+    owns:
+      - a finding whose element the source no longer declares is left out
+      - the findings are in the order of their place in the source, and the list is empty and never null
+    fields: [Findings]   # json findings
+functions:
+  - "AIService.MoveFindings(request string) string"   # internal/desktop/ai_service.go; new; takes no context: it makes no model call
+  - "UI.setAddedDiagnostics(store, diagnostics, options)"   # internal/frontend/static/ui.js; new; keeps the list in store.addedDiagnostics and redraws the panel; each added diagnostic has the keys of a diagnostic of the parse plus label and detail; options.reopen as updateDiagnosticsPanel takes it
+  - "updateDiagnosticsPanel(store, diagnostics, options)"   # ui.js; changed; lists store.addedDiagnostics after the diagnostics, counts both in the badge, and shows the panel while either has an entry
+  - "handleDiagnosticClick(store, evt)"   # ui.js; changed; a row of an added diagnostic emits diagnostic:clicked with it and highlights as a row of the parse does
+  - "createStore()"   # internal/frontend/static/store.js; changed; addedDiagnostics starts as an empty list
+  - "AIFindings.mount(store, moveFindings) returns { show(reviewReport, reviewed) }"   # internal/frontend/desktop/ai-findings.js; new module; reviewed is the text and the file that the review was sent for; show replaces the findings and shows them as added diagnostics with the label AI and the detail confidence 0.85; the module moves them after each source:changed and drops them when another model opens
+  - "AIPanel.mount(store, service)"   # internal/frontend/desktop/ai-panel.js; changed; mounts AIFindings and hands it each review that answers with no error
+  - "aiPanelService.moveFindings(request)"   # internal/frontend/desktop/platform.desktop.js; new; AIService.MoveFindings, with no cancel
+words:
+  - concept: an entry of the diagnostics panel that a module outside the viewer adds
+    word: added diagnostic
+    not: [extra diagnostic, external diagnostic, injected diagnostic, custom diagnostic]   # added follows the added items of the context menu
+  - concept: the short word that an added diagnostic shows before its rule, such as AI
+    word: label
+    not: [tag, badge, source]   # tag is a DSL term; source is the model source
+  - concept: the text that an added diagnostic shows after its message, such as confidence 0.85
+    word: detail
+    not: [note, info, hint]   # notes are the notes of a proposal; info is a severity
+  - concept: placing each finding at the declaration of its element in a new text
+    word: move
+    not: [rebase, relocate, remap, reanchor, track]
+  - concept: the text and the file that a review was sent for
+    word: reviewed
+    not: [baseline, snapshot, original]   # baseline is the diagnostics of the text before a change in the repair loop
+dependencies:
+  - internal/desktop -> internal/oracle

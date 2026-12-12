@@ -1,0 +1,147 @@
+{
+  "story": "The AI findings show in the diagnostics panel at the current place of their elements",
+  "story_id": "desktop-ai-panel/US-008",
+  "tasks_file": "tasks/us-008-review-the-model/review-findings/tasks.md",
+  "tasks": [
+    {
+      "n": 1,
+      "done": false,
+      "title": "Show in the diagnostics panel the diagnostics that a module outside the viewer adds",
+      "language": "JavaScript",
+      "testable": true,
+      "certainty": "medium",
+      "blast_radius": "low",
+      "patterns_to_follow": [
+        "internal/frontend/static/ui.js:299-434",
+        "internal/frontend/static/ctx-actions.js:90-121",
+        "internal/frontend/static/store.js:1-76",
+        "internal/frontend/static/viewer.html:344-380",
+        "internal/frontend/tests/diagnostics-highlight.test.js:1-60",
+        "tasks/learnings.md:1254-1259",
+        "tasks/learnings.md:2223-2228",
+        "tasks/learnings.md:521-525"
+      ],
+      "depends_on": [],
+      "affected_files": [
+        "internal/frontend/static/ui.js",
+        "internal/frontend/static/store.js",
+        "internal/frontend/static/viewer.html",
+        "internal/frontend/tests/added-diagnostics.test.js"
+      ]
+    },
+    {
+      "n": 2,
+      "done": false,
+      "title": "Move findings to their elements in a new text through AIService.MoveFindings",
+      "language": "Go",
+      "testable": true,
+      "certainty": "high",
+      "blast_radius": "low",
+      "patterns_to_follow": [
+        "internal/ai/review/element.go:15-36",
+        "internal/ai/review/review.go:52-63",
+        "internal/desktop/ai_service.go:352-367",
+        "internal/desktop/ai_service_test.go:1328-1400",
+        "tasks/learnings.md:2244-2249",
+        "tasks/learnings.md:2390-2395"
+      ],
+      "depends_on": [],
+      "affected_files": [
+        "internal/desktop/ai_service.go",
+        "internal/desktop/ai_service_test.go"
+      ]
+    },
+    {
+      "n": 3,
+      "done": false,
+      "title": "Show the findings of a review in the diagnostics panel with the AI label and the confidence",
+      "language": "JavaScript",
+      "testable": true,
+      "certainty": "medium",
+      "blast_radius": "low",
+      "patterns_to_follow": [
+        "internal/frontend/desktop/ai-panel.js:62-139",
+        "internal/frontend/desktop/ai-chat.js:185-263",
+        "internal/frontend/tests/ai-panel.test.js:873-963",
+        "internal/desktop/binding_names_test.go:296-314",
+        "internal/desktop/frontend_assembly_test.go:17-40",
+        "Taskfile.yml:64-71",
+        "task:1",
+        "tasks/learnings.md:2383-2388",
+        "tasks/learnings.md:2160-2165",
+        "tasks/learnings.md:2084-2089"
+      ],
+      "depends_on": [
+        1
+      ],
+      "affected_files": [
+        "internal/frontend/desktop/ai-findings.js",
+        "internal/frontend/tests/ai-findings.test.js",
+        "internal/frontend/desktop/ai-panel.js",
+        "internal/frontend/tests/ai-panel.test.js",
+        "internal/frontend/tests/platform.desktop.test.js",
+        "internal/desktop/binding_names_test.go",
+        "Taskfile.yml"
+      ]
+    },
+    {
+      "n": 4,
+      "done": false,
+      "title": "Move the findings after each change of the text of the source panel",
+      "language": "JavaScript",
+      "testable": true,
+      "certainty": "medium",
+      "blast_radius": "low",
+      "patterns_to_follow": [
+        "internal/frontend/static/viewer.js:760-788",
+        "internal/frontend/static/source-panel.js:27-45",
+        "internal/frontend/desktop/platform.desktop.js:565-584",
+        "internal/frontend/tests/bindings-stub.js:121-150",
+        "internal/desktop/binding_names_test.go:258-274",
+        "task:2",
+        "task:3",
+        "tasks/learnings.md:2167-2172",
+        "tasks/learnings.md:858-863",
+        "tasks/learnings.md:2174-2179"
+      ],
+      "depends_on": [
+        2,
+        3
+      ],
+      "affected_files": [
+        "internal/frontend/desktop/ai-findings.js",
+        "internal/frontend/tests/ai-findings.test.js",
+        "internal/frontend/desktop/platform.desktop.js",
+        "internal/frontend/tests/bindings-stub.js",
+        "internal/frontend/tests/platform.desktop.test.js",
+        "internal/desktop/binding_names_test.go"
+      ]
+    },
+    {
+      "n": 5,
+      "done": false,
+      "title": "Drop the findings when another model opens",
+      "language": "JavaScript",
+      "testable": true,
+      "certainty": "high",
+      "blast_radius": "low",
+      "patterns_to_follow": [
+        "internal/frontend/desktop/ai-chat.js:252-263",
+        "internal/frontend/desktop/ai-chat.js:321-339",
+        "internal/frontend/desktop/ai-chat.js:625-660",
+        "internal/frontend/desktop/ai-chat.js:837-843",
+        "tasks/learnings.md:2139-2144",
+        "tasks/learnings.md:936-941",
+        "tasks/learnings.md:2174-2179"
+      ],
+      "depends_on": [
+        4
+      ],
+      "affected_files": [
+        "internal/frontend/desktop/ai-findings.js",
+        "internal/frontend/tests/ai-findings.test.js"
+      ]
+    }
+  ],
+  "design_file": "tasks/us-008-review-the-model/review-findings/design.yaml"
+}

@@ -1,0 +1,71 @@
+design: planned
+# Time: AIService.Review waits on one model call under a deadline of 5 minutes (reviewTimeout), as Ask waits under
+# askTimeout. The leaves of the deadline and of a cancel run in testing/synctest with llm.NewUnresponsive
+# (tasks/learnings.md:1916-1921), so the design names no clock. The page adds no timer: Cancel and Escape stop the
+# call through the AbortSignal of the chat, as for each call.
+types:
+  - name: AIService
+    package: internal/desktop   # ai_service.go
+    change: changed
+    does: the AI calls of the desktop app, behind the bindings of the page
+    owns:
+      - a review makes no model call for a request with an unknown key, an empty source, a source that does not parse, or AI that is not configured
+      - a review calls review.Review with no option, so the threshold of the answer is the default of the review
+    methods: [Review]
+  - name: reviewRequest
+    package: internal/desktop   # ai_service.go
+    change: new
+    does: the request of a review that the page sends
+    owns:
+      - it is read with no unknown key, as editRequest and askRequest are
+    fields: [Source, Filename]   # json source, filename
+  - name: reviewReport
+    package: internal/desktop   # ai_service.go
+    change: new
+    does: the answer of a review that succeeds
+    owns:
+      - findings is an empty list and never null when the review finds nothing
+      - threshold and below_threshold are those that review.Report gives, never computed here
+    fields: [Findings, Threshold, BelowThreshold, Usage]   # json findings, threshold, below_threshold, usage
+  - name: finding
+    package: internal/desktop   # ai_service.go
+    change: new
+    does: one finding of a review on the wire
+    owns:
+      - file, line, column, severity, message and rule_name are spelled as the diagnostics that the parse of the viewer answers, so that a surface of the viewer can show a finding as it shows a diagnostic
+      - a request with no file name gives the file name of pasted source, input.emod, as the parse of the viewer does
+    fields: [File, Line, Column, Severity, Message, RuleName, Confidence, Direction, Evidence, Element]   # json file, line, column, severity, message, rule_name, confidence, direction, evidence, element
+  - name: findingElement
+    package: internal/desktop   # ai_service.go
+    change: new
+    does: the element of the model that a finding is about, on the wire
+    fields: [Kind, Name, Scope]   # json kind, name, scope
+functions:
+  - "AIService.Review(ctx context.Context, request string) string"   # internal/desktop/ai_service.go; new; answers a reviewReport, or the error envelope with no usage
+  - "pipeline.PastedSourceFilename"   # internal/pipeline/pipeline.go; changed; the constant pastedSourceFilename becomes exported, with the same value input.emod
+  - "newAIMenu(window) *aiMenu"   # cmd/emod-desktop/ai_menu.go; changed; builds Review Model after Show AI Panel and before Undo AI Change, emitting ai:review-requested; its items hide while AI is not configured
+  - "AIChat.mount(container, store, edit, setUndoAvailable, ask, review) returns { showAttempt, undo, convertToDCB, review }"   # internal/frontend/desktop/ai-chat.js; changed; review() does what a click on Review does: it starts the review of the text of the source panel through runCall, and starts nothing while Review is off
+  - "AIPanel.review()"   # internal/frontend/desktop/ai-panel.js; new; opens the panel and calls review of the chat; does nothing with no panel mounted
+  - "AIPanel.mount(store, service)"   # ai-panel.js; changed; gives the chat a review through callAfterStatus, as it gives edit and ask
+  - "aiPanelService.review(request, signal)"   # internal/frontend/desktop/platform.desktop.js; new; AIService.Review through cancelOnAbort
+words:
+  - concept: the AI check of the meaning of a model, which gives findings
+    word: review
+    not: [audit, analysis, check]   # check is the check of emod (oracle.Check) and the Check of the settings dialog
+  - concept: one problem that the review reports on one element of the model
+    word: finding
+    not: [issue, diagnostic, problem, warning]   # diagnostic is what the parse, the validator and lint report; warning is a severity
+  - concept: the declaration of the model that a finding is about
+    word: element
+    not: [target, subject, node]   # node is a box of the diagram
+  - concept: the lowest confidence at which the review keeps a finding
+    word: threshold
+    not: [cutoff, minimum, limit]
+  - concept: the value from 0.0 to 1.0 that the review gives a finding
+    word: confidence
+    not: [score, probability, certainty]   # certainty is a word of the plans
+  - concept: the answer of a review on the wire
+    word: review report
+    not: [report, result, answer]   # report is the attempt report of a change in ai-chat.js; answer is the answer of a question
+dependencies:
+  - internal/desktop -> internal/ai/review

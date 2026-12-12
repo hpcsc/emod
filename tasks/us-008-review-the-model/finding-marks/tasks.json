@@ -1,0 +1,102 @@
+{
+  "story": "The diagram marks the node of each element that has an AI finding",
+  "story_id": "desktop-ai-panel/US-008",
+  "tasks_file": "tasks/us-008-review-the-model/finding-marks/tasks.md",
+  "tasks": [
+    {
+      "n": 1,
+      "done": false,
+      "title": "Find the node that the diagram draws for the element of a finding",
+      "language": "Go",
+      "testable": true,
+      "certainty": "high",
+      "blast_radius": "low",
+      "patterns_to_follow": [
+        "internal/ai/review/element.go:15-93",
+        "internal/ai/review/element_test.go:119-299",
+        "internal/export/diagram.go:244-310",
+        "tasks/learnings.md:151-155",
+        "tasks/learnings.md:2404-2409",
+        "tasks/learnings.md:1743-1748"
+      ],
+      "depends_on": [],
+      "affected_files": [
+        "internal/ai/review/element.go",
+        "internal/ai/review/element_test.go"
+      ]
+    },
+    {
+      "n": 2,
+      "done": false,
+      "title": "Answer the place of the node of each finding from Review and MoveFindings",
+      "language": "Go",
+      "testable": true,
+      "certainty": "high",
+      "blast_radius": "low",
+      "patterns_to_follow": [
+        "internal/desktop/ai_service.go:369-385",
+        "internal/desktop/ai_service.go:585-630",
+        "task:1",
+        "tasks/learnings.md:1868-1873"
+      ],
+      "depends_on": [1],
+      "affected_files": [
+        "internal/desktop/ai_service.go",
+        "internal/desktop/ai_service_test.go"
+      ]
+    },
+    {
+      "n": 3,
+      "done": false,
+      "title": "Draw on the diagram the marks that a module outside the viewer adds",
+      "language": "JavaScript",
+      "testable": true,
+      "certainty": "medium",
+      "blast_radius": "low",
+      "patterns_to_follow": [
+        "internal/frontend/static/ui.js:1027-1092",
+        "internal/frontend/static/ui.js:820-843",
+        "internal/frontend/static/renderer.js:150-160",
+        "internal/frontend/static/renderer.js:304-353",
+        "internal/frontend/static/model.js:242-275",
+        "internal/frontend/static/viewer.js:110-140",
+        "internal/frontend/tests/diagnostics-highlight.test.js:1-60",
+        "tasks/learnings.md:505-510",
+        "tasks/learnings.md:2230-2235",
+        "tasks/learnings.md:696-701",
+        "tasks/learnings.md:403-407"
+      ],
+      "depends_on": [],
+      "affected_files": [
+        "internal/frontend/static/ui.js",
+        "internal/frontend/static/store.js",
+        "internal/frontend/tests/added-marks.test.js"
+      ]
+    },
+    {
+      "n": 4,
+      "done": false,
+      "title": "Mark the node of each element that has an AI finding",
+      "language": "JavaScript",
+      "testable": true,
+      "certainty": "medium",
+      "blast_radius": "low",
+      "patterns_to_follow": [
+        "internal/frontend/desktop/ai-panel.js:110-120",
+        "internal/desktop/binding_names_test.go:296-314",
+        "task:2",
+        "task:3",
+        "tasks/learnings.md:2383-2388"
+      ],
+      "depends_on": [2, 3],
+      "affected_files": [
+        "internal/frontend/desktop/ai-findings.js",
+        "internal/frontend/tests/ai-findings.test.js",
+        "internal/desktop/binding_names_test.go",
+        "internal/frontend/tests/ai-panel.test.js",
+        "internal/frontend/tests/platform.desktop.test.js"
+      ]
+    }
+  ],
+  "design_file": "tasks/us-008-review-the-model/finding-marks/design.yaml"
+}
