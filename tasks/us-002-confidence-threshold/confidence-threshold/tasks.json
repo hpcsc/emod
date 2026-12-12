@@ -31,7 +31,7 @@
     },
     {
       "n": 2,
-      "done": false,
+      "done": true,
       "title": "Give the threshold and the number of findings below it in the report",
       "language": "Go",
       "testable": true,

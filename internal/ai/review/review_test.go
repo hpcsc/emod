@@ -249,7 +249,9 @@ func TestReview(t *testing.T) {
 						Evidence:   "the spec has no given, but only a started subscription is charged",
 					},
 				},
-				Usage: llm.Usage{InputTokens: 5200, OutputTokens: 640},
+				Usage:          llm.Usage{InputTokens: 5200, OutputTokens: 640},
+				Threshold:      0.7,
+				BelowThreshold: 0,
 			}, got)
 		})
 
@@ -282,7 +284,9 @@ func TestReview(t *testing.T) {
 					Direction:  "add a failure event",
 					Evidence:   "a charge can fail",
 				}},
-				Usage: llm.Usage{InputTokens: 5200, OutputTokens: 160},
+				Usage:          llm.Usage{InputTokens: 5200, OutputTokens: 160},
+				Threshold:      0.7,
+				BelowThreshold: 0,
 			}, got)
 		})
 
@@ -303,7 +307,9 @@ func TestReview(t *testing.T) {
 					Direction:  "add the event that closes the cart to the given",
 					Evidence:   "the given is empty",
 				}},
-				Usage: llm.Usage{InputTokens: 900, OutputTokens: 90},
+				Usage:          llm.Usage{InputTokens: 900, OutputTokens: 90},
+				Threshold:      0.7,
+				BelowThreshold: 0,
 			}, got)
 		})
 
@@ -333,7 +339,7 @@ func TestReview(t *testing.T) {
 			got, err := review.Review(context.Background(), model, billing(t), billingFile)
 			require.NoError(t, err)
 
-			require.Equal(t, review.Report{Findings: []review.Finding{}, Usage: llm.Usage{InputTokens: 5200, OutputTokens: 14}}, got)
+			require.Equal(t, review.Report{Findings: []review.Finding{}, Usage: llm.Usage{InputTokens: 5200, OutputTokens: 14}, Threshold: 0.7, BelowThreshold: 0}, got)
 		})
 	})
 
@@ -529,7 +535,7 @@ func TestReview(t *testing.T) {
 			got, err := review.Review(context.Background(), model, billing(t), billingFile)
 			require.NoError(t, err)
 
-			require.Equal(t, review.Report{Findings: []review.Finding{}, Usage: llm.Usage{InputTokens: 5200, OutputTokens: 300}}, got)
+			require.Equal(t, review.Report{Findings: []review.Finding{}, Usage: llm.Usage{InputTokens: 5200, OutputTokens: 300}, Threshold: 0.7, BelowThreshold: 0}, got)
 		})
 	})
 
@@ -628,6 +634,60 @@ func TestReview(t *testing.T) {
 			source := billing(t)
 
 			require.Equal(t, requestFor(t, source, billingFile), requestFor(t, source, billingFile, review.WithThreshold(0.95)))
+		})
+
+		t.Run("the report gives the threshold that the caller sets", func(t *testing.T) {
+			model := llm.NewFake(answer(`{"findings": []}`, 5200, 14))
+
+			got, err := review.Review(context.Background(), model, billing(t), billingFile, review.WithThreshold(0.85))
+			require.NoError(t, err)
+
+			require.Equal(t, review.Report{Findings: []review.Finding{}, Usage: llm.Usage{InputTokens: 5200, OutputTokens: 14}, Threshold: 0.85, BelowThreshold: 0}, got)
+		})
+
+		t.Run("with no option, the findings at 0.70 and 0.9 stay, the findings at 0.69 and 0.5 are dropped, and 2 are below the threshold", func(t *testing.T) {
+			model := llm.NewFake(answer(answerOf(
+				findingText("ai/missing-event", "command", "StartSubscription", "warning", "0.69"),
+				findingText("ai/missing-event", "command", "PauseSubscription", "warning", "0.5"),
+				findingText("ai/missing-event", "command", "ChargeSubscription", "warning", "0.70"),
+				findingText("ai/hollow-event", "event", "SubscriptionCharged", "warning", "0.9"),
+			), 5200, 300))
+
+			got, err := review.Review(context.Background(), model, billing(t), billingFile)
+			require.NoError(t, err)
+
+			require.Equal(t, []string{
+				"ai/missing-event command ChargeSubscription warning 0.7",
+				"ai/hollow-event event SubscriptionCharged warning 0.9",
+			}, summaries(got.Findings))
+			require.Equal(t, 2, got.BelowThreshold)
+		})
+
+		t.Run("only a finding that passes the checks of its values and of its element counts below the threshold", func(t *testing.T) {
+			model := llm.NewFake(answer(answerOf(
+				findingText("ai/unknown-rule", "command", "StartSubscription", "warning", "0.2"),
+				findingText("ai/missing-event", "command", "ChargeCustomer", "warning", "0.3"),
+				findingText("ai/missing-event", "command", "PauseSubscription", "critical", "0.4"),
+				findingText("ai/missing-event", "command", "ChargeSubscription", "warning", "-0.5"),
+				findingText("ai/hollow-event", "event", "SubscriptionCharged", "warning", "0.6"),
+			), 5200, 300))
+
+			got, err := review.Review(context.Background(), model, billing(t), billingFile)
+			require.NoError(t, err)
+
+			require.Equal(t, 1, got.BelowThreshold)
+		})
+
+		t.Run("an answer whose every finding is below the threshold gives an empty list of findings, the count, the threshold and the tokens of the call", func(t *testing.T) {
+			model := llm.NewFake(answer(answerOf(
+				findingText("ai/missing-event", "command", "StartSubscription", "warning", "0.3"),
+				findingText("ai/missing-event", "command", "ChargeSubscription", "warning", "0.6"),
+			), 5200, 300))
+
+			got, err := review.Review(context.Background(), model, billing(t), billingFile)
+			require.NoError(t, err)
+
+			require.Equal(t, review.Report{Findings: []review.Finding{}, Usage: llm.Usage{InputTokens: 5200, OutputTokens: 300}, Threshold: 0.7, BelowThreshold: 2}, got)
 		})
 	})
 

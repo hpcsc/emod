@@ -169,20 +169,20 @@ nothing.
 of findings that the threshold dropped.
 
 **Acceptance Criteria:**
-- [ ] With no option, the report gives the threshold 0.7. With a threshold of 0.85 from `review.WithThreshold`,
+- [x] With no option, the report gives the threshold 0.7. With a threshold of 0.85 from `review.WithThreshold`,
   it gives 0.85.
-- [ ] For an answer with findings at 0.69, 0.5, 0.7 and 0.9 on elements that the model declares, the report
+- [x] For an answer with findings at 0.69, 0.5, 0.7 and 0.9 on elements that the model declares, the report
   gives the two findings at 0.7 and 0.9 and the count 2 below the threshold.
-- [ ] A finding that the checks of its values or of its element drop is not counted below the threshold: a
+- [x] A finding that the checks of its values or of its element drop is not counted below the threshold: a
   finding at 0.2 with a rule ID outside the review, a finding at 0.3 on an element that the model does not
   declare, a finding at 0.4 with the severity `critical`, and a finding at -0.5 each leave the count at 0.
-- [ ] An answer whose every finding is below the threshold gives an empty list of findings (not a missing
+- [x] An answer whose every finding is below the threshold gives an empty list of findings (not a missing
   one), the count of those findings, the threshold and the tokens of the call.
-- [ ] For the answer of the worked example, the report gives 3 findings, 0 below the threshold and the
+- [x] For the answer of the worked example, the report gives 3 findings, 0 below the threshold and the
   threshold 0.7: the numbers of the line `3 findings (0 below the confidence threshold 0.70)`.
-- [ ] A review that gives an error gives no threshold and no count: the leaves of the groups `form`,
+- [x] A review that gives an error gives no threshold and no count: the leaves of the groups `form`,
   `refusals` and `failures` of `TestReview` pass with no change.
-- [ ] The five leaves of `TestReview` that compare the whole report of a review that succeeds give the
+- [x] The five leaves of `TestReview` that compare the whole report of a review that succeeds give the
   threshold 0.7 and the count 0 in the report that they expect.
 
 **Affected Files/Modules:**

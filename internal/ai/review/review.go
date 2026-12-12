@@ -18,8 +18,10 @@ import (
 )
 
 type Report struct {
-	Findings []Finding
-	Usage    llm.Usage
+	Findings       []Finding
+	Usage          llm.Usage
+	Threshold      float64
+	BelowThreshold int
 }
 
 type Finding struct {
@@ -156,7 +158,8 @@ func Review(ctx context.Context, model llm.Model, source string, filename string
 	if err != nil {
 		return Report{Usage: response.Usage}, fmt.Errorf("the answer of the model is not a list of findings: %w", err)
 	}
-	return Report{Findings: settings.dropBelowThreshold(output.findingsIn(parsed, filename)), Usage: response.Usage}, nil
+	findings, belowThreshold := settings.dropBelowThreshold(output.findingsIn(parsed, filename))
+	return Report{Findings: findings, Usage: response.Usage, Threshold: settings.threshold, BelowThreshold: belowThreshold}, nil
 }
 
 func findingsSchema() json.RawMessage {

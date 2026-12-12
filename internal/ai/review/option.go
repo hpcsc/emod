@@ -16,8 +16,9 @@ func WithThreshold(threshold float64) Option {
 	}
 }
 
-func (o options) dropBelowThreshold(findings []Finding) []Finding {
-	return slices.DeleteFunc(findings, func(finding Finding) bool {
+func (o options) dropBelowThreshold(findings []Finding) ([]Finding, int) {
+	kept := slices.DeleteFunc(findings, func(finding Finding) bool {
 		return finding.Confidence < o.threshold
 	})
+	return kept, len(findings) - len(kept)
 }
