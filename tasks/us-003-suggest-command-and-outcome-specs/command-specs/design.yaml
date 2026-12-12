@@ -13,7 +13,14 @@ types:
       - the outcome event of a command with no event entry is the event of a translation of its slice that issues it
       - the finding of spec/command-without-spec of a command joins each gap whose command has its name, of each kind, after the findings that the gap holds already; a gap with no command is passed over
       - a command with no outcome event, no rejection entry and no invariant gap in its slice has no gap
-    fields: [SliceRef, Kind, Command, Invariants, Boundary, Findings, Event, OutcomeEvents]
+    fields: [SliceRef, Kind, Command, Invariants, Boundary, Findings, Event, OutcomeEvents, View, Automation, OnEvent]
+  - name: numberedGap
+    package: internal/ai/suggest   # slice_gaps.go
+    change: changed
+    does: holds one gap of a slice with the number that the answer names it by
+    owns:
+      - needsSpecInEachAnswer answers true for a gap that carries no finding, and for an outcome gap that carries no finding of spec/outcome-without-spec; the render and the gap line of the user turn read it
+    fields: [Gap, Number]
   - name: Kind
     package: internal/specs   # gaps.go
     change: changed
@@ -35,7 +42,8 @@ functions:
   - repair.WithBaselineFor(baseline func(source string) []*diagnostic.Entry) repair.Option   # internal/llm/repair/repair.go; new; for each checked source, the loop converges when the check adds no diagnostic to what baseline answers for that source; the feedback is the feedback of WithBaseline, or of WithAssemble when it is set
   - suggest.Specs(ctx context.Context, model llm.Model, effort llm.Effort, request suggest.Request, opts ...suggest.Option) (suggest.Result, error)   # internal/ai/suggest/suggest.go; changed; each slice converges against the baseline of each checked source (below); on a model call that fails, the result keeps each slice that ended before it, the source and the diff of those that converged, and the usage of each call
   - suggestFor(ctx context.Context, model llm.Model, effort llm.Effort, request suggest.Request, gaps sliceGaps, diagnostics []*diagnostic.Entry, progress func(suggest.Attempt)) (suggest.SliceResult, error)   # internal/ai/suggest/suggest.go; changed; passes WithBaselineFor - the diagnostics of the source without the findings of the gaps of the slice, plus from the checked source the spec/command-without-spec finding of each command that is not the command of a gap of the slice, and the spec/no-rejection-path finding of each command of a gap of the slice that no gap of the slice carries
-  - (a answer) specsFor(gaps sliceGaps) ([]*ast.Spec, error)   # internal/ai/suggest/answer.go; changed; refuses an answer that gives no spec to a gap that carries no finding, or to an outcome gap that carries no finding of spec/outcome-without-spec, because no check can see such a gap open
+  - (a answer) specsFor(gaps sliceGaps) ([]*ast.Spec, error)   # internal/ai/suggest/answer.go; changed; refuses an answer that gives no spec to a gap for which numberedGap.needsSpecInEachAnswer answers true, because no check can see such a gap open, and names each such gap
+  - writeGap(builder *strings.Builder, gap numberedGap)   # internal/ai/suggest/prompt.go; changed; for a gap that needs a spec in each answer, says so and lists the findings that the gap carries, when it carries any
   - cli.RunAISpecs(ctx context.Context, path string, slices []string, attempts int, loadConfig func() (config.Config, error), connect func(context.Context, config.Config) (llm.Model, error)) error   # internal/cli/ai_specs.go; changed; on a model call that fails, prints the slices, the diff, the number of suggestions and the tokens of the result before it returns the error
 words:
   - concept: the first specs that name a command in when, in a model where no spec names it

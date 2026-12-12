@@ -106,7 +106,9 @@
       "blast_radius": "high",
       "patterns_to_follow": [
         "internal/ai/suggest/suggest.go:68-162",
-        "internal/ai/suggest/answer.go:43-64",
+        "internal/ai/suggest/answer.go:47-73",
+        "internal/ai/suggest/slice_gaps.go:16-18",
+        "internal/ai/suggest/prompt.go:115-126",
         "internal/llm/repair/repair.go:55-62",
         "internal/linter/linter.go:747-773",
         "internal/ai/suggest/suggest_test.go:761-776",
@@ -122,6 +124,8 @@
       "affected_files": [
         "internal/ai/suggest/suggest.go",
         "internal/ai/suggest/answer.go",
+        "internal/ai/suggest/slice_gaps.go",
+        "internal/ai/suggest/prompt.go",
         "internal/ai/suggest/suggest_test.go",
         "internal/cli/ai_specs_test.go"
       ]

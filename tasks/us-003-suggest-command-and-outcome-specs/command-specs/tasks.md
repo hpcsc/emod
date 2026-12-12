@@ -110,9 +110,12 @@ How this change reads the criteria, where the story does not settle them:
   (`suggest.go:142`). `repair.WithBaseline` (`internal/llm/repair/repair.go:55-62`) fixes one list for every
   attempt, and `Generate` checks each assembled source against it (`repair.go:101-110`). The two findings that the
   first specs cause exist only in the checked source, so the baseline must be read from it.
-- **The render.** `specsFor` (`internal/ai/suggest/answer.go:43-64`) refuses a gap number that the slice does not
+- **The render.** `specsFor` (`internal/ai/suggest/answer.go:47-73`) refuses a gap number that the slice does not
   have and two specs for one gap, and sends a gap with no spec to the check, whose findings show it open
-  (`tasks/learnings.md:2421-2426`).
+  (`tasks/learnings.md:2421-2426`). It refuses an answer that gives no spec to a gap for which
+  `numberedGap.needsSpecInEachAnswer` (`internal/ai/suggest/slice_gaps.go:16-18`) answers true, today a gap with no
+  finding; `writeGap` (`internal/ai/suggest/prompt.go:115-126`) reads the same method and tells the model that such a
+  gap needs a spec in each answer.
 - **A failed call.** `Specs` returns `Result{Usage: result.Usage}` and the error when a call fails
   (`internal/ai/suggest/suggest.go:91-95`); `RunAISpecs` prints the tokens and returns the error
   (`internal/cli/ai_specs.go:53-56`). `repair.Generate` keeps the usage of every call on an error
@@ -123,10 +126,11 @@ How this change reads the criteria, where the story does not settle them:
   its command is a gap. The examples: `examples/dcb_model.emod` has no spec and no invariant;
   `examples/all_patterns.emod` has a translation slice; `examples/specs_hotel.emod` has commands with no
   rejection entry in an aggregate with invariants.
-- **A parallel story.** spec-suggestions/US-004 (`tasks/us-004-suggest-view-and-automation-specs/plan.yaml`) adds
-  gaps with no command and no finding, and the rule that the render refuses an answer that gives such a gap no
-  spec. It leaves `internal/ai/suggest/suggest.go`, `internal/linter` and `internal/llm/repair` alone, and its
-  view and automation slices in a model with no spec converge only with the first acceptance of this change.
+- **A parallel story.** spec-suggestions/US-004 is on main. It adds view and automation gaps with no command and no
+  finding (`internal/specs/view_automation_gaps.go`), only in a slice that holds no spec, and the rule that the render
+  refuses an answer that gives such a gap no spec. It leaves `internal/ai/suggest/suggest.go`, `internal/linter` and
+  `internal/llm/repair` alone, and its view and automation slices in a model with no spec converge only with the
+  first acceptance of this change.
 
 ## Tasks
 
@@ -327,8 +331,9 @@ list, and `Generate` checks each source in one place (`repair.go:101-110`).
 the findings of the gaps of the slice, plus, read from the checked source with `linter.CommandWithoutSpec` and
 `linter.NoRejectionPath`, the finding of `spec/command-without-spec` of each command that is not the command of a
 gap of the slice, and the finding of `spec/no-rejection-path` of each command of a gap of the slice that no gap of
-the slice carries. The render refuses an answer that gives no spec to a gap that carries no finding, or to an
-outcome gap that carries no finding of `spec/outcome-without-spec`.
+the slice carries. The render refuses an answer that gives no spec to a gap that carries no finding, as main does,
+or to an outcome gap that carries no finding of `spec/outcome-without-spec`, and its reason names each such gap. The
+gap line of the user turn says that each answer must give such a gap a spec, and lists the findings that it carries.
 
 **Acceptance Criteria:**
 - [ ] For `test.WithoutSpecs` of `test.SpecGapLibraryLending`, an answer with four specs for "Borrow a Copy" and one
@@ -354,13 +359,17 @@ outcome gap that carries no finding of `spec/outcome-without-spec`.
 **Affected Files/Modules:**
 - `internal/ai/suggest/suggest.go` — `Specs` takes each gap again; `suggestFor` passes the baseline of each checked
   source
-- `internal/ai/suggest/answer.go` — `specsFor` refuses an answer that gives such a gap no spec
+- `internal/ai/suggest/answer.go` — `specsFor` refuses an answer that gives such a gap no spec, and names each such gap
+- `internal/ai/suggest/slice_gaps.go` — `numberedGap.needsSpecInEachAnswer` answers true for such an outcome gap too
+- `internal/ai/suggest/prompt.go` — `writeGap` lists the findings of such a gap after the line that asks for its spec
 - `internal/ai/suggest/suggest_test.go` — leaves in the groups "result", "slices" and "unusable answer"
 - `internal/cli/ai_specs_test.go` — the leaf of a model with no gap
 
 **Patterns to Follow:**
 - `internal/ai/suggest/suggest.go:68-162`
-- `internal/ai/suggest/answer.go:43-64`
+- `internal/ai/suggest/answer.go:47-73`
+- `internal/ai/suggest/slice_gaps.go:16-18`
+- `internal/ai/suggest/prompt.go:115-126`
 - `internal/llm/repair/repair.go:55-62`
 - `internal/linter/linter.go:747-773`
 - `internal/ai/suggest/suggest_test.go:761-776`
