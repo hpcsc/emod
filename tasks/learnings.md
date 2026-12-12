@@ -1155,11 +1155,10 @@ in this repo; append only learnings that generalise beyond the task that surface
 
 ## A prose guard's tokens must be unique to the paragraph it guards
 - Type: recurring-finding
-- Recorded: 2026-09-09
-- Observed: task 4 — us-008-open-a-model-by-double-clicking-it-in-the-file-manager
-- Learning: Asserting README tokens over the whole file is not enough once a second paragraph uses the same words: a guard requiring Save, Discard and Cancel passed with the double-click paragraph deleted, because the drop paragraph already named all three, and 'double-click' matched inside 'double-clickable'. Extract the paragraph first — captureIn over a regexp anchored on its opening — and assert the tokens inside that. Check uniqueness with grep -c before choosing a token, and prefer one read out of the code it describes (the button labels come from UNSAVED_EDIT_OUTCOMES) so a rename on either side reddens.
-- Apply when: writing or reviewing a guard over README or docs prose, especially in a section that already documents a similar behaviour
-
+- Recorded: 2026-12-12
+- Observed: task 5 — us-002-ai-specs-command
+- Learning: Asserting README tokens over the whole file is not enough once a second paragraph uses the same words: a guard requiring Save, Discard and Cancel passed with the double-click paragraph deleted, because the drop paragraph already named all three, and 'double-click' matched inside 'double-clickable'. Extract the paragraph first — captureIn over a regexp anchored on its opening — and assert the tokens inside that. Check uniqueness with grep -c before choosing a token, and prefer one read out of the code it describes (the button labels come from UNSAVED_EDIT_OUTCOMES) so a rename on either side reddens. Inside the paragraph, a token can still name two items: the data paragraph of emod ai specs says 'its description' for the slice and for each declaration of another slice, so require.Contains passed with either one deleted. Choose a token for each item that occurs once, and assert strings.Count equal to 1.
+- Apply when: writing or reviewing a guard over README or docs prose, especially in a section that already documents a similar behaviour, or a paragraph that lists items of the same kind
 ## openNamedBy calls its namer before attaching the catch, so a synchronous throw escapes
 - Type: constraint
 - Recorded: 2026-09-09
@@ -2488,3 +2487,31 @@ in this repo; append only learnings that generalise beyond the task that surface
 - Observed: task 2 — us-001-outcome-rule
 - Learning: docs/dsl-reference.md uses 'outcome' for each then shape of a spec: the event list is the success outcome, rejected(...) is the failure outcome, and view(...) and command(...) are a view outcome and a command outcome. The first description of spec/outcome-without-spec said that a rejection, view or command spec 'states no outcome'. The final audit pass raised it, because emod lint --explain then disagreed with the reference that sends the reader to it. The description now says that such a spec 'names no event, so it does not stop the finding'.
 - Apply when: writing a rule description, a prompt text, a gap kind, a message or a test name about the outcome of a command or of an event entry, such as the outcome gap of spec-suggestions US-003 in internal/specs
+
+## A task that ends at the call of an AI feature already sends the user's data, so its blast radius is the send's
+- Type: constraint
+- Recorded: 2026-12-12
+- Observed: task 1 — us-002-ai-specs-command
+- Learning: The ai-specs-command breakdown rated the task that adds emod ai specs 'up to the call of suggest.Specs' low blast radius ('makes no model call'), and rated the next task high because it 'makes the command send the source'. The call in the first task already sent the slice source with the API key to the provider; the next task only printed lines. Rate the task that first calls a model-calling function (suggest.Specs, edit.Propose, repair.Generate) with the blast radius of the send, whatever the output tasks after it add.
+- Apply when: assessing the blast radius of the tasks of a CLI command or a desktop entry point that calls an AI feature, when the call and its output land in different tasks
+
+## provider.Connect gives each adapter the effort of the configuration as its default, so a request on the wire cannot show that a caller passed cfg.Effort
+- Type: constraint
+- Recorded: 2026-12-12
+- Observed: task 4 — us-002-ai-specs-command
+- Learning: provider.Connect sets the DefaultEffort of the anthropic and openai adapters from cfg.Effort, and each adapter sends that default when a request has llm.EffortUnset. In emod ai specs, a change of cfg.Effort to llm.EffortUnset in the call of suggest.Specs left every gateway leaf on the effort green. A leaf through a stand-in gateway pins the effort that reaches the provider; to pin the argument that a caller passes, read the Effort of the requests of llm.Fake.
+- Apply when: writing a test that the effort of a flag or of the configuration reaches a model call, or judging whether a gateway leaf guards the effort argument of an AI feature
+
+## The Anthropic SDK retries a 500 from a stand-in gateway, so a gateway with no answer queued receives three requests
+- Type: constraint
+- Recorded: 2026-12-12
+- Observed: task 3 — us-002-ai-specs-command
+- Learning: apiGateway in internal/cli/ai_test.go answers HTTP 500 when its queue is empty, and the anthropic SDK retries the 500, so one failing call records three bodies and takes about 1.3 s. A leaf of a model call that fails counts the requests through llm.Fake and ErrNoMoreResponses, or asserts only the exit code through the gateway.
+- Apply when: writing a test of a model call that fails through apiGateway or another httptest server in front of the anthropic adapter
+
+## A paragraph on the data that leaves the machine must be written from the builder of the request, not from the story's list
+- Type: recurring-finding
+- Recorded: 2026-12-12
+- Observed: task 5 — us-002-ai-specs-command
+- Learning: The story listed what emod ai specs sends, and the paragraph written from that list left out that the user turn copies each declaration from another slice whole, as the file writes it, with its description and comments, and names the context and the aggregate; audit round 1 raised it as a wrong privacy claim. Read the functions that build the request (userTurn, systemPrompt and schemaOf in internal/ai/suggest) and list what each one copies from the file, including the path in each lint finding.
+- Apply when: writing or reviewing the paragraph of a feature in 'Data that leaves your machine' of site/content/docs/ai.md, or a story criterion that lists what a call sends
