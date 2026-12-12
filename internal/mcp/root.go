@@ -10,6 +10,8 @@ import (
 	"strings"
 	"sync"
 	"syscall"
+
+	"github.com/hpcsc/emod/internal/inplace"
 )
 
 const maxModelSize = 1 << 20
@@ -67,19 +69,10 @@ func (r Root) Replace(path, old, new string) error {
 	}
 	defer file.Close()
 
-	held, err := io.ReadAll(io.LimitReader(file, int64(len(old))+1))
-	if err != nil {
-		return fmt.Errorf("writing %s: %w", path, causeOf(err))
-	}
-	if string(held) != old {
-		return fmt.Errorf("writing %s: the file changed after the tool read it", path)
-	}
-
-	// Write before the truncate, so that a failed write never leaves an empty file.
-	if _, err := file.WriteAt([]byte(new), 0); err != nil {
-		return fmt.Errorf("writing %s: %w", path, causeOf(err))
-	}
-	if err := file.Truncate(int64(len(new))); err != nil {
+	if err := inplace.Replace(file, old, new); err != nil {
+		if errors.Is(err, inplace.ErrChanged) {
+			return fmt.Errorf("writing %s: the file changed after the tool read it", path)
+		}
 		return fmt.Errorf("writing %s: %w", path, causeOf(err))
 	}
 	if err := file.Close(); err != nil {

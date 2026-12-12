@@ -4,12 +4,12 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"io"
 	"io/fs"
 	"os"
 
 	"github.com/hpcsc/emod/internal/ai/suggest"
 	"github.com/hpcsc/emod/internal/formatter"
+	"github.com/hpcsc/emod/internal/inplace"
 	"github.com/hpcsc/emod/internal/llm"
 	"github.com/hpcsc/emod/internal/llm/config"
 	"github.com/hpcsc/emod/internal/oracle"
@@ -144,18 +144,10 @@ func replaceFile(path, old, new string) error {
 	}
 	defer file.Close()
 
-	held, err := io.ReadAll(file)
-	if err != nil {
-		return failed(err)
-	}
-	if string(held) != old {
-		return &LintError{Message: fmt.Sprintf("%s changed after emod read it, so --apply writes nothing. Run the command again.", path), ExitCode: 1}
-	}
-
-	if _, err := file.WriteAt([]byte(new), 0); err != nil {
-		return failed(err)
-	}
-	if err := file.Truncate(int64(len(new))); err != nil {
+	if err := inplace.Replace(file, old, new); err != nil {
+		if errors.Is(err, inplace.ErrChanged) {
+			return &LintError{Message: fmt.Sprintf("%s changed after emod read it, so --apply writes nothing. Run the command again.", path), ExitCode: 1}
+		}
 		return failed(err)
 	}
 	if err := file.Close(); err != nil {
