@@ -391,6 +391,12 @@ func addedLines(blocks string) []string {
 	return lines
 }
 
+func requireEnding(t *testing.T, output, ending string) {
+	t.Helper()
+
+	require.True(t, strings.HasSuffix(output, ending), "the output must end with %q:\n%s", ending, output)
+}
+
 func requireInOrder(t *testing.T, output string, parts ...string) {
 	t.Helper()
 
@@ -801,7 +807,7 @@ func TestAISpecs(t *testing.T) {
 	})
 
 	t.Run("result", func(t *testing.T) {
-		t.Run("the answer of the worked example prints the diff of the three specs, 3 suggestions and the tokens of each call, and succeeds", func(t *testing.T) {
+		t.Run("the answer of the worked example prints the diff of the three specs, the tokens of each call, 3 suggestions and the next step, and succeeds", func(t *testing.T) {
 			path := writeTemp(t, "library.emod", test.SpecGapLibraryLending)
 			model := llm.NewFake(usedAnswer(firstGapOnlyAnswer, 1000, 200), usedAnswer(workedExampleAnswer, 500, 100))
 
@@ -817,11 +823,11 @@ func TestAISpecs(t *testing.T) {
 				"  attempt 2: closes 3 gaps, adds no diagnostic\n",
 				"\n@@ ",
 				`+      spec "refuses a sixth copy to one member" {`,
-				`+      spec "collects a copy the member reserved" {`,
-				"\n3 suggestions.\nTokens: 1500 input, 300 output\n")
+				`+      spec "collects a copy the member reserved" {`)
+			requireEnding(t, output, "\n\nTokens: 1500 input, 300 output\n3 suggestions.\nRun again with --apply to write them.\n")
 		})
 
-		t.Run("the answer for the view gap of a view slice prints the slice with its gap, the attempt that closes it, the diff of its spec block, 1 suggestion and the tokens, succeeds and leaves the file as it was", func(t *testing.T) {
+		t.Run("the answer for the view gap of a view slice prints the slice with its gap, the attempt that closes it, the diff of its spec block, the tokens, 1 suggestion and the next step, succeeds and leaves the file as it was", func(t *testing.T) {
 			path := writeTemp(t, "library.emod", test.SlicePatternLibraryLending)
 			model := llm.NewFake(usedAnswer(deskOccupancyAnswer, 400, 80))
 
@@ -837,8 +843,8 @@ func TestAISpecs(t *testing.T) {
 				"slice \"Desk Occupancy\": 1 gap\n",
 				"  attempt 1: closes 1 gap, adds no diagnostic\n",
 				"\n@@ ",
-				"+      then  = view(DeskOccupancyView)\n",
-				"\n1 suggestion.\nTokens: 400 input, 80 output\n")
+				"+      then  = view(DeskOccupancyView)\n")
+			requireEnding(t, output, "\nTokens: 400 input, 80 output\n1 suggestion.\nRun again with --apply to write them.\n")
 			after, err := os.ReadFile(path)
 			require.NoError(t, err)
 			require.Equal(t, test.SlicePatternLibraryLending, string(after))
@@ -896,7 +902,7 @@ func TestAISpecs(t *testing.T) {
 			require.Equal(t, test.SpecGapLibraryLending, string(after))
 		})
 
-		t.Run("one of two slices that does not converge prints the diagnostics of its last attempt and the diff of the other, and exits 1", func(t *testing.T) {
+		t.Run("one of two slices that does not converge prints the diagnostics of its last attempt, the diff of the other and the next step, and exits 1", func(t *testing.T) {
 			path := writeTemp(t, "library.emod", withGapInReserveACopy(t))
 			model := llm.NewFake(usedAnswer(firstGapOnlyAnswer, 10, 5), usedAnswer(firstGapOnlyAnswer, 10, 5), usedAnswer(reserveACopyAnswer, 10, 5))
 
@@ -910,8 +916,8 @@ func TestAISpecs(t *testing.T) {
 				"  "+path+`:41: [spec/outcome-without-spec] command "BorrowCopy" can produce event "ReservationCollected", but no spec on this slice states that outcome`+"\n",
 				"  "+path+`:43: [flow/rejection-without-spec] command "BorrowCopy" can be rejected by invariant "FiveLoansPerMember", but no spec on this slice exercises that rejection`+"\n",
 				"\n@@ ",
-				`+      spec "refuses a reservation to a member who holds five copies" {`,
-				"\n1 suggestion.\nTokens: 30 input, 15 output\n")
+				`+      spec "refuses a reservation to a member who holds five copies" {`)
+			requireEnding(t, output, "\nTokens: 30 input, 15 output\n1 suggestion.\nRun again with --apply to write them.\n")
 			require.NotContains(t, output, `+      spec "refuses a copy already on loan" {`)
 			var lintErr *cli.LintError
 			require.ErrorAs(t, err, &lintErr)
@@ -936,7 +942,7 @@ func TestAISpecs(t *testing.T) {
 			require.Regexp(t, `(?m)^  `+regexp.QuoteMeta(path)+`:\d+: \[flow/rejection-without-spec\] command "ReleaseDesk" can be rejected by invariant "OneReleasePerSession"`, block[1])
 		})
 
-		t.Run("two slices that do not converge print no diff and 0 suggestions, and the error names both", func(t *testing.T) {
+		t.Run("two slices that do not converge print no diff, end with 0 suggestions, and the error names both", func(t *testing.T) {
 			path := writeTemp(t, "library.emod", withGapInReserveACopy(t))
 			model := llm.NewFake(usedAnswer(firstGapOnlyAnswer, 10, 5), usedAnswer("I cannot write these specs.", 10, 5))
 
@@ -949,15 +955,15 @@ func TestAISpecs(t *testing.T) {
 			require.Empty(t, linesWithPrefix(output, "+"))
 			requireInOrder(t, output,
 				`slice "Borrow a Copy" has no suggestion after 1 attempt. The last attempt has these diagnostics:`+"\n",
-				`slice "Reserve a Copy" has no suggestion after 1 attempt. The last attempt has these diagnostics:`+"\n",
-				"\n0 suggestions.\nTokens: 20 input, 10 output\n")
+				`slice "Reserve a Copy" has no suggestion after 1 attempt. The last attempt has these diagnostics:`+"\n")
+			requireEnding(t, output, "\n\nTokens: 20 input, 10 output\n0 suggestions.\n")
 			var lintErr *cli.LintError
 			require.ErrorAs(t, err, &lintErr)
 			require.Equal(t, 1, lintErr.ExitCode)
 			require.Equal(t, "AI did not converge for 2 slices, so emod suggests no spec for them", lintErr.Message)
 		})
 
-		t.Run("a model call that fails on the second slice prints the diff of the first slice, its number of suggestions and the tokens, returns the error and leaves the file as it was", func(t *testing.T) {
+		t.Run("a model call that fails on the second slice prints the diff of the first slice, the tokens, its number of suggestions and the next step, returns the error and leaves the file as it was", func(t *testing.T) {
 			source := withGapInReserveACopy(t)
 			path := writeTemp(t, "library.emod", source)
 			model := llm.NewFake(usedAnswer(workedExampleAnswer, 1000, 200))
@@ -972,8 +978,8 @@ func TestAISpecs(t *testing.T) {
 			require.Equal(t, addedLines(workedExampleBlocks), linesWithPrefix(output, "+"))
 			requireInOrder(t, output,
 				"  attempt 1: closes 3 gaps, adds no diagnostic\n",
-				"\n@@ ",
-				"\n3 suggestions.\nTokens: 1000 input, 200 output\n")
+				"\n@@ ")
+			requireEnding(t, output, "\nTokens: 1000 input, 200 output\n3 suggestions.\nRun again with --apply to write them.\n")
 			after, readErr := os.ReadFile(path)
 			require.NoError(t, readErr)
 			require.Equal(t, source, string(after))
@@ -992,8 +998,8 @@ func TestAISpecs(t *testing.T) {
 			var lintErr *cli.LintError
 			require.False(t, errors.As(err, &lintErr), "the error of the failed call must not give way to the error of the slice that does not converge")
 			requireInOrder(t, output,
-				`slice "Borrow a Copy" has no suggestion after 1 attempt. The last attempt has these diagnostics:`+"\n",
-				"\n0 suggestions.\nTokens: 10 input, 5 output\n")
+				`slice "Borrow a Copy" has no suggestion after 1 attempt. The last attempt has these diagnostics:`+"\n")
+			requireEnding(t, output, "\nTokens: 10 input, 5 output\n0 suggestions.\n")
 		})
 
 		t.Run("a model call that fails on the first slice prints no diff and the tokens of the call, and returns the error", func(t *testing.T) {
@@ -1089,15 +1095,16 @@ func TestAISpecs(t *testing.T) {
 			require.Equal(t, []string{`slice "Borrow a Copy": 3 gaps`, `  attempt 1: closes 3 gaps, adds no diagnostic`}, progressLines(output))
 		})
 
-		t.Run("--apply with the answer of the worked example writes its three specs after the spec borrows a copy no one holds, and succeeds", func(t *testing.T) {
+		t.Run("--apply with the answer of the worked example writes its three specs after the spec borrows a copy no one holds, ends its output with the line of the write, and succeeds", func(t *testing.T) {
 			path := writeTemp(t, "library.emod", test.SpecGapLibraryLending)
 			model := llm.NewFake(usedAnswer(workedExampleAnswer, 10, 5))
 
-			captureStdout(t, func() {
+			output := captureStdout(t, func() {
 				require.NoError(t, cli.RunAISpecs(context.Background(), path, nil, 3, configLoader(configured, nil), connectTo(model), cli.WithApply(true)))
 			})
 
 			require.Equal(t, withWorkedExampleSpecs(t, test.SpecGapLibraryLending), readFile(t, path))
+			requireEnding(t, output, "\nTokens: 10 input, 5 output\n3 suggestions.\nWrote the suggestions into "+path+".\n")
 		})
 
 		t.Run("--apply prints the progress lines, the diff and the count that a run with no --apply prints", func(t *testing.T) {
@@ -1171,13 +1178,13 @@ func TestAISpecs(t *testing.T) {
 			require.Equal(t, borrowACopy, validateFindings(t, path))
 		})
 
-		t.Run("--apply with two slices that do not converge leaves the file with its bytes", func(t *testing.T) {
+		t.Run("--apply with two slices that do not converge leaves the file with its bytes, and its output ends with 0 suggestions", func(t *testing.T) {
 			source := withGapInReserveACopy(t)
 			path := writeTemp(t, "library.emod", source)
 			model := llm.NewFake(usedAnswer(firstGapOnlyAnswer, 10, 5), usedAnswer("I cannot write these specs.", 10, 5))
 
 			var err error
-			captureStdout(t, func() {
+			output := captureStdout(t, func() {
 				err = cli.RunAISpecs(context.Background(), path, nil, 1, configLoader(configured, nil), connectTo(model), cli.WithApply(true))
 			})
 
@@ -1185,6 +1192,7 @@ func TestAISpecs(t *testing.T) {
 			require.ErrorAs(t, err, &lintErr)
 			require.Equal(t, "AI did not converge for 2 slices, so emod suggests no spec for them", lintErr.Message)
 			require.Equal(t, source, readFile(t, path))
+			requireEnding(t, output, "\n\nTokens: 20 input, 10 output\n0 suggestions.\n")
 		})
 
 		t.Run("--apply on a model with no gap leaves the file with its bytes and sends no request", func(t *testing.T) {
@@ -1257,7 +1265,8 @@ func TestAISpecs(t *testing.T) {
 				require.Equal(t, path+" changed after emod read it, so --apply writes nothing. Run the command again.", lintErr.Message)
 				require.Equal(t, edited, readFile(t, path))
 				require.Equal(t, addedLines(workedExampleBlocks), linesWithPrefix(output, "+"))
-				require.Contains(t, output, "\n3 suggestions.\n")
+				requireEnding(t, output, "\n3 suggestions.\n")
+				require.Empty(t, linesWithPrefix(output, "Wrote"))
 			})
 		}
 
@@ -1409,7 +1418,7 @@ func TestAISpecs(t *testing.T) {
 			require.NoError(t, sent.Check(workedExampleAnswer))
 			require.Error(t, sent.Check(reserveACopyAnswer))
 			require.Equal(t, addedLines(workedExampleBlocks), linesWithPrefix(output, "+"))
-			require.Contains(t, output, "\n3 suggestions.\nTokens: 1000 input, 200 output\n")
+			requireEnding(t, output, "\nTokens: 1000 input, 200 output\n3 suggestions.\nRun again with --apply to write them.\n")
 		})
 
 		t.Run("emod ai specs through the OpenAI chat API sends the schema as response_format and prints the notice of the tested tier", func(t *testing.T) {

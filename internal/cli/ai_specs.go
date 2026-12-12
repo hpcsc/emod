@@ -93,6 +93,9 @@ func RunAISpecs(ctx context.Context, path string, slices []string, attempts int,
 			}
 			return writeErr
 		}
+		fmt.Printf("Wrote the suggestions into %s.\n", path)
+	} else if result.Source != "" {
+		fmt.Println("Run again with --apply to write them.")
 	}
 	if err != nil {
 		return err
@@ -119,8 +122,9 @@ func printSpecsResult(result suggest.Result) (notConverged int) {
 	if result.Diff != "" {
 		fmt.Printf("\n%s", result.Diff)
 	}
-	fmt.Printf("\n%s.\n", suggestionCount(suggestions))
+	fmt.Println()
 	printTokens(result.Usage)
+	fmt.Printf("%s.\n", suggestionCount(suggestions))
 
 	return notConverged
 }

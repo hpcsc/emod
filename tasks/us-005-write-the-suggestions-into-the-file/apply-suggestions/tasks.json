@@ -89,7 +89,7 @@
     },
     {
       "n": 4,
-      "done": false,
+      "done": true,
       "title": "End the output with the number of suggestions and the next step",
       "language": "Go",
       "testable": true,

@@ -315,17 +315,17 @@ with `--apply` and a write, `Wrote the suggestions into <path>.`; else no line a
 moves from after the count to before it.
 
 **Acceptance Criteria:**
-- [ ] With no `--apply`, the answer of the worked example gives an output that ends with
+- [x] With no `--apply`, the answer of the worked example gives an output that ends with
   `\nTokens: 1500 input, 300 output\n3 suggestions.\nRun again with --apply to write them.\n` (the existing leaf of
   the group "result" changes its order). (Story criterion 7)
-- [ ] With no `--apply`, one converged slice of two gives an output that ends with
+- [x] With no `--apply`, one converged slice of two gives an output that ends with
   `1 suggestion.\nRun again with --apply to write them.\n`.
-- [ ] Two slices that do not converge give an output that ends with `\n0 suggestions.\n`, with no line after it.
-- [ ] With `--apply`, the worked example gives an output that ends with
+- [x] Two slices that do not converge give an output that ends with `\n0 suggestions.\n`, with no line after it.
+- [x] With `--apply`, the worked example gives an output that ends with
   `3 suggestions.\nWrote the suggestions into <path>.\n`.
-- [ ] With `--apply` on a file that changed after emod read it, the output ends with `3 suggestions.\n`, and
+- [x] With `--apply` on a file that changed after emod read it, the output ends with `3 suggestions.\n`, and
   stdout has no line that starts with `Wrote`.
-- [ ] A model call that fails after one converged slice prints the token line of both calls, then the count of
+- [x] A model call that fails after one converged slice prints the token line of both calls, then the count of
   that slice, then `Run again with --apply to write them.`, and returns the error of the call.
 
 **Affected Files/Modules:**

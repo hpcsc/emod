@@ -327,8 +327,9 @@ slice "Borrow a Copy": 3 gaps
 
      slice "Reserve a Copy" {
 
-3 suggestions.
 Tokens: 3120 input, 840 output
+3 suggestions.
+Run again with --apply to write them.
 ```
 
 The command never changes the file. Copy the specs that you want from the diff into the file. The diff
