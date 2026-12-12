@@ -1,0 +1,134 @@
+{
+  "story": "`emod ai specs --apply` writes the suggestions of each slice that converges into the file",
+  "story_id": "spec-suggestions/US-005",
+  "tasks_file": "tasks/us-005-write-the-suggestions-into-the-file/apply-suggestions/tasks.md",
+  "tasks": [
+    {
+      "n": 1,
+      "done": false,
+      "title": "Refuse `--apply` on a file that `emod fmt` would change, before any model call",
+      "language": "Go",
+      "testable": true,
+      "certainty": "high",
+      "blast_radius": "low",
+      "patterns_to_follow": [
+        "internal/cli/fmt.go:33-39",
+        "internal/cli/ai_specs.go:24-42",
+        "internal/ai/suggest/suggest.go:56-71",
+        "internal/cli/app.go:387-400",
+        "internal/cli/ai_specs_test.go:337-365",
+        "internal/cli/ai_specs_test.go:381-412",
+        "internal/cli/ai_specs_test.go:466-479",
+        "internal/cli/ai_specs_test.go:909-920",
+        "internal/cli/ai_specs_test.go:1008-1021",
+        "tasks/learnings.md:26-29",
+        "tasks/learnings.md:86-89",
+        "tasks/learnings.md:1452-1457"
+      ],
+      "depends_on": [],
+      "affected_files": [
+        "internal/cli/ai_specs.go",
+        "internal/cli/app.go",
+        "internal/cli/ai_specs_test.go",
+        "site/content/docs/ai.md"
+      ]
+    },
+    {
+      "n": 2,
+      "done": false,
+      "title": "Write the suggestions of each slice that converges into the file with `--apply`",
+      "language": "Go",
+      "testable": true,
+      "certainty": "medium",
+      "blast_radius": "high",
+      "patterns_to_follow": [
+        "internal/cli/fmt.go:42-46",
+        "internal/ai/suggest/suggest.go:102-106",
+        "internal/cli/ai_specs.go:44-88",
+        "internal/cli/ai_specs_test.go:219-229",
+        "internal/cli/ai_specs_test.go:677-784",
+        "internal/cli/ai_specs_test.go:798-818",
+        "internal/cli/validate.go:13-38",
+        "tasks/learnings.md:306-309",
+        "tasks/learnings.md:2449-2454",
+        "task:1"
+      ],
+      "depends_on": [1],
+      "affected_files": [
+        "internal/cli/ai_specs.go",
+        "internal/cli/ai_specs_test.go"
+      ]
+    },
+    {
+      "n": 3,
+      "done": false,
+      "title": "Write nothing when the file changed after emod read it",
+      "language": "Go",
+      "testable": true,
+      "certainty": "high",
+      "blast_radius": "high",
+      "patterns_to_follow": [
+        "internal/mcp/root.go:60-89",
+        "internal/mcp/root_test.go:738-760",
+        "internal/mcp/root_test.go:834-846",
+        "internal/llm/config/write_unix_test.go:77-90",
+        "tasks/learnings.md:1864-1869",
+        "tasks/learnings.md:1473-1485",
+        "tasks/learnings.md:2449-2454",
+        "task:2"
+      ],
+      "depends_on": [2],
+      "affected_files": [
+        "internal/cli/ai_specs.go",
+        "internal/cli/ai_specs_test.go"
+      ]
+    },
+    {
+      "n": 4,
+      "done": false,
+      "title": "End the output with the number of suggestions and the next step",
+      "language": "Go",
+      "testable": true,
+      "certainty": "high",
+      "blast_radius": "high",
+      "patterns_to_follow": [
+        "internal/cli/ai_specs.go:67-88",
+        "internal/cli/ai_specs_test.go:677-784",
+        "internal/cli/ai_specs_test.go:275-284",
+        "task:2",
+        "task:3"
+      ],
+      "depends_on": [3],
+      "affected_files": [
+        "internal/cli/ai_specs.go",
+        "internal/cli/ai_specs_test.go"
+      ]
+    },
+    {
+      "n": 5,
+      "done": false,
+      "title": "Document `--apply` in the help, the README and the AI guide",
+      "language": "Go",
+      "testable": true,
+      "certainty": "high",
+      "blast_radius": "low",
+      "patterns_to_follow": [
+        "internal/cli/app.go:387-400",
+        "internal/cli/ai_specs_test.go:889-982",
+        "internal/cli/ai_specs_test.go:1008-1031",
+        "site/content/docs/ai.md:214-306",
+        "README.md:106",
+        "tasks/learnings.md:1156-1161",
+        "task:4"
+      ],
+      "depends_on": [4],
+      "affected_files": [
+        "internal/cli/app.go",
+        "internal/cli/ai_specs_test.go",
+        "README.md",
+        "site/content/docs/ai.md"
+      ]
+    }
+  ],
+  "design_file": "tasks/us-005-write-the-suggestions-into-the-file/apply-suggestions/design.yaml"
+}

@@ -1,0 +1,39 @@
+design: planned
+# Time: nothing waits, and nothing reads the clock. A change of the file is found by its bytes, not by its
+# modification time, and RunAISpecs sets no deadline on the calls.
+# No exported name of internal/ai/suggest changes: the write takes suggest.Result.Source as suggest.Specs builds it.
+types:
+  - name: AISpecsOption
+    package: internal/cli   # ai_specs.go
+    change: new
+    does: sets one flag of a run of emod ai specs for RunAISpecs
+    owns:
+      - a flag of emod ai specs reaches RunAISpecs as an option, so a new flag changes no existing call of RunAISpecs
+  - name: aiSpecsOptions
+    package: internal/cli   # ai_specs.go
+    change: new
+    does: holds the flags that the options of one run of emod ai specs set
+    owns:
+      - apply is false unless WithApply(true) is given
+    fields: [apply]
+functions:
+  - cli.RunAISpecs(ctx context.Context, path string, slices []string, attempts int, loadConfig func() (config.Config, error), connect func(context.Context, config.Config) (llm.Model, error), opts ...cli.AISpecsOption) error   # internal/cli/ai_specs.go; changed; with apply, refuses a file that formatter.Format of its parse would change, after the parse and the check of --attempts and before the notice and the connection; after the print of the result, replaces the file with Result.Source when it holds one, also when a model call failed; prints the last line (the next step with no apply and one or more suggestions, or the line of the write); with no AI configured, prints the setup steps for any file, as before
+  - cli.WithApply(apply bool) cli.AISpecsOption   # internal/cli/ai_specs.go; new; app.go passes the value of --apply
+  - replaceFile(path, old, new string) error   # internal/cli/ai_specs.go; new; private; opens the file for reading and writing, refuses with the message of a changed file when its bytes are not old, writes new from the start and then cuts the file to its length; keeps the mode and the hard links of the file, and writes through a link to the file it names
+  - printSpecsResult(result suggest.Result)   # internal/cli/ai_specs.go; new, or the function that already holds this print; private; prints the diagnostics of each slice that did not converge, the diff, the token line and the count, in that order
+words:
+  - concept: write the suggestions of a run of emod ai specs into its file
+    word: apply
+    not: [accept, save, commit]   # the flag is --apply; Accept is the action of the desktop panel on chosen suggestions, save is the write of the open file in the desktop app
+  - concept: a file whose bytes emod fmt would not change
+    word: formatted
+    not: [canonical, normalized, clean]
+  - concept: the file holds bytes other than those that emod read at the start of the run
+    word: changed
+    not: [modified, stale, dirty, conflicting]   # as the error of mcp.Root.Replace says
+  - concept: write a new text over a file in place, only when it still holds the text that was read
+    word: replace
+    not: [overwrite, update, save]   # as mcp.Root.Replace
+  - concept: the line after the count that says what the person can do next
+    word: next step
+    not: [hint, tip, advice]
