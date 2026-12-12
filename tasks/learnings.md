@@ -2581,10 +2581,9 @@ in this repo; append only learnings that generalise beyond the task that surface
 ## The validator resolves the names of a flow entry across the model, so a list that resolves them in one context leaves findings of a valid model without an item
 - Type: recurring-finding
 - Recorded: 2026-12-12
-- Observed: task 1 — us-003-outcome-specs
-- Learning: The story of us-003-outcome-specs asked for a gap for each finding of spec/outcome-without-spec, and the breakdown resolved the command and the event of each entry in the context of the slice, as rejection gaps do. The audit raised a model that validates, with findings for entries that only another context declares, and no gap for them. The run declined it and stated the limit in the AI guide. A breakdown that narrows 'each finding' this way must say so in the criterion and in the docs from the start.
-- Apply when: decomposing a story whose criterion says that each finding of a lint rule gets a gap, a suggestion or a row, when the item resolves the names of the finding in one context
-
+- Observed: task 5 — spec-suggestions US-003 command-specs
+- Learning: The story of us-003-outcome-specs asked for a gap for each finding of spec/outcome-without-spec, and the breakdown resolved the command and the event of each entry in the context of the slice, as rejection gaps do. The audit raised a model that validates, with findings for entries that only another context declares, and no gap for them; the run declined it and stated the limit in the AI guide. us-003-command-specs then gave first specs to commands that no spec exercises, and such an entry made the slice unable to converge: the first spec of the command made the lint report the entry, no answer could name its event, and every attempt failed until the check also accepted the finding of each entry with no gap. A breakdown that narrows 'each finding' this way must say so in the criterion and in the docs from the start, and a check that accepts a fixed list of findings must ask, for each entry with no item, whether an answer can close its finding.
+- Apply when: decomposing a story whose criterion says that each finding of a lint rule gets a gap, a suggestion or a row, when the item resolves the names of the finding in one context, or a convergence check that accepts a fixed list of the findings that an answer causes
 ## A save does not parse again, so after a Save As the nodes and the rows of the parse keep the old file name
 - Type: constraint
 - Recorded: 2026-12-12
@@ -2605,3 +2604,10 @@ in this repo; append only learnings that generalise beyond the task that surface
 - Observed: us-008-review-findings
 - Learning: In us-008-review-findings a dry run with --brief x --request y before the final pass printed 'no agent was spawned; record a phase to advance', and the lenses of the real run that followed reported that the brief and the request were the placeholders x and y, so no lens judged the branch against the request. The reports and audit.json do not keep the brief, so the only sign is a coverage gap.
 - Apply when: checking with --dry-run whether clerk audit run will start a round or a final pass; pass the real --brief and --request to the dry run too
+
+## A BREAK_AT_END mutant of a loop whose body continues for most items needs two items that reach the end of the body
+- Type: pattern
+- Recorded: 2026-12-12
+- Observed: task 5 — spec-suggestions US-003 command-specs
+- Learning: clerk mutants puts BREAK_AT_END after the last statement of a loop body, so an item that leaves through an earlier continue never runs the break. In us-003-command-specs two such rows lived in sliceGaps.findingsOfFirstSpecs although each fixture had two or more commands and entries: the commands of other slices and the entries with a gap all continued first. The row died only with a fixture that has two items reaching the end of the body, such as a gap command followed by a second command in the same slice.
+- Apply when: closing a LIVED BREAK_AT_END row of clerk mutants in a loop that continues early for some items, or writing the fixture for a filter loop that appends only the items it keeps
