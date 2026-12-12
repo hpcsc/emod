@@ -124,23 +124,23 @@ failure after the call answers its error with its tokens; Edit answers the same 
 the name `failedCall`. The call stops at its deadline and when the page cancels it.
 
 **Acceptance Criteria:**
-- [ ] A description gets the questions of the model, each with its number, topic, text and choices with their
+- [x] A description gets the questions of the model, each with its number, topic, text and choices with their
   letters A to D, in order, and the input and output tokens of the call.
-- [ ] The user turn that the model gets holds the description, and no model source.
-- [ ] A model that asks no question gives an empty list of questions, and a question with no choice an empty
+- [x] The user turn that the model gets holds the description, and no model source.
+- [x] A model that asks no question gives an empty list of questions, and a question with no choice an empty
   list of choices; neither is null.
-- [ ] A request with an unknown key, a request that is not JSON, and a blank description answer the error
+- [x] A request with an unknown key, a request that is not JSON, and a blank description answer the error
   envelope and connect to no model.
-- [ ] With no configuration, and with a provider that needs an API key and has none, the answer is the error
+- [x] With no configuration, and with a provider that needs an API key and has none, the answer is the error
   envelope of the configuration, and no model is connected.
-- [ ] A model call that fails, and an answer of the model that does not fit the form of the questions, answer
+- [x] A model call that fails, and an answer of the model that does not fit the form of the questions, answer
   the error with the tokens of the call.
-- [ ] A provider error that holds the API key answers it as `[API key]`.
-- [ ] A call that has not ended after 5 minutes answers that the provider did not answer in 5 minutes, and a
+- [x] A provider error that holds the API key answers it as `[API key]`.
+- [x] A call that has not ended after 5 minutes answers that the provider did not answer in 5 minutes, and a
   call whose context is cancelled stops; both leaves run in `testing/synctest` with `llm.NewUnresponsive()`.
-- [ ] A failed Edit still answers its error and its tokens, under the type name `failedCall`, and the row of
+- [x] A failed Edit still answers its error and its tokens, under the type name `failedCall`, and the row of
   `TestServiceWireKeys` for the answer of a call reads `failedCall`.
-- [ ] `TestCancellableCalls` names `GenerateQuestions` among the methods that take `context.Context` first.
+- [x] `TestCancellableCalls` names `GenerateQuestions` among the methods that take `context.Context` first.
 
 **Affected Files/Modules:**
 - `internal/desktop/ai_service.go` — `GenerateQuestions`, its request and answer types, the deadline, the

@@ -189,6 +189,24 @@ type reviewAnswer struct {
 	Error          string          `json:"error"`
 }
 
+type offeredChoice struct {
+	Letter string `json:"letter"`
+	Text   string `json:"text"`
+}
+
+type askedQuestion struct {
+	Number  int             `json:"number"`
+	Topic   string          `json:"topic"`
+	Text    string          `json:"text"`
+	Choices []offeredChoice `json:"choices"`
+}
+
+type questionnaireAnswer struct {
+	Questions []askedQuestion `json:"questions"`
+	Usage     *usageAnswer    `json:"usage"`
+	Error     string          `json:"error"`
+}
+
 func TestAIService(t *testing.T) {
 	t.Run("settings", func(t *testing.T) {
 		t.Run("answers each setting of the config file in the home directory with its value, its variable and its defaults", func(t *testing.T) {
@@ -1841,6 +1859,269 @@ func TestAIService(t *testing.T) {
 		})
 	})
 
+	t.Run("questions", func(t *testing.T) {
+		const localOpenAI = "EMOD_AI_PROVIDER=openai\nEMOD_AI_MODEL=llama3.1\nEMOD_AI_ENDPOINT=http://localhost:11434/v1\n"
+
+		t.Run("answers the questions of the model in order, each with its number, topic, text and lettered choices, and the tokens of the call", func(t *testing.T) {
+			configFileInHome(t, localOpenAI)
+			model := llm.NewFake(llm.Response{
+				Text: `{"questions": [
+					{"topic": "external-systems", "text": "How does an email reach the system?", "choices": ["The mail provider sends each email", "A person forwards each email"]},
+					{"topic": "failures", "text": "What happens to an email that the system cannot classify?", "choices": ["An agent classifies it", "The system asks the sender", "The system drops it", "The system files it as a question"]}
+				]}`,
+				Usage: llm.Usage{InputTokens: 700, OutputTokens: 90},
+			})
+			service := desktop.NewAIService(environment(map[string]string{}), (&connection{model: model}).connect, nil, nil)
+
+			answer := questionnaireOf(t, service, questionsRequestOf(t, emailDescription))
+
+			require.Equal(t, questionnaireAnswer{
+				Questions: []askedQuestion{
+					{Number: 1, Topic: "external-systems", Text: "How does an email reach the system?", Choices: []offeredChoice{
+						{Letter: "A", Text: "The mail provider sends each email"},
+						{Letter: "B", Text: "A person forwards each email"},
+					}},
+					{Number: 2, Topic: "failures", Text: "What happens to an email that the system cannot classify?", Choices: []offeredChoice{
+						{Letter: "A", Text: "An agent classifies it"},
+						{Letter: "B", Text: "The system asks the sender"},
+						{Letter: "C", Text: "The system drops it"},
+						{Letter: "D", Text: "The system files it as a question"},
+					}},
+				},
+				Usage: &usageAnswer{InputTokens: 700, OutputTokens: 90},
+			}, answer)
+		})
+
+		t.Run("sends the model a user turn that holds the description and no model source", func(t *testing.T) {
+			configFileInHome(t, localOpenAI)
+			model := llm.NewFake(llm.Response{Text: `{"questions": []}`})
+			service := desktop.NewAIService(environment(map[string]string{}), (&connection{model: model}).connect, nil, nil)
+
+			questionnaireOf(t, service, questionsRequestOf(t, emailDescription))
+
+			require.Len(t, model.Requests(), 1)
+			require.Equal(t, []llm.Message{{Role: "user", Content: emailDescription}}, model.Requests()[0].Messages)
+		})
+
+		t.Run("answers exactly the keys questions and usage, the keys number, topic, text and choices on each question, and letter and text on each choice", func(t *testing.T) {
+			configFileInHome(t, localOpenAI)
+			model := llm.NewFake(llm.Response{Text: `{"questions": [{"topic": "order", "text": "Does an agent check each classification?", "choices": ["Yes", "No"]}]}`})
+			service := desktop.NewAIService(environment(map[string]string{}), (&connection{model: model}).connect, nil, nil)
+
+			raw := service.GenerateQuestions(context.Background(), questionsRequestOf(t, emailDescription))
+
+			var keys map[string]json.RawMessage
+			require.NoError(t, json.Unmarshal([]byte(raw), &keys))
+			require.ElementsMatch(t, []string{"questions", "usage"}, mapKeys(keys))
+			var questions []map[string]json.RawMessage
+			require.NoError(t, json.Unmarshal(keys["questions"], &questions))
+			require.Len(t, questions, 1)
+			require.ElementsMatch(t, []string{"number", "topic", "text", "choices"}, mapKeys(questions[0]))
+			var choices []map[string]json.RawMessage
+			require.NoError(t, json.Unmarshal(questions[0]["choices"], &choices))
+			require.Len(t, choices, 2)
+			for _, choice := range choices {
+				require.ElementsMatch(t, []string{"letter", "text"}, mapKeys(choice))
+			}
+		})
+
+		t.Run("answers an empty list and not null for a model that asks no question", func(t *testing.T) {
+			configFileInHome(t, localOpenAI)
+			model := llm.NewFake(llm.Response{Text: `{"questions": []}`})
+			service := desktop.NewAIService(environment(map[string]string{}), (&connection{model: model}).connect, nil, nil)
+
+			raw := service.GenerateQuestions(context.Background(), questionsRequestOf(t, emailDescription))
+
+			var keys map[string]json.RawMessage
+			require.NoError(t, json.Unmarshal([]byte(raw), &keys))
+			require.JSONEq(t, `[]`, string(keys["questions"]))
+		})
+
+		t.Run("answers an empty list and not null for a question with no choice", func(t *testing.T) {
+			configFileInHome(t, localOpenAI)
+			model := llm.NewFake(llm.Response{Text: `{"questions": [{"topic": "boundaries", "text": "Who works a support case after it opens?", "choices": []}]}`})
+			service := desktop.NewAIService(environment(map[string]string{}), (&connection{model: model}).connect, nil, nil)
+
+			raw := service.GenerateQuestions(context.Background(), questionsRequestOf(t, emailDescription))
+
+			var questions struct {
+				Questions []map[string]json.RawMessage `json:"questions"`
+			}
+			require.NoError(t, json.Unmarshal([]byte(raw), &questions))
+			require.Len(t, questions.Questions, 1)
+			require.JSONEq(t, `[]`, string(questions.Questions[0]["choices"]))
+		})
+
+		t.Run("connects with the configuration that the config file names at the call", func(t *testing.T) {
+			path := configFileInHome(t, "")
+			model := llm.NewFake(llm.Response{Text: `{"questions": []}`})
+			connection := &connection{model: model}
+			service := desktop.NewAIService(environment(map[string]string{}), connection.connect, nil, nil)
+			require.NoError(t, os.WriteFile(path, []byte(localOpenAI+"EMOD_AI_EFFORT=low\n"), 0o600))
+
+			answer := questionnaireOf(t, service, questionsRequestOf(t, emailDescription))
+
+			require.Empty(t, answer.Error)
+			require.Equal(t, []config.Config{{
+				Provider:   "openai",
+				Model:      "llama3.1",
+				CheapModel: "llama3.1",
+				Effort:     llm.EffortLow,
+				Endpoint:   "http://localhost:11434/v1",
+			}}, connection.configs)
+		})
+
+		t.Run("gives the progress listener no report during the questions", func(t *testing.T) {
+			configFileInHome(t, localOpenAI)
+			model := llm.NewFake(llm.Response{Text: `{"questions": [{"topic": "order", "text": "Does an agent check each classification?", "choices": ["Yes", "No"]}]}`})
+			progress := &heardProgress{}
+			service := desktop.NewAIService(environment(map[string]string{}), (&connection{model: model}).connect, nil, progress)
+
+			answer := questionnaireOf(t, service, questionsRequestOf(t, emailDescription))
+
+			require.Len(t, answer.Questions, 1)
+			require.Empty(t, progress.reports)
+		})
+
+		t.Run("refusals", func(t *testing.T) {
+			cases := []struct {
+				name    string
+				config  string
+				request func(t *testing.T) string
+				refusal string
+			}{
+				{name: "no AI configured", config: "", request: func(t *testing.T) string {
+					return questionsRequestOf(t, emailDescription)
+				}, refusal: "AI is not configured"},
+				{name: "the anthropic provider with no API key", config: "EMOD_AI_PROVIDER=anthropic\n", request: func(t *testing.T) string {
+					return questionsRequestOf(t, emailDescription)
+				}, refusal: "an API key is required"},
+				{name: "a request with a key that the service does not read", config: localOpenAI, request: func(*testing.T) string {
+					return `{"description": "Customers email us.", "source": "emod = 1\n"}`
+				}, refusal: "reading the description"},
+				{name: "a description that is not a string", config: localOpenAI, request: func(*testing.T) string {
+					return `{"description": ["Customers email us."]}`
+				}, refusal: "reading the description"},
+				{name: "a request that is not valid JSON", config: localOpenAI, request: func(*testing.T) string {
+					return `{"description": "Customers email us."`
+				}, refusal: "reading the description"},
+				{name: "an empty description", config: localOpenAI, request: func(t *testing.T) string {
+					return questionsRequestOf(t, "")
+				}, refusal: "the description is empty"},
+				{name: "a description of spaces", config: localOpenAI, request: func(t *testing.T) string {
+					return questionsRequestOf(t, " \n\t")
+				}, refusal: "the description is empty"},
+			}
+
+			for _, tc := range cases {
+				t.Run("answers the error envelope for "+tc.name+" and connects to no model", func(t *testing.T) {
+					configFileInHome(t, tc.config)
+					model := llm.NewFake(llm.Response{Text: `{"questions": []}`})
+					connection := &connection{model: model}
+					service := desktop.NewAIService(environment(map[string]string{}), connection.connect, nil, nil)
+
+					answer := questionnaireOf(t, service, tc.request(t))
+
+					require.Contains(t, answer.Error, tc.refusal)
+					require.Equal(t, questionnaireAnswer{Error: answer.Error}, answer)
+					require.Empty(t, connection.configs)
+					require.Empty(t, model.Requests())
+				})
+			}
+		})
+
+		t.Run("errors", func(t *testing.T) {
+			t.Run("answers the error envelope of a connection that fails", func(t *testing.T) {
+				configFileInHome(t, localOpenAI)
+				service := desktop.NewAIService(environment(map[string]string{}), (&connection{err: errors.New("no model for the OpenAI-compatible API")}).connect, nil, nil)
+
+				answer := questionnaireOf(t, service, questionsRequestOf(t, emailDescription))
+
+				require.Equal(t, questionnaireAnswer{Error: "no model for the OpenAI-compatible API"}, answer)
+			})
+
+			t.Run("answers the error and the tokens of a model call that fails", func(t *testing.T) {
+				configFileInHome(t, localOpenAI)
+				model := llm.NewBroken().WithError(errors.New("the provider is unavailable")).WithUsage(llm.Usage{InputTokens: 300, OutputTokens: 5})
+				service := desktop.NewAIService(environment(map[string]string{}), (&connection{model: model}).connect, nil, nil)
+
+				answer := questionnaireOf(t, service, questionsRequestOf(t, emailDescription))
+
+				require.Equal(t, questionnaireAnswer{Error: "the provider is unavailable", Usage: &usageAnswer{InputTokens: 300, OutputTokens: 5}}, answer)
+			})
+
+			t.Run("answers the error and the tokens of an answer that does not fit the form of the questions", func(t *testing.T) {
+				configFileInHome(t, localOpenAI)
+				model := llm.NewFake(llm.Response{Text: `{"questions": "none"}`, Usage: llm.Usage{InputTokens: 400, OutputTokens: 20}})
+				service := desktop.NewAIService(environment(map[string]string{}), (&connection{model: model}).connect, nil, nil)
+
+				answer := questionnaireOf(t, service, questionsRequestOf(t, emailDescription))
+
+				require.Contains(t, answer.Error, "does not fit the form of the questions")
+				require.Equal(t, questionnaireAnswer{Error: answer.Error, Usage: &usageAnswer{InputTokens: 400, OutputTokens: 20}}, answer)
+			})
+		})
+
+		t.Run("deadline", func(t *testing.T) {
+			t.Run("answers that the provider did not answer when the model does not answer in five minutes", func(t *testing.T) {
+				configFileInHome(t, localOpenAI)
+				synctest.Test(t, func(t *testing.T) {
+					service := desktop.NewAIService(environment(map[string]string{}), (&connection{model: llm.NewUnresponsive()}).connect, nil, nil)
+					start := time.Now()
+
+					answer := questionnaireOf(t, service, questionsRequestOf(t, emailDescription))
+
+					require.Equal(t, questionnaireAnswer{Error: "the provider did not answer in 5m0s", Usage: &usageAnswer{}}, answer)
+					require.Equal(t, 5*time.Minute, time.Since(start))
+				})
+			})
+
+			t.Run("stops the call when its context is cancelled before the deadline", func(t *testing.T) {
+				configFileInHome(t, localOpenAI)
+				synctest.Test(t, func(t *testing.T) {
+					service := desktop.NewAIService(environment(map[string]string{}), (&connection{model: llm.NewUnresponsive()}).connect, nil, nil)
+					request := questionsRequestOf(t, emailDescription)
+					ctx, cancel := context.WithCancel(context.Background())
+					answered := make(chan string, 1)
+					go func() { answered <- service.GenerateQuestions(ctx, request) }()
+					synctest.Wait()
+
+					cancel()
+					answer := questionnaireAnswerOf(t, <-answered)
+
+					require.Equal(t, questionnaireAnswer{Error: "context canceled", Usage: &usageAnswer{}}, answer)
+				})
+			})
+		})
+
+		t.Run("hides the API key", func(t *testing.T) {
+			cases := []struct {
+				name  string
+				model llm.Model
+				shown func(questionnaireAnswer) string
+			}{
+				{name: "that the model writes in a question", model: llm.NewFake(llm.Response{Text: `{"questions": [{"topic": "order", "text": "Is sk-ant-key-4417 your key?", "choices": []}]}`}), shown: func(answer questionnaireAnswer) string {
+					return answer.Questions[0].Text
+				}},
+				{name: "in the error of a failed call", model: llm.NewBroken().WithError(errors.New("the gateway refused the key sk-ant-key-4417")), shown: func(answer questionnaireAnswer) string {
+					return answer.Error
+				}},
+			}
+
+			for _, tc := range cases {
+				t.Run(tc.name, func(t *testing.T) {
+					configFileInHome(t, "EMOD_AI_PROVIDER=anthropic\n")
+					service := desktop.NewAIService(environment(map[string]string{"ANTHROPIC_API_KEY": "sk-ant-key-4417"}), (&connection{model: tc.model}).connect, nil, nil)
+
+					raw := service.GenerateQuestions(context.Background(), questionsRequestOf(t, emailDescription))
+
+					require.Contains(t, tc.shown(questionnaireAnswerOf(t, raw)), "[API key]")
+					require.NotContains(t, raw, "4417")
+				})
+			}
+		})
+	})
+
 	t.Run("status", func(t *testing.T) {
 		t.Run("answers that AI is not configured with no AI setting in the environment or the config file", func(t *testing.T) {
 			configFileInHome(t, "# no AI setting\n")
@@ -2686,6 +2967,32 @@ func reviewAnswerOf(t *testing.T, raw string) reviewAnswer {
 	t.Helper()
 
 	var answer reviewAnswer
+	require.NoError(t, json.Unmarshal([]byte(raw), &answer))
+
+	return answer
+}
+
+const emailDescription = "Customers email us. We classify each email, and each complaint becomes a support case for an agent."
+
+func questionsRequestOf(t *testing.T, description string) string {
+	t.Helper()
+
+	b, err := json.Marshal(map[string]string{"description": description})
+	require.NoError(t, err)
+
+	return string(b)
+}
+
+func questionnaireOf(t *testing.T, service *desktop.AIService, request string) questionnaireAnswer {
+	t.Helper()
+
+	return questionnaireAnswerOf(t, service.GenerateQuestions(context.Background(), request))
+}
+
+func questionnaireAnswerOf(t *testing.T, raw string) questionnaireAnswer {
+	t.Helper()
+
+	var answer questionnaireAnswer
 	require.NoError(t, json.Unmarshal([]byte(raw), &answer))
 
 	return answer

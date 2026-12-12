@@ -342,14 +342,14 @@ func TestServiceWireKeys(t *testing.T) {
 			"ai-panel.js reads a field of the tokens of an edit that ai_service.go does not write")
 	})
 
-	t.Run("every field the AI panel reads off the answer of a call is a key of a proposal, of a failed edit, of the answer of a question and of a review report", func(t *testing.T) {
+	t.Run("every field the AI panel reads off the answer of a call is a key of a proposal, of a failed call, of the answer of a question and of a review report", func(t *testing.T) {
 		read := fieldsReadBy(t, "../frontend/desktop/ai-panel.js", `\banswer`)
 
 		require.NotEmpty(t, read, "ai-panel.js must read the tokens off the answer of a call")
 		require.Subset(t, jsonKeysWrittenFor(t, "ai_service.go", "proposal"), read,
 			"ai-panel.js reads a field of the answer of a call that a proposal in ai_service.go does not carry")
-		require.Subset(t, jsonKeysWrittenFor(t, "ai_service.go", "failedEdit"), read,
-			"ai-panel.js reads a field of the answer of a call that a failed edit in ai_service.go does not carry")
+		require.Subset(t, jsonKeysWrittenFor(t, "ai_service.go", "failedCall"), read,
+			"ai-panel.js reads a field of the answer of a call that a failed call in ai_service.go does not carry")
 		require.Subset(t, jsonKeysWrittenFor(t, "ai_service.go", "answer"), read,
 			"ai-panel.js reads a field of the answer of a call that the answer of a question in ai_service.go does not carry")
 		require.Subset(t, jsonKeysWrittenFor(t, "ai_service.go", "reviewReport"), read,

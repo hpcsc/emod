@@ -10,6 +10,7 @@ import (
 
 	"github.com/hpcsc/emod/internal/ai/ask"
 	"github.com/hpcsc/emod/internal/ai/edit"
+	"github.com/hpcsc/emod/internal/ai/generate"
 	"github.com/hpcsc/emod/internal/ai/review"
 	"github.com/hpcsc/emod/internal/diagnostic"
 	"github.com/hpcsc/emod/internal/llm"
@@ -18,11 +19,12 @@ import (
 )
 
 const (
-	checkPrompt   = "Say hello in five words or fewer."
-	checkTimeout  = 2 * time.Minute
-	editTimeout   = 10 * time.Minute
-	askTimeout    = 5 * time.Minute
-	reviewTimeout = 5 * time.Minute
+	checkPrompt      = "Say hello in five words or fewer."
+	checkTimeout     = 2 * time.Minute
+	editTimeout      = 10 * time.Minute
+	askTimeout       = 5 * time.Minute
+	reviewTimeout    = 5 * time.Minute
+	questionsTimeout = 5 * time.Minute
 
 	shortestAPIKeyToHide = 8
 )
@@ -213,13 +215,7 @@ func (s *AIService) Edit(ctx context.Context, request string) string {
 	}))
 	spent := usage{InputTokens: proposed.Usage.InputTokens, OutputTokens: proposed.Usage.OutputTokens}
 	if err != nil {
-		message := err.Error()
-		if errors.Is(ctx.Err(), context.DeadlineExceeded) {
-			message = fmt.Sprintf("the provider did not answer in %s", editTimeout)
-		}
-		b, _ := json.Marshal(failedEdit{Error: message, Usage: spent})
-
-		return string(b)
+		return s.failedCallAnswer(ctx, err, editTimeout, spent)
 	}
 
 	b, _ := json.Marshal(proposal{
@@ -309,6 +305,36 @@ func (s *AIService) Review(ctx context.Context, request string) string {
 		BelowThreshold: reviewed.BelowThreshold,
 		Usage:          usage{InputTokens: reviewed.Usage.InputTokens, OutputTokens: reviewed.Usage.OutputTokens},
 	})
+
+	return string(b)
+}
+
+func (s *AIService) GenerateQuestions(ctx context.Context, request string) string {
+	sent, err := s.questionsRequestIn(request)
+	if err != nil {
+		return pipeline.ErrorJSON(err.Error())
+	}
+
+	cfg, err := s.configForCall()
+	if err != nil {
+		return pipeline.ErrorJSON(err.Error())
+	}
+
+	ctx, cancel := context.WithTimeout(ctx, questionsTimeout)
+	defer cancel()
+
+	model, err := s.connect(ctx, cfg)
+	if err != nil {
+		return pipeline.ErrorJSON(err.Error())
+	}
+
+	asked, err := generate.Questions(ctx, model, sent.Description)
+	spent := usage{InputTokens: asked.Usage.InputTokens, OutputTokens: asked.Usage.OutputTokens}
+	if err != nil {
+		return s.failedCallAnswer(ctx, err, questionsTimeout, spent)
+	}
+
+	b, _ := json.Marshal(questionnaire{Questions: s.questionsOf(asked.Questions), Usage: spent})
 
 	return string(b)
 }
@@ -420,6 +446,20 @@ func (s *AIService) reviewRequestIn(request string) (reviewRequest, error) {
 	return sent, nil
 }
 
+func (s *AIService) questionsRequestIn(request string) (questionsRequest, error) {
+	var sent questionsRequest
+	decoder := json.NewDecoder(strings.NewReader(request))
+	decoder.DisallowUnknownFields()
+	if err := decoder.Decode(&sent); err != nil {
+		return questionsRequest{}, fmt.Errorf("reading the description: %w", err)
+	}
+	if strings.TrimSpace(sent.Description) == "" {
+		return questionsRequest{}, errors.New("the description is empty: write what happens in the domain of the model")
+	}
+
+	return sent, nil
+}
+
 func (s *AIService) changesOf(proposed []edit.Change) []change {
 	changes := make([]change, 0, len(proposed))
 	for _, c := range proposed {
@@ -456,6 +496,29 @@ func (s *AIService) findingsOf(reviewed []review.Finding) []finding {
 	}
 
 	return findings
+}
+
+func (s *AIService) questionsOf(asked []generate.Question) []question {
+	questions := make([]question, 0, len(asked))
+	for _, q := range asked {
+		choices := make([]choice, 0, len(q.Choices))
+		for _, c := range q.Choices {
+			choices = append(choices, choice{Letter: c.Letter, Text: c.Text})
+		}
+		questions = append(questions, question{Number: q.Number, Topic: q.Topic, Text: q.Text, Choices: choices})
+	}
+
+	return questions
+}
+
+func (s *AIService) failedCallAnswer(ctx context.Context, err error, timeout time.Duration, spent usage) string {
+	message := err.Error()
+	if errors.Is(ctx.Err(), context.DeadlineExceeded) {
+		message = fmt.Sprintf("the provider did not answer in %s", timeout)
+	}
+	b, _ := json.Marshal(failedCall{Error: message, Usage: spent})
+
+	return string(b)
 }
 
 func (s *AIService) reportAttempt(callNumber int, attempt edit.Attempt) {
@@ -680,7 +743,7 @@ type proposal struct {
 	Usage     usage               `json:"usage"`
 }
 
-type failedEdit struct {
+type failedCall struct {
 	Error string `json:"error"`
 	Usage usage  `json:"usage"`
 }
@@ -732,6 +795,27 @@ type reviewReport struct {
 	Threshold      float64   `json:"threshold"`
 	BelowThreshold int       `json:"below_threshold"`
 	Usage          usage     `json:"usage"`
+}
+
+type questionsRequest struct {
+	Description string `json:"description"`
+}
+
+type choice struct {
+	Letter string `json:"letter"`
+	Text   string `json:"text"`
+}
+
+type question struct {
+	Number  int      `json:"number"`
+	Topic   string   `json:"topic"`
+	Text    string   `json:"text"`
+	Choices []choice `json:"choices"`
+}
+
+type questionnaire struct {
+	Questions []question `json:"questions"`
+	Usage     usage      `json:"usage"`
 }
 
 type attemptReport struct {

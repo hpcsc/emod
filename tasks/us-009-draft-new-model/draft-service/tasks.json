@@ -6,7 +6,7 @@
   "tasks": [
     {
       "n": 1,
-      "done": false,
+      "done": true,
       "title": "Answer the questions that a description leaves open with `AIService.GenerateQuestions`",
       "language": "Go",
       "testable": true,
@@ -52,7 +52,9 @@
         "tasks/learnings.md:2046-2059",
         "tasks/learnings.md:2408-2413"
       ],
-      "depends_on": [1],
+      "depends_on": [
+        1
+      ],
       "affected_files": [
         "internal/desktop/ai_service.go",
         "internal/desktop/ai_service_test.go",
@@ -74,7 +76,9 @@
         "internal/ai/generate/draft.go:113-124",
         "task:2"
       ],
-      "depends_on": [2],
+      "depends_on": [
+        2
+      ],
       "affected_files": [
         "internal/desktop/ai_service.go",
         "internal/desktop/ai_service_test.go"
@@ -97,7 +101,9 @@
         "tasks/learnings.md:1544-1557",
         "tasks/learnings.md:2046-2052"
       ],
-      "depends_on": [2],
+      "depends_on": [
+        2
+      ],
       "affected_files": [
         "internal/desktop/ai_service.go",
         "internal/desktop/ai_service_test.go"
@@ -119,7 +125,9 @@
         "tasks/learnings.md:101-105",
         "tasks/learnings.md:328-332"
       ],
-      "depends_on": [4],
+      "depends_on": [
+        4
+      ],
       "affected_files": [
         "internal/desktop/ai_service.go",
         "internal/desktop/ai_service_test.go"
