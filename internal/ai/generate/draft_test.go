@@ -142,6 +142,78 @@ context "SupportCases" {
 }
 `
 
+var (
+	inboundAssumptions = []string{
+		"The mail provider sends each email to the system as an external event.",
+		"Nobody checks a classification before the system acts on it.",
+	}
+	inboundRules = []generate.Rule{{Slice: "Classify Email", Text: "an email gets exactly one classification."}}
+)
+
+const library = `emod = 1
+
+# Assumption 1: A member borrows each copy at the desk.
+model "Library" {
+}
+
+context "Catalogue" {
+  aggregate "Title" {
+    slice "Add Title" {
+      command "AddTitle" {
+        fields {
+          titleId = required(string)
+        }
+      }
+
+      event "TitleAdded" {
+        fields {
+          titleId = required(string)
+        }
+      }
+
+      flow = <<-FLOW
+        command -> event:    AddTitle -> TitleAdded
+      FLOW
+    }
+
+    # A librarian reads this list.
+    # Rule: a title has one entry in the catalogue.
+    slice "List Titles" {
+      view "TitlesView" {
+        subscribes = [TitleAdded]
+      }
+    }
+  }
+}
+
+context "Lending" {
+  mode = dcb
+
+  # Rule: a member holds at most five copies at one time.
+  slice "Borrow a Copy" {
+    command "BorrowCopy" {
+      fields {
+        copyId = required(string)
+      }
+    }
+
+    event "CopyBorrowed" {
+      tags {
+        copy = copyId
+      }
+
+      fields {
+        copyId = required(string)
+      }
+    }
+
+    flow = <<-FLOW
+      command -> event:    BorrowCopy -> CopyBorrowed
+    FLOW
+  }
+}
+`
+
 func inboundEmailWithNoReads(t *testing.T) string {
 	t.Helper()
 	return replaced(t, inboundEmail, "        reads   = ComplaintsToEscalateView\n", "")
@@ -329,10 +401,12 @@ func TestDraftModel(t *testing.T) {
 			require.NoError(t, err)
 
 			require.Equal(t, generate.Draft{
-				Source:    inboundEmail,
-				Converged: true,
-				Attempts:  1,
-				Usage:     llm.Usage{InputTokens: 9000, OutputTokens: 3100},
+				Source:      inboundEmail,
+				Converged:   true,
+				Attempts:    1,
+				Assumptions: inboundAssumptions,
+				Rules:       inboundRules,
+				Usage:       llm.Usage{InputTokens: 9000, OutputTokens: 3100},
 			}, draft)
 		})
 
@@ -344,10 +418,12 @@ func TestDraftModel(t *testing.T) {
 			require.NoError(t, err)
 
 			require.Equal(t, generate.Draft{
-				Source:    inboundEmail,
-				Converged: true,
-				Attempts:  2,
-				Usage:     llm.Usage{InputTokens: 14210, OutputTokens: 5120},
+				Source:      inboundEmail,
+				Converged:   true,
+				Attempts:    2,
+				Assumptions: inboundAssumptions,
+				Rules:       inboundRules,
+				Usage:       llm.Usage{InputTokens: 14210, OutputTokens: 5120},
 			}, draft)
 			second := model.Requests()[1].Messages
 			feedback := second[len(second)-1]
@@ -382,6 +458,8 @@ func TestDraftModel(t *testing.T) {
 			require.Equal(t, generate.Draft{
 				Source:      inboundEmailWithSpec(t),
 				Attempts:    1,
+				Assumptions: inboundAssumptions,
+				Rules:       inboundRules,
 				Diagnostics: infos,
 				Usage:       llm.Usage{InputTokens: 700, OutputTokens: 300},
 			}, draft)
@@ -404,6 +482,8 @@ func TestDraftModel(t *testing.T) {
 			require.Equal(t, generate.Draft{
 				Source:      inboundEmailWithSpec(t),
 				Attempts:    4,
+				Assumptions: inboundAssumptions,
+				Rules:       inboundRules,
 				Diagnostics: fourth,
 				Usage:       llm.Usage{InputTokens: 1000, OutputTokens: 100},
 			}, draft)
@@ -424,6 +504,8 @@ func TestDraftModel(t *testing.T) {
 			require.Equal(t, generate.Draft{
 				Source:      inboundEmailWithSpec(t),
 				Attempts:    2,
+				Assumptions: inboundAssumptions,
+				Rules:       inboundRules,
 				Diagnostics: second,
 				Usage:       llm.Usage{InputTokens: 300, OutputTokens: 30},
 			}, draft)
@@ -447,6 +529,75 @@ func TestDraftModel(t *testing.T) {
 				}},
 				Usage: llm.Usage{InputTokens: 200, OutputTokens: 20},
 			}, draft)
+		})
+	})
+
+	t.Run("assumptions and rules", func(t *testing.T) {
+		t.Run("an assumption and a rule written with spaces and tabs around the mark, the word, the number and the colon are read with their texts trimmed", func(t *testing.T) {
+			spaced := replaced(t, inboundEmail,
+				"# Assumption 2: Nobody checks a classification before the system acts on it.\n",
+				"#\t Assumption \t2\t :  \tNobody checks a classification before the system acts on it. \t\n")
+			spaced = replaced(t, spaced,
+				"    # Rule: an email gets exactly one classification.\n",
+				"    #  Rule\t :\t an email gets exactly one classification.  \n")
+			model := llm.NewFake(answer(fenced(spaced), 1, 1))
+
+			draft, err := generate.DraftModel(context.Background(), model, classifyEmail())
+			require.NoError(t, err)
+
+			require.Equal(t, inboundAssumptions, draft.Assumptions)
+			require.Equal(t, inboundRules, draft.Rules)
+		})
+
+		t.Run("an assumption above the version line, also above model, is read with those below it", func(t *testing.T) {
+			assumption := "# Assumption 1: The mail provider sends each email to the system as an external event.\n"
+			above := assumption + replaced(t, inboundEmail, assumption, "")
+			model := llm.NewFake(answer(fenced(above), 1, 1))
+
+			draft, err := generate.DraftModel(context.Background(), model, classifyEmail())
+			require.NoError(t, err)
+
+			require.Equal(t, inboundAssumptions, draft.Assumptions)
+		})
+
+		t.Run("a rule above a slice of an aggregate and a rule above a slice that a context in mode dcb declares are read in the order of the slices", func(t *testing.T) {
+			model := llm.NewFake(answer(fenced(library), 1, 1))
+
+			draft, err := generate.DraftModel(context.Background(), model, generate.DraftRequest{Description: description, MaxAttempts: 1})
+			require.NoError(t, err)
+
+			require.Equal(t, []string{"A member borrows each copy at the desk."}, draft.Assumptions)
+			require.Equal(t, []generate.Rule{
+				{Slice: "List Titles", Text: "a title has one entry in the catalogue."},
+				{Slice: "Borrow a Copy", Text: "a member holds at most five copies at one time."},
+			}, draft.Rules)
+		})
+
+		t.Run("an assumption above a context and a rule above an aggregate give no assumption and no rule", func(t *testing.T) {
+			moved := replaced(t, inboundEmail, "# Assumption 1: The mail provider sends each email to the system as an external event.\n", "")
+			moved = replaced(t, moved, "# Assumption 2: Nobody checks a classification before the system acts on it.\n", "")
+			moved = replaced(t, moved, "    # Rule: an email gets exactly one classification.\n", "")
+			moved = replaced(t, moved, "context \"InboundEmail\" {\n", "# Assumption 1: The mail provider sends each email to the system as an external event.\ncontext \"InboundEmail\" {\n")
+			moved = replaced(t, moved, "  aggregate \"Email\" {\n", "  # Rule: an email gets exactly one classification.\n  aggregate \"Email\" {\n")
+			model := llm.NewFake(answer(fenced(moved), 1, 1))
+
+			draft, err := generate.DraftModel(context.Background(), model, classifyEmail())
+			require.NoError(t, err)
+
+			require.True(t, draft.Converged)
+			require.Empty(t, draft.Assumptions)
+			require.Empty(t, draft.Rules)
+		})
+
+		t.Run("a draft that did not converge gives the assumptions and the rules of its last answer", func(t *testing.T) {
+			model := llm.NewFake(answer(fenced(inboundEmailWithNoReads(t)), 1, 1))
+
+			draft, err := generate.DraftModel(context.Background(), model, generate.DraftRequest{Description: description, MaxAttempts: 1})
+			require.NoError(t, err)
+
+			require.False(t, draft.Converged)
+			require.Equal(t, inboundAssumptions, draft.Assumptions)
+			require.Equal(t, inboundRules, draft.Rules)
 		})
 	})
 

@@ -510,21 +510,21 @@ the number and the colon, trims the text, skips every other comment, and builds 
 constants that the house rules write.
 
 **Acceptance Criteria:**
-- [ ] For the two answers of the worked example, the draft holds the source of the second, converged, 2
+- [x] For the two answers of the worked example, the draft holds the source of the second, converged, 2
   attempts, the two assumptions "The mail provider sends each email to the system as an external event." and
   "Nobody checks a classification before the system acts on it.", one rule on the slice "Classify Email" with
   the text "an email gets exactly one classification.", no diagnostic, and the tokens of both calls, in one
   whole `require.Equal` of the draft. The fixture keeps a header comment above `model` that is not an
   assumption.
-- [ ] An assumption comment and a rule comment written with extra spaces and tabs around `#`, the word, the
+- [x] An assumption comment and a rule comment written with extra spaces and tabs around `#`, the word, the
   number and the colon are read with their texts trimmed.
-- [ ] A rule comment above a slice that a context in mode `dcb` declares directly gives a rule with the name of
+- [x] A rule comment above a slice that a context in mode `dcb` declares directly gives a rule with the name of
   that slice.
-- [ ] An assumption comment above a context, and a rule comment above an aggregate, give no assumption and no
+- [x] An assumption comment above a context, and a rule comment above an aggregate, give no assumption and no
   rule.
-- [ ] A draft that did not converge gives the assumptions and the rules of its last answer, and four answers
+- [x] A draft that did not converge gives the assumptions and the rules of its last answer, and four answers
   with no emod source give none.
-- [ ] Each leaf of the earlier tasks that compares a whole draft of a fixture with assumption or rule comments
+- [x] Each leaf of the earlier tasks that compares a whole draft of a fixture with assumption or rule comments
   holds them in its expected draft.
 
 **Affected Files/Modules:**

@@ -156,7 +156,7 @@
     },
     {
       "n": 7,
-      "done": false,
+      "done": true,
       "title": "Read the assumptions and the rules from the comments of the draft",
       "language": "Go",
       "testable": true,

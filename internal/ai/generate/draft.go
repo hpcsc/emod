@@ -3,12 +3,15 @@ package generate
 import (
 	"context"
 	"fmt"
+	"regexp"
 	"slices"
 	"strings"
 
+	"github.com/hpcsc/emod/internal/ast"
 	"github.com/hpcsc/emod/internal/diagnostic"
 	"github.com/hpcsc/emod/internal/llm"
 	"github.com/hpcsc/emod/internal/llm/repair"
+	"github.com/hpcsc/emod/internal/oracle"
 )
 
 const (
@@ -79,10 +82,24 @@ func (r DraftRequest) checkAnswers() error {
 	return nil
 }
 
+var (
+	assumptionPattern = regexp.MustCompile(`^[ \t]*` + regexp.QuoteMeta(commentMark) + `[ \t]*` + regexp.QuoteMeta(assumptionWord) +
+		`[ \t]*[0-9]+[ \t]*` + regexp.QuoteMeta(commentSeparator) + `[ \t]*(\S.*?)[ \t]*$`)
+	rulePattern = regexp.MustCompile(`^[ \t]*` + regexp.QuoteMeta(commentMark) + `[ \t]*` + regexp.QuoteMeta(ruleWord) +
+		`[ \t]*` + regexp.QuoteMeta(commentSeparator) + `[ \t]*(\S.*?)[ \t]*$`)
+)
+
+type Rule struct {
+	Slice string
+	Text  string
+}
+
 type Draft struct {
 	Source      string
 	Converged   bool
 	Attempts    int
+	Assumptions []string
+	Rules       []Rule
 	Diagnostics []*diagnostic.Entry
 	Usage       llm.Usage
 }
@@ -135,11 +152,36 @@ func DraftModel(ctx context.Context, model llm.Model, request DraftRequest, opts
 		return Draft{Usage: outcome.Usage}, err
 	}
 
+	drafted, _ := oracle.Parse(outcome.Source, "")
 	return Draft{
 		Source:      outcome.Source,
 		Converged:   outcome.Converged,
 		Attempts:    outcome.Attempts,
+		Assumptions: assumptionsIn(drafted),
+		Rules:       rulesIn(drafted),
 		Diagnostics: outcome.Diagnostics,
 		Usage:       outcome.Usage,
 	}, nil
+}
+
+func assumptionsIn(model *ast.Model) []string {
+	var assumptions []string
+	for _, comment := range model.Comments {
+		if found := assumptionPattern.FindStringSubmatch(comment.Text); found != nil {
+			assumptions = append(assumptions, found[1])
+		}
+	}
+	return assumptions
+}
+
+func rulesIn(model *ast.Model) []Rule {
+	var rules []Rule
+	for _, slice := range model.AllSlices() {
+		for _, comment := range slice.Comments {
+			if found := rulePattern.FindStringSubmatch(comment.Text); found != nil {
+				rules = append(rules, Rule{Slice: slice.Name, Text: found[1]})
+			}
+		}
+	}
+	return rules
 }
