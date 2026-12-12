@@ -18,7 +18,8 @@ import (
 type AISpecsOption func(*aiSpecsOptions)
 
 type aiSpecsOptions struct {
-	apply bool
+	apply  bool
+	format string
 }
 
 func WithApply(apply bool) AISpecsOption {
@@ -27,14 +28,31 @@ func WithApply(apply bool) AISpecsOption {
 	}
 }
 
+func WithFormat(format string) AISpecsOption {
+	return func(o *aiSpecsOptions) {
+		o.format = format
+	}
+}
+
 func RunAISpecs(ctx context.Context, path string, slices []string, attempts int, loadConfig func() (config.Config, error), connect func(context.Context, config.Config) (llm.Model, error), opts ...AISpecsOption) error {
-	var settings aiSpecsOptions
+	settings := aiSpecsOptions{format: "text"}
 	for _, opt := range opts {
 		opt(&settings)
 	}
+	if settings.format != "text" && settings.format != "json" {
+		return &LintError{
+			Message:  fmt.Sprintf("unsupported format %q; supported formats: text, json", settings.format),
+			ExitCode: 1,
+			Cause:    ErrUnsupportedFormat,
+		}
+	}
+	asJSON := settings.format == "json"
 
 	cfg, err := loadConfig()
 	if errors.Is(err, config.ErrNotConfigured) {
+		if asJSON {
+			return printSpecsDocument(setupDocument{Setup: aiSetup})
+		}
 		fmt.Println(aiSetup)
 		return nil
 	}
@@ -57,8 +75,13 @@ func RunAISpecs(ctx context.Context, path string, slices []string, attempts int,
 		return &LintError{Message: fmt.Sprintf("%s is not formatted, so --apply writes nothing. Run emod fmt %s first.", path, path), ExitCode: 1}
 	}
 
-	if notice := cfg.TestedTierNotice(); notice != "" {
-		fmt.Println(notice)
+	notice := cfg.TestedTierNotice()
+	var progress []suggest.Option
+	if !asJSON {
+		if notice != "" {
+			fmt.Println(notice)
+		}
+		progress = append(progress, suggest.WithProgress(printSpecsAttempt))
 	}
 
 	model, err := connect(ctx, cfg)
@@ -71,12 +94,12 @@ func RunAISpecs(ctx context.Context, path string, slices []string, attempts int,
 		Filename:            path,
 		Slices:              slices,
 		MaxAttemptsPerSlice: attempts,
-	}, suggest.WithProgress(printSpecsAttempt))
+	}, progress...)
 	if errors.Is(err, suggest.ErrUnknownSlice) {
 		return err
 	}
 
-	if err == nil && len(result.Slices) == 0 {
+	if !asJSON && err == nil && len(result.Slices) == 0 {
 		if len(slices) == 0 {
 			fmt.Printf("No slice of %s has a gap, so emod makes no model call.\n", path)
 		} else {
@@ -85,35 +108,40 @@ func RunAISpecs(ctx context.Context, path string, slices []string, attempts int,
 		return nil
 	}
 
-	notConverged := printSpecsResult(result)
-	if settings.apply && result.Source != "" {
-		if writeErr := replaceFile(path, source, result.Source); writeErr != nil {
-			if err != nil {
-				return fmt.Errorf("%w\n%s", err, writeErr)
-			}
-			return writeErr
+	if asJSON {
+		if printErr := printSpecsDocument(specsDocumentOf(result, notice)); printErr != nil {
+			return printErr
 		}
-		fmt.Printf("Wrote the suggestions into %s.\n", path)
-	} else if result.Source != "" {
-		fmt.Println("Run again with --apply to write them.")
+	} else {
+		printSpecsResult(result)
+		if settings.apply && result.Source != "" {
+			if writeErr := replaceFile(path, source, result.Source); writeErr != nil {
+				if err != nil {
+					return fmt.Errorf("%w\n%s", err, writeErr)
+				}
+				return writeErr
+			}
+			fmt.Printf("Wrote the suggestions into %s.\n", path)
+		} else if result.Source != "" {
+			fmt.Println("Run again with --apply to write them.")
+		}
 	}
 	if err != nil {
 		return err
 	}
-	if notConverged > 0 {
+	if notConverged := notConvergedCount(result); notConverged > 0 {
 		return &LintError{Message: notConvergedMessage(notConverged), ExitCode: 1}
 	}
 	return nil
 }
 
-func printSpecsResult(result suggest.Result) (notConverged int) {
+func printSpecsResult(result suggest.Result) {
 	suggestions := 0
 	for _, slice := range result.Slices {
 		if slice.Converged {
 			suggestions += len(slice.Specs)
 			continue
 		}
-		notConverged++
 		fmt.Printf("\nslice %q has no suggestion after %s. The last attempt has these diagnostics:\n", slice.Name, attemptCount(slice.Attempts))
 		for _, entry := range slice.Diagnostics {
 			fmt.Printf("  %s\n", entry)
@@ -125,8 +153,6 @@ func printSpecsResult(result suggest.Result) (notConverged int) {
 	fmt.Println()
 	printTokens(result.Usage)
 	fmt.Printf("%s.\n", suggestionCount(suggestions))
-
-	return notConverged
 }
 
 func replaceFile(path, old, new string) error {
@@ -191,6 +217,16 @@ func suggestionCount(count int) string {
 		return "1 suggestion"
 	}
 	return fmt.Sprintf("%d suggestions", count)
+}
+
+func notConvergedCount(result suggest.Result) int {
+	count := 0
+	for _, slice := range result.Slices {
+		if !slice.Converged {
+			count++
+		}
+	}
+	return count
 }
 
 func notConvergedMessage(count int) string {

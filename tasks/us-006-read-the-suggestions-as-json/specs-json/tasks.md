@@ -154,26 +154,26 @@ and nothing else, names each key of the document and of a slice result, and give
 and for a model with no gap.
 
 **Acceptance Criteria:**
-- [ ] `cli.RunAISpecs` with `cli.WithFormat("json")` and `llm.Fake` answering `workedExampleAnswer` on
+- [x] `cli.RunAISpecs` with `cli.WithFormat("json")` and `llm.Fake` answering `workedExampleAnswer` on
   `test.SpecGapLibraryLending` returns no error, and its stdout is one JSON value with nothing before or after it. The
   raw bytes hold the top-level keys in the order `configured`, `slices`, `source`, `diff`, `usage`; decoded,
   `configured` is true, `slices` holds one slice result named "Borrow a Copy" with `converged` true, `attempts` 1 and
   the tokens of the answer, `source` is the file with the three blocks of `workedExampleBlocks` at the end of the slice,
   the added lines of `diff` are the lines of those blocks, and `usage` holds the tokens of the run.
-- [ ] A configured run of the `openai` provider puts the notice that `emod ai` prints into `notice`; a run of the
+- [x] A configured run of the `openai` provider puts the notice that `emod ai` prints into `notice`; a run of the
   `anthropic` provider has no key `notice`.
-- [ ] A model with no gap prints the document with `configured` true, `slices` an empty list, `source` and `diff`
+- [x] A model with no gap prints the document with `configured` true, `slices` an empty list, `source` and `diff`
   empty, and `usage` of zero tokens; no request is sent and the error is nil.
-- [ ] With no AI configured, the document is exactly `configured` false and `setup` with the setup text of `emod ai`,
+- [x] With no AI configured, the document is exactly `configured` false and `setup` with the setup text of `emod ai`,
   the error is nil and no model is connected; `emod ai specs <file> --format json` prints that document also for a
   file that does not parse.
-- [ ] `emod ai specs <file> --format yaml` exits 1 with `unsupported format "yaml"; supported formats: text, json` on
+- [x] `emod ai specs <file> --format yaml` exits 1 with `unsupported format "yaml"; supported formats: text, json` on
   stderr, an empty stdout and no request, also with no AI configured; through `cli.RunAISpecs` the error is
   `ErrUnsupportedFormat`. `--format text` prints the lines that a run with no `--format` prints.
-- [ ] `emod ai specs --help` lists `--format` with its default `text`.
-- [ ] The docs leaf of `TestAISpecs` lists `format` among the flags of the command; the flag table of
+- [x] `emod ai specs --help` lists `--format` with its default `text`.
+- [x] The docs leaf of `TestAISpecs` lists `format` among the flags of the command; the flag table of
   `## Suggest specs` has a `--format` row, and its exit-code 1 row names a `--format` other than `text` or `json`.
-- [ ] A docs leaf reads the subsection `### Read the suggestions as JSON` and finds each key of the document and of
+- [x] A docs leaf reads the subsection `### Read the suggestions as JSON` and finds each key of the document and of
   the slice result of the first criterion, and the sentence that stdout holds the document and nothing else.
 
 **Affected Files/Modules:**

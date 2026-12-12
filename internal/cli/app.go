@@ -394,9 +394,10 @@ func NewApp() *urfave.Command {
 							&urfave.IntFlag{Name: "attempts", Usage: "The most attempts for each slice", Value: 3},
 							&urfave.StringFlag{Name: "effort", Usage: "Effort level of the calls: low, medium, high or xhigh; it wins over --ai-effort and EMOD_AI_EFFORT"},
 							&urfave.BoolFlag{Name: "apply", Usage: "Write the suggestions of each slice that converges into the file; the file must be formatted"},
+							&urfave.StringFlag{Name: "format", Usage: "Output format (text|json)", Value: "text"},
 						},
 						Action: func(ctx context.Context, cmd *urfave.Command) error {
-							return reportExitError(RunAISpecs(ctx, cmd.Args().First(), cmd.StringSlice("slice"), cmd.Int("attempts"), specsConfigLoader(cmd), provider.Connect, WithApply(cmd.Bool("apply"))))
+							return reportExitError(RunAISpecs(ctx, cmd.Args().First(), cmd.StringSlice("slice"), cmd.Int("attempts"), specsConfigLoader(cmd), provider.Connect, WithApply(cmd.Bool("apply")), WithFormat(cmd.String("format"))))
 						},
 					},
 				},

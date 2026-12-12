@@ -1518,7 +1518,7 @@ func TestAISpecs(t *testing.T) {
 			section := docSection(t, readFile(t, aiPage), "## Suggest specs", "## Set up AI in the desktop app")
 
 			flags := aiSpecsFlags(t)
-			require.ElementsMatch(t, []string{"slice", "attempts", "effort", "apply"}, flags)
+			require.ElementsMatch(t, []string{"slice", "attempts", "effort", "apply", "format"}, flags)
 			for _, flag := range flags {
 				require.Regexp(t, "(?m)^\\| `--"+regexp.QuoteMeta(flag)+"(?: [^`]*)?` \\| ", section, "the flag table of the section must have a row for --%s", flag)
 			}
@@ -1702,4 +1702,6 @@ func TestAISpecs(t *testing.T) {
 			require.Regexp(t, `(?m)^\s+specs\s+Suggest the specs that each slice lacks`, stdout)
 		})
 	})
+
+	t.Run("json", testAISpecsJSON)
 }

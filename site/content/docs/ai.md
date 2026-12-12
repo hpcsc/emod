@@ -283,9 +283,11 @@ stops it.
 | `--attempts <n>` | `3` | The most attempts for each slice |
 | `--effort <level>` | `EMOD_AI_EFFORT`, then `medium` | `low`, `medium`, `high` or `xhigh`. It wins over `--ai-effort` and `EMOD_AI_EFFORT`. |
 | `--apply` | Off | Writes the suggestions of each slice that converges into the file. The file must be formatted. |
+| `--format <format>` | `text` | `text` or `json`. With `json`, the command prints one JSON document. See [Read the suggestions as JSON](#read-the-suggestions-as-json). |
 
 The command also takes the `--ai-*` flags of `emod ai`. These cases stop the command before any call:
 
+- A `--format` other than `text` or `json` stops the command, also with no AI configured.
 - With no AI configured, the command prints the setup steps of `emod ai`.
 - A file that does not exist or does not parse stops the command with the error or the diagnostics of the
   parse.
@@ -362,7 +364,46 @@ the command writes the specs of the slices that converge before the call. Then i
 | Exit code | When |
 | --- | --- |
 | 0 | Each slice with a gap converges, the model has no gap, or AI is not configured |
-| 1 | A slice does not converge, the file does not exist or does not parse, a `--slice` names no slice of the model, `--attempts` is below 1, `--apply` gets a file that is not formatted, that changed after emod read it or that emod cannot write, a setting is not valid, or a model call fails |
+| 1 | A slice does not converge, the file does not exist or does not parse, a `--slice` names no slice of the model, `--attempts` is below 1, `--format` names a format other than `text` or `json`, `--apply` gets a file that is not formatted, that changed after emod read it or that emod cannot write, a setting is not valid, or a model call fails |
+
+### Read the suggestions as JSON
+
+With `--format json`, the command makes the same calls as with no `--format`, and prints the result as one
+JSON document. Stdout holds the document and nothing else. The command prints no line for a slice or an
+attempt and no notice line, so a script can read stdout with no parse of the text output.
+
+The document has these keys:
+
+| Key | Value |
+| --- | --- |
+| `configured` | `true` |
+| `notice` | The notice of the [tested tier](#tested-and-compatible-models) that `emod ai` prints. Only a model outside the tested tier gets this key. |
+| `slices` | A slice result for each slice with a gap, in the order of the text output. An empty list when the model has no gap. |
+| `source` | The whole file as `emod fmt` writes it, with the specs of each slice that converges. Empty when no slice converges. |
+| `diff` | The diff of `source` against the file, as the text output prints it. Empty when no slice converges. |
+| `usage` | The tokens of all calls, in `input_tokens` and `output_tokens` |
+
+Each slice result has these keys:
+
+| Key | Value |
+| --- | --- |
+| `name` | The name of the slice |
+| `converged` | `true` when a suggestion closes each gap of the slice and adds no diagnostic |
+| `attempts` | The number of attempts for the slice |
+| `usage` | The tokens of the calls for the slice, in `input_tokens` and `output_tokens` |
+
+With no AI configured, the document holds `configured` as `false` and `setup`, the setup steps that
+`emod ai` prints, and the exit code is 0:
+
+```json
+{"configured":false,"setup":"AI is not configured, so emod runs without it.\n..."}
+```
+
+A model with no gap gets no call, and the document holds no slice:
+
+```json
+{"configured":true,"slices":[],"source":"","diff":"","usage":{"input_tokens":0,"output_tokens":0}}
+```
 
 ## Set up AI in the desktop app
 

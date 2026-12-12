@@ -5,7 +5,7 @@
   "tasks": [
     {
       "n": 1,
-      "done": false,
+      "done": true,
       "title": "Print a run of emod ai specs as one JSON document with --format json, and refuse any other format",
       "language": "Go",
       "testable": true,
