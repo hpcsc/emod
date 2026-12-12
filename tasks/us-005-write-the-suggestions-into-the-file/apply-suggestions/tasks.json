@@ -35,7 +35,7 @@
     },
     {
       "n": 2,
-      "done": false,
+      "done": true,
       "title": "Write the suggestions of each slice that converges into the file with `--apply`",
       "language": "Go",
       "testable": true,

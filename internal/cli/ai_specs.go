@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"os"
 
 	"github.com/hpcsc/emod/internal/ai/suggest"
 	"github.com/hpcsc/emod/internal/formatter"
@@ -83,6 +84,11 @@ func RunAISpecs(ctx context.Context, path string, slices []string, attempts int,
 	}
 
 	notConverged := printSpecsResult(result)
+	if settings.apply && result.Source != "" {
+		if writeErr := os.WriteFile(path, []byte(result.Source), 0o644); writeErr != nil {
+			return errors.Join(err, fmt.Errorf("writing %s: %w", path, writeErr))
+		}
+	}
 	if err != nil {
 		return err
 	}

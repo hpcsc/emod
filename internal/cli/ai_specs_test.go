@@ -279,6 +279,44 @@ func withGapInReserveACopy(t *testing.T) string {
 `, "")
 }
 
+const borrowsACopyNoOneHoldsSpec = `
+      spec "borrows a copy no one holds" {
+        when = BorrowCopy({ memberId = "M-1042", copyId = "C-93204", dueOn = "2026-12-04" })
+        then = [CopyBorrowed({ memberId = "M-1042", copyId = "C-93204", dueOn = "2026-12-04" })]
+      }
+`
+
+const reservesACopyOnLoanSpec = `
+      spec "reserves a copy on loan to another member" {
+        given = [CopyBorrowed]
+        when  = ReserveCopy
+        then  = [CopyReserved]
+      }
+`
+
+const reserveACopyBlock = `
+      spec "refuses a reservation to a member who holds five copies" {
+        given = [CopyBorrowed({ memberId = "M-1042" }), CopyBorrowed({ memberId = "M-1042" }), CopyBorrowed({ memberId = "M-1042" }), CopyBorrowed({ memberId = "M-1042" }), CopyBorrowed({ memberId = "M-1042" })]
+        when  = ReserveCopy({ memberId = "M-1042", copyId = "C-10006" })
+        then  = rejected(FiveLoansPerMember)
+      }
+`
+
+func withWorkedExampleSpecs(t *testing.T, source string) string {
+	t.Helper()
+
+	return replaced(t, source, borrowsACopyNoOneHoldsSpec, borrowsACopyNoOneHoldsSpec+workedExampleBlocks)
+}
+
+func validateFindings(t *testing.T, path string) []string {
+	t.Helper()
+
+	var lintErr *cli.LintError
+	require.ErrorAs(t, cli.RunValidate(path, "text"), &lintErr)
+
+	return strings.Split(lintErr.Message, "\n")
+}
+
 func lendingWithNoSpec(t *testing.T) string {
 	t.Helper()
 
@@ -1049,6 +1087,167 @@ func TestAISpecs(t *testing.T) {
 			require.Len(t, model.Requests(), 1)
 			require.Contains(t, model.Requests()[0].Messages[0].Content, `slice "Borrow a Copy" {`)
 			require.Equal(t, []string{`slice "Borrow a Copy": 3 gaps`, `  attempt 1: closes 3 gaps, adds no diagnostic`}, progressLines(output))
+		})
+
+		t.Run("--apply with the answer of the worked example writes its three specs after the spec borrows a copy no one holds, and succeeds", func(t *testing.T) {
+			path := writeTemp(t, "library.emod", test.SpecGapLibraryLending)
+			model := llm.NewFake(usedAnswer(workedExampleAnswer, 10, 5))
+
+			captureStdout(t, func() {
+				require.NoError(t, cli.RunAISpecs(context.Background(), path, nil, 3, configLoader(configured, nil), connectTo(model), cli.WithApply(true)))
+			})
+
+			require.Equal(t, withWorkedExampleSpecs(t, test.SpecGapLibraryLending), readFile(t, path))
+		})
+
+		t.Run("--apply prints the progress lines, the diff and the count that a run with no --apply prints", func(t *testing.T) {
+			answers := func() *llm.Fake {
+				return llm.NewFake(usedAnswer(firstGapOnlyAnswer, 1000, 200), usedAnswer(workedExampleAnswer, 500, 100))
+			}
+			untilCount := func(t *testing.T, output string) string {
+				t.Helper()
+
+				at := strings.Index(output, "\n3 suggestions.\n")
+				require.GreaterOrEqual(t, at, 0, "the output must hold the count:\n%s", output)
+				return output[:at+len("\n3 suggestions.\n")]
+			}
+			plainPath := writeTemp(t, "library.emod", test.SpecGapLibraryLending)
+			appliedPath := writeTemp(t, "library.emod", test.SpecGapLibraryLending)
+
+			plain := captureStdout(t, func() {
+				require.NoError(t, cli.RunAISpecs(context.Background(), plainPath, nil, 3, configLoader(configured, nil), connectTo(answers())))
+			})
+			applied := captureStdout(t, func() {
+				require.NoError(t, cli.RunAISpecs(context.Background(), appliedPath, nil, 3, configLoader(configured, nil), connectTo(answers()), cli.WithApply(true)))
+			})
+
+			require.Equal(t, addedLines(workedExampleBlocks), linesWithPrefix(applied, "+"))
+			require.Equal(t, untilCount(t, plain), untilCount(t, applied))
+		})
+
+		t.Run("after --apply with the answer of the worked example, emod validate reports nothing", func(t *testing.T) {
+			path := writeTemp(t, "library.emod", test.SpecGapLibraryLending)
+			model := llm.NewFake(usedAnswer(workedExampleAnswer, 10, 5))
+			require.Error(t, cli.RunValidate(path, "text"), "the worked example must have findings before the run")
+
+			captureStdout(t, func() {
+				require.NoError(t, cli.RunAISpecs(context.Background(), path, nil, 3, configLoader(configured, nil), connectTo(model), cli.WithApply(true)))
+			})
+
+			var validateErr error
+			output := captureStdout(t, func() {
+				validateErr = cli.RunValidate(path, "text")
+			})
+			require.NoError(t, validateErr)
+			require.Empty(t, output)
+		})
+
+		t.Run("--apply with one of two slices that does not converge writes only the spec of the other, exits 1, and emod validate then reports only the findings of the first that the file had before", func(t *testing.T) {
+			source := withGapInReserveACopy(t)
+			path := writeTemp(t, "library.emod", source)
+			before := validateFindings(t, path)
+			model := llm.NewFake(usedAnswer(firstGapOnlyAnswer, 10, 5), usedAnswer(firstGapOnlyAnswer, 10, 5), usedAnswer(reserveACopyAnswer, 10, 5))
+
+			var err error
+			captureStdout(t, func() {
+				err = cli.RunAISpecs(context.Background(), path, nil, 2, configLoader(configured, nil), connectTo(model), cli.WithApply(true))
+			})
+
+			var lintErr *cli.LintError
+			require.ErrorAs(t, err, &lintErr)
+			require.Equal(t, 1, lintErr.ExitCode)
+			require.Equal(t, "AI did not converge for 1 slice, so emod suggests no spec for it", lintErr.Message)
+			require.Equal(t, replaced(t, source, reservesACopyOnLoanSpec, reservesACopyOnLoanSpec+reserveACopyBlock), readFile(t, path))
+			var borrowACopy, reserveACopy []string
+			for _, finding := range before {
+				if strings.Contains(finding, `"ReserveCopy"`) {
+					reserveACopy = append(reserveACopy, finding)
+				} else {
+					borrowACopy = append(borrowACopy, finding)
+				}
+			}
+			require.Len(t, borrowACopy, 4)
+			require.Len(t, reserveACopy, 2)
+			require.Equal(t, borrowACopy, validateFindings(t, path))
+		})
+
+		t.Run("--apply with two slices that do not converge leaves the file with its bytes", func(t *testing.T) {
+			source := withGapInReserveACopy(t)
+			path := writeTemp(t, "library.emod", source)
+			model := llm.NewFake(usedAnswer(firstGapOnlyAnswer, 10, 5), usedAnswer("I cannot write these specs.", 10, 5))
+
+			var err error
+			captureStdout(t, func() {
+				err = cli.RunAISpecs(context.Background(), path, nil, 1, configLoader(configured, nil), connectTo(model), cli.WithApply(true))
+			})
+
+			var lintErr *cli.LintError
+			require.ErrorAs(t, err, &lintErr)
+			require.Equal(t, "AI did not converge for 2 slices, so emod suggests no spec for them", lintErr.Message)
+			require.Equal(t, source, readFile(t, path))
+		})
+
+		t.Run("--apply on a model with no gap leaves the file with its bytes and sends no request", func(t *testing.T) {
+			source := withGapInReserveACopy(t)
+			source = replaced(t, source, reservesACopyOnLoanSpec, reservesACopyOnLoanSpec+reserveACopyBlock)
+			source = withWorkedExampleSpecs(t, source)
+			path := writeTemp(t, "library.emod", source)
+			model := llm.NewFake()
+
+			output := captureStdout(t, func() {
+				require.NoError(t, cli.RunAISpecs(context.Background(), path, nil, 3, configLoader(configured, nil), connectTo(model), cli.WithApply(true)))
+			})
+
+			require.Equal(t, "No slice of "+path+" has a gap, so emod makes no model call.\n", output)
+			require.Empty(t, model.Requests())
+			require.Equal(t, source, readFile(t, path))
+		})
+
+		t.Run("--apply with a model call that fails on the second slice writes the three specs of the first slice, prints their diff and returns the error of the call", func(t *testing.T) {
+			source := withGapInReserveACopy(t)
+			path := writeTemp(t, "library.emod", source)
+			model := llm.NewFake(usedAnswer(workedExampleAnswer, 1000, 200))
+
+			var err error
+			output := captureStdout(t, func() {
+				err = cli.RunAISpecs(context.Background(), path, nil, 3, configLoader(configured, nil), connectTo(model), cli.WithApply(true))
+			})
+
+			require.ErrorIs(t, err, llm.ErrNoMoreResponses)
+			require.ErrorContains(t, err, `"Reserve a Copy"`)
+			require.Equal(t, addedLines(workedExampleBlocks), linesWithPrefix(output, "+"))
+			require.Equal(t, withWorkedExampleSpecs(t, source), readFile(t, path))
+		})
+
+		t.Run("emod ai specs --apply on a file that its owner cannot write exits 1 with an error that names the path, and leaves the file with its bytes and its mode", func(t *testing.T) {
+			withAnthropicGateway(t, workedExampleAnswer)
+			path := writeTemp(t, "library.emod", test.SpecGapLibraryLending)
+			require.NoError(t, os.Chmod(path, 0o400))
+
+			var err error
+			stderr := captureStderr(t, func() {
+				captureStdout(t, func() {
+					err = runCommandLine(t, "emod", "ai", "specs", path, "--apply")
+				})
+			})
+
+			requireExitCode(t, 1, err)
+			require.Regexp(t, `(?m)^writing `+regexp.QuoteMeta(path)+`: .*permission denied$`, stderr)
+			require.Equal(t, test.SpecGapLibraryLending, readFile(t, path))
+			info, statErr := os.Stat(path)
+			require.NoError(t, statErr)
+			require.Equal(t, os.FileMode(0o400), info.Mode().Perm())
+		})
+
+		t.Run("emod ai specs --apply through the Anthropic Messages API writes the three specs of the worked example into the file", func(t *testing.T) {
+			withAnthropicGateway(t, workedExampleAnswer)
+			path := writeTemp(t, "library.emod", test.SpecGapLibraryLending)
+
+			captureStdout(t, func() {
+				require.NoError(t, runCommandLine(t, "emod", "ai", "specs", path, "--apply"))
+			})
+
+			require.Equal(t, withWorkedExampleSpecs(t, test.SpecGapLibraryLending), readFile(t, path))
 		})
 
 		t.Run("emod ai specs --apply on a file that emod fmt would change exits 1 with the message on stderr and sends no request", func(t *testing.T) {

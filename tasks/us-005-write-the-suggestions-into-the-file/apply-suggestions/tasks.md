@@ -202,25 +202,25 @@ error of the call with exit code 1. A write that fails returns its error, which 
 In this task the write replaces the whole file, as `emod fmt` does.
 
 **Acceptance Criteria:**
-- [ ] With `--apply` and the answer of the worked example, `RunAISpecs` returns no error, and the file then equals
+- [x] With `--apply` and the answer of the worked example, `RunAISpecs` returns no error, and the file then equals
   `test.SpecGapLibraryLending` with `workedExampleBlocks` inserted after the spec "borrows a copy no one holds".
   So a diff of the file before and after holds only added lines. (Story criteria 1 and 3)
-- [ ] The output of that run holds the same progress lines, the same diff and the same count as a run with the
+- [x] The output of that run holds the same progress lines, the same diff and the same count as a run with the
   same answers and no `--apply` on a copy of the file. (Story criterion 1)
-- [ ] After that run, `cli.RunValidate(path, "text")` returns no error and prints nothing. (Story criterion 5)
-- [ ] On `withGapInReserveACopy`, where "Borrow a Copy" does not converge and "Reserve a Copy" converges,
+- [x] After that run, `cli.RunValidate(path, "text")` returns no error and prints nothing. (Story criterion 5)
+- [x] On `withGapInReserveACopy`, where "Borrow a Copy" does not converge and "Reserve a Copy" converges,
   `--apply` writes only the spec of "Reserve a Copy", and returns the `LintError`
   `AI did not converge for 1 slice, so emod suggests no spec for it` with exit code 1. `cli.RunValidate` on the
   written file then reports exactly the four findings of "Borrow a Copy" that the file had before the run, each
   as a whole line, and no finding of `ReserveCopy`. (Story criteria 4 and 5)
-- [ ] Two slices that do not converge leave the file with its bytes, and a model with no gap leaves it with its
+- [x] Two slices that do not converge leave the file with its bytes, and a model with no gap leaves it with its
   bytes and sends no request.
-- [ ] A model call that fails for "Reserve a Copy" after "Borrow a Copy" converged writes the three specs of
+- [x] A model call that fails for "Reserve a Copy" after "Borrow a Copy" converged writes the three specs of
   "Borrow a Copy" into the file, prints their diff, and returns the error of the call (`llm.ErrNoMoreResponses`
   with `llm.Fake`).
-- [ ] With no `--apply`, the file keeps its bytes when every slice converges (the existing leaf of the group
+- [x] With no `--apply`, the file keeps its bytes when every slice converges (the existing leaf of the group
   "result").
-- [ ] Through the command line and the stand-in Anthropic gateway, `emod ai specs <file> --apply` writes the
+- [x] Through the command line and the stand-in Anthropic gateway, `emod ai specs <file> --apply` writes the
   three specs of the worked example into the file.
 
 **Affected Files/Modules:**
