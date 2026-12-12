@@ -47,7 +47,11 @@ func RunAISpecs(ctx context.Context, path string, slices []string, attempts int,
 		Slices:              slices,
 		MaxAttemptsPerSlice: attempts,
 	}, suggest.WithProgress(printSpecsAttempt))
+	if errors.Is(err, suggest.ErrUnknownSlice) {
+		return err
+	}
 	if err != nil {
+		printTokens(result.Usage)
 		return err
 	}
 
@@ -57,6 +61,29 @@ func RunAISpecs(ctx context.Context, path string, slices []string, attempts int,
 		} else {
 			fmt.Println("No slice that --slice names has a rejection gap, so emod makes no model call.")
 		}
+		return nil
+	}
+
+	suggestions, notConverged := 0, 0
+	for _, slice := range result.Slices {
+		if slice.Converged {
+			suggestions += len(slice.Specs)
+			continue
+		}
+		notConverged++
+		fmt.Printf("\nslice %q has no suggestion after %s. The last attempt has these diagnostics:\n", slice.Name, attemptCount(slice.Attempts))
+		for _, entry := range slice.Diagnostics {
+			fmt.Printf("  %s\n", entry)
+		}
+	}
+	if result.Diff != "" {
+		fmt.Printf("\n%s", result.Diff)
+	}
+	fmt.Printf("\n%s.\n", suggestionCount(suggestions))
+	printTokens(result.Usage)
+
+	if notConverged > 0 {
+		return &LintError{Message: notConvergedMessage(notConverged), ExitCode: 1}
 	}
 	return nil
 }
@@ -82,4 +109,25 @@ func gapCount(count int) string {
 		return "1 gap"
 	}
 	return fmt.Sprintf("%d gaps", count)
+}
+
+func attemptCount(count int) string {
+	if count == 1 {
+		return "1 attempt"
+	}
+	return fmt.Sprintf("%d attempts", count)
+}
+
+func suggestionCount(count int) string {
+	if count == 1 {
+		return "1 suggestion"
+	}
+	return fmt.Sprintf("%d suggestions", count)
+}
+
+func notConvergedMessage(count int) string {
+	if count == 1 {
+		return "AI did not converge for 1 slice, so emod suggests no spec for it"
+	}
+	return fmt.Sprintf("AI did not converge for %d slices, so emod suggests no spec for them", count)
 }

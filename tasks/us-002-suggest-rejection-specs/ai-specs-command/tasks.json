@@ -56,7 +56,7 @@
     },
     {
       "n": 3,
-      "done": false,
+      "done": true,
       "title": "Print the diff, the number of suggestions and the tokens, and leave the file as it is",
       "language": "Go",
       "testable": true,

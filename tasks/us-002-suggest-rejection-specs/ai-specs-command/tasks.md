@@ -218,16 +218,16 @@ It exits with code 1 when a slice did not converge, with a message that names ho
 slice converged.
 
 **Acceptance Criteria:**
-- [ ] For `test.SpecGapLibraryLending` written to a file and the answer of the worked example, the output holds
+- [x] For `test.SpecGapLibraryLending` written to a file and the answer of the worked example, the output holds
   the diff whose added lines are the two spec blocks of the worked example and which removes no line, then
   `2 suggestions.`, then the token line with the sum of the calls; the exit code is 0.
-- [ ] The file holds the same bytes after the command as before, also when every slice converges.
-- [ ] When one of two slices does not converge, the output holds the diagnostics of its last attempt, one on each
+- [x] The file holds the same bytes after the command as before, also when every slice converges.
+- [x] When one of two slices does not converge, the output holds the diagnostics of its last attempt, one on each
   line with the path of the file, and the diff of the other slice; the exit code is 1, and stderr names one slice
   that did not converge.
-- [ ] When no slice converges, the output holds no diff and `0 suggestions.`, and the exit code is 1.
-- [ ] A model call that fails prints the tokens spent before it and exits with code 1 with its error.
-- [ ] One suggestion takes the singular.
+- [x] When no slice converges, the output holds no diff and `0 suggestions.`, and the exit code is 1.
+- [x] A model call that fails prints the tokens spent before it and exits with code 1 with its error.
+- [x] One suggestion takes the singular.
 
 **Affected Files/Modules:**
 - `internal/cli/ai_specs.go` — the diagnostics, the diff, the count, the tokens and the exit code
