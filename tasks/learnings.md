@@ -2645,3 +2645,24 @@ in this repo; append only learnings that generalise beyond the task that surface
 - Observed: task 1 — us-006-specs-json
 - Learning: The us-006 plan put every leaf of emod ai specs --format into one group json in its own file, to keep the shared test file free of conflicts; the guidelines lens of the final audit pass raised it, and the refusal of a format, the --help line and the exit-code row moved to the groups format, help and docs of TestAISpecs, where their siblings are. Only the leaves of the new output itself stay in the feature group.
 - Apply when: decomposing or building a story that adds a flag or an output format to a command whose umbrella test already has help, docs or flag groups
+
+## A criterion that puts every test finding above the threshold leaves the order of a later filter unguarded
+- Type: recurring-finding
+- Recorded: 2026-12-12
+- Observed: task 1 — semantic-model-review/US-003
+- Learning: The breakdown of us-003-lint-repeats gave every finding of its leaves the confidence 0.9 so that no leaf depended on the threshold, and so no leaf could see the drop of a repeat move before options.dropBelowThreshold: BelowThreshold then stops counting a repeat below the threshold, and TestReview passed with that mutant. The audit raised it; the guard is one leaf with a repeat at 0.5 and one whole-report require.Equal that expects BelowThreshold 1.
+- Apply when: decomposing or building a filter of internal/ai/review (or any pipeline that counts what one step drops) that runs after the confidence threshold, or writing a criterion that fixes the confidence of every test finding
+
+## Each key of relatedLintRules needs a leaf where the closest unrelated lint rule is at its finding and the finding stays
+- Type: pattern
+- Recorded: 2026-12-12
+- Observed: task 1,2 — semantic-model-review/US-003
+- Learning: The criterion 'a finding stays when lint reports only an unrelated rule on the same element' had leaves for ai/missing-event and ai/command-overloaded, but none for ai/hollow-event, so adding clickbait-event to its list in internal/ai/review/repeats.go passed TestReview. The fix added the event OrderConfirmed with one ID field to testdata/orders.emod and a leaf in which an ai/hollow-event finding on it stays.
+- Apply when: adding a key to relatedLintRules in internal/ai/review/repeats.go, such as ai/dcb-tag-without-concern with dcb/orphan-tag-key, or planning the leaves of any relation table from one rule set to another
+
+## A match of a declaration position on the line alone equals a match on the line and the column
+- Type: constraint
+- Recorded: 2026-12-12
+- Observed: task 1 — semantic-model-review/US-003
+- Learning: The parser refuses a second declaration on the line of a block ('argument definition required' after an opening brace, 'missing newline after block definition' after a closing one), and the review returns a ParseError for such a source, so a join of a lint finding to a review finding at the name of a declaration cannot tell the line alone from the line and the column. clerk mutants keeps the line-only mutant of withoutLintRepeats alive, and the run accepted it with this reason.
+- Apply when: joining two diagnostics or findings by the position of a declaration name (internal/ai/review, the finding marks of the desktop, the LSP), or closing a LIVED mutant that drops the column from such a match
