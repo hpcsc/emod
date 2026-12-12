@@ -2557,3 +2557,31 @@ in this repo; append only learnings that generalise beyond the task that surface
 - Observed: us-009-draft-service
 - Learning: When two deliverables each add a bound method, its request decoder, its helpers, its wire types and a test group to internal/desktop/ai_service.go and ai_service_test.go, both insert after the same anchors (after Ask, askRequestIn, answerPartsOf, the type answer). git then reports a both-added conflict at each anchor, and moves the shared closing lines (return string(b) and the brace) out of the hunk. The right resolution is the side of main, then those shared closing lines, then the side of the branch; taking one side drops a method of the other story, and a union leaves a function with no closing brace. In US-009 draft-service after US-008 review-run, this covered every hunk but the import line and the const block.
 - Apply when: rebasing a deliverable onto another story that added a method, its types or its test group to internal/desktop/ai_service.go or ai_service_test.go, or reading a conflict hunk there that starts inside one function and ends inside another
+
+## A design-check agent needs the prompt text in its prompt, and the commits that hold the change after a fold
+- Type: constraint
+- Recorded: 2026-12-12
+- Observed: us-003-outcome-specs
+- Learning: clerk design prompt names the last commit of the branch, but after clerk fixup replay the design change sits in the commit of its first reader; and the Agent tool sends a prompt verbatim, so a $(cat <file>) in it reaches the agent unexpanded. In us-003-outcome-specs the first design-check agent got the literal $(cat ...) and the wrong commit, and needed a second message.
+- Apply when: spawning the semantic-reviewer of a design check, the run-verifier, or any agent whose prompt clerk printed to a file, especially after a fix was folded into an earlier commit
+
+## Each gap kind maps to a form of then through specs.Kind.ThenForm, and four readers in internal/ai/suggest switch on the form
+- Type: pattern
+- Recorded: 2026-12-12
+- Observed: task 3 — us-003-outcome-specs
+- Learning: Kind.ThenForm answers RejectedForm or EventsForm, and an empty form for a kind that it does not map; answerSpec.thenFor and thenOf switch on it, and systemPrompt and thenSchema check it with sliceGaps.asksFor. A new form needs a constant, a case in Kind.ThenForm and a case or check in each of the four readers. A bool method was replaced in a design check, because each kind that it did not name fell into the rejection branch of every reader.
+- Apply when: adding a gap kind to internal/specs, or a then form to the spec suggestions of internal/ai/suggest, such as the view and automation gaps of spec-suggestions US-004
+
+## A list of model variants in a test needs one parse for each variant when a helper edits the model in place
+- Type: recurring-finding
+- Recorded: 2026-12-12
+- Observed: task 2 — us-003-outcome-specs
+- Learning: withOnlyRejectionSpecs and withoutRejectionSpecs in internal/specs/gaps_test.go delete specs from the *ast.Model that they get. Fixture entries that shared one oracle.Parse made the entry 'as it is' read the edited model, so the agreement leaf never checked the fixtures as written, and audit round 1 of us-003-outcome-specs raised it. Give each variant its own parse with a read() closure, or a copy as test.WithoutSpecs makes.
+- Apply when: building a list of model variants in a test with a helper that edits an *ast.Model in place, such as repositoryModels in internal/specs/gaps_test.go
+
+## The validator resolves the names of a flow entry across the model, so a list that resolves them in one context leaves findings of a valid model without an item
+- Type: recurring-finding
+- Recorded: 2026-12-12
+- Observed: task 1 — us-003-outcome-specs
+- Learning: The story of us-003-outcome-specs asked for a gap for each finding of spec/outcome-without-spec, and the breakdown resolved the command and the event of each entry in the context of the slice, as rejection gaps do. The audit raised a model that validates, with findings for entries that only another context declares, and no gap for them. The run declined it and stated the limit in the AI guide. A breakdown that narrows 'each finding' this way must say so in the criterion and in the docs from the start.
+- Apply when: decomposing a story whose criterion says that each finding of a lint rule gets a gap, a suggestion or a row, when the item resolves the names of the finding in one context
