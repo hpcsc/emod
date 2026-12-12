@@ -466,13 +466,13 @@ history that gives the automation its work and `then = command(...)`. The descri
 the slice carries, and of `spec/given-outside-boundary`, stays.
 
 **Acceptance Criteria:**
-- [ ] Each text names the outcome of its spec as the DSL reference writes it, and a leaf finds in the system prompt
+- [x] Each text names the outcome of its spec as the DSL reference writes it, and a leaf finds in the system prompt
   of a slice the outcomes of the kinds of its gaps and no other: only `rejected(` for "Borrow a Copy" of
   `test.SpecGapLibraryLending`; only `view(` for "Desk Occupancy" of `test.SlicePatternLibraryLending`; `view(` and
   `command(` for a slice with a view gap and an automation gap.
-- [ ] The system prompt of a slice whose gaps carry no finding holds the description of
+- [x] The system prompt of a slice whose gaps carry no finding holds the description of
   `spec/given-outside-boundary` from `linter.Rules()` and of no other rule.
-- [ ] Each existing leaf of the group "prompt" of `TestSpecs` passes with no change to its expected values, and no
+- [x] Each existing leaf of the group "prompt" of `TestSpecs` passes with no change to its expected values, and no
   new leaf pins a sentence of the prompt beyond the outcomes and the rule descriptions.
 
 **Affected Files/Modules:**

@@ -1513,16 +1513,21 @@ func TestSpecs(t *testing.T) {
 			require.Equal(t, 0, count(reserveACopy, `    slice "Borrow a Copy" {`))
 		})
 
-		t.Run("the system prompt holds the text of each kind of gap that the slice holds, and no text of another kind", func(t *testing.T) {
+		t.Run("the system prompt holds the text and the outcome of each kind of gap that the slice holds, and no text or outcome of another kind", func(t *testing.T) {
 			for _, tc := range []struct {
-				name      string
-				source    string
-				rejection bool
-				outcome   bool
+				name       string
+				source     string
+				rejection  bool
+				outcome    bool
+				view       bool
+				automation bool
 			}{
 				{name: "a slice with rejection gaps and an outcome gap", source: test.SpecGapLibraryLending, rejection: true, outcome: true},
 				{name: "a slice with only a rejection gap", source: readingRoom, rejection: true},
 				{name: "a slice with only an outcome gap", source: withOnlyTheOutcomeGap(t), outcome: true},
+				{name: "a slice with only a view gap", source: test.SlicePatternLibraryLending, view: true},
+				{name: "a slice with only an automation gap", source: withSliceInLoan(t, remindBorrower), automation: true},
+				{name: "a slice with a view gap and an automation gap", source: withSliceInLoan(t, chaseBorrowedCopy), view: true, automation: true},
 			} {
 				t.Run(tc.name, func(t *testing.T) {
 					texts := withoutRuleDescriptions(systemPromptOf(t, tc.source))
@@ -1532,6 +1537,8 @@ func TestSpecs(t *testing.T) {
 						"invariant-never-exercised": tc.rejection,
 						"no-rejection-path":         tc.rejection,
 						"outcome-without-spec":      tc.outcome,
+						"view-without-spec":         tc.view,
+						"automation-without-spec":   tc.automation,
 					} {
 						if held {
 							require.Regexp(t, `(?:^|[^/\w-])`+kind+`\b`, texts, kind)
@@ -1539,7 +1546,30 @@ func TestSpecs(t *testing.T) {
 							require.NotContains(t, texts, kind)
 						}
 					}
+					for outcome, held := range map[string]bool{
+						"rejected(": tc.rejection,
+						"view(":     tc.view,
+						"command(":  tc.automation,
+					} {
+						if held {
+							require.Contains(t, texts, outcome)
+						} else {
+							require.NotContains(t, texts, outcome)
+						}
+					}
 				})
+			}
+		})
+
+		t.Run("the system prompt of a slice whose gaps carry no finding holds the description of spec/given-outside-boundary, and of no other rule", func(t *testing.T) {
+			system := systemPromptOf(t, withSliceInLoan(t, chaseBorrowedCopy))
+
+			for _, rule := range linter.Rules() {
+				if rule.Name == "spec/given-outside-boundary" {
+					require.Contains(t, system, rule.Description, rule.Name)
+				} else {
+					require.NotContains(t, system, rule.Description, rule.Name)
+				}
 			}
 		})
 

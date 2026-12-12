@@ -14,8 +14,7 @@ const specsPrompt = `You write the specs that a slice of an emod model lacks. Th
 
 Write one spec for each gap:
 
-- when: the command of the gap.
-- payload: values that agree across given, when and then, such as the same identifier in the history, in the command and in the events that it produces. In a DCB context, give each tagged field of a given event the value that the decides_on of the command reads from the when payload. Give a field null when the spec does not need it. Write a date as YYYY-MM-DD, a timestamp in RFC 3339, and a uuid in the 8-4-4-4-12 form.
+- payload: values that agree across given, when and then, such as the same identifier in the history, in the when and in the then. In a DCB context, give each tagged field of a given event the value that the decides_on of the command reads from the when payload. Give a field null when the spec does not need it. Write a date as YYYY-MM-DD, a timestamp in RFC 3339, and a uuid in the 8-4-4-4-12 form.
 - name: a short sentence about the behaviour, in the words of the domain, in the style of the specs that the slice already has.
 
 Answer in the JSON form of the request.
@@ -24,6 +23,7 @@ Answer in the JSON form of the request.
 const rejectionText = `
 A gap of the kind rejection-without-spec, invariant-never-exercised or no-rejection-path asks for a spec in which an invariant of the gap rejects the command:
 
+- when: the command of the gap.
 - given: a history of events that breaks the invariant, so that the command is rejected. Name only events of the boundary of the gap.
 - then: rejected(...) by an invariant of the gap.
 `
@@ -31,8 +31,25 @@ A gap of the kind rejection-without-spec, invariant-never-exercised or no-reject
 const outcomeText = `
 A gap of the kind outcome-without-spec asks for a spec in which the command produces the event of the gap:
 
+- when: the command of the gap.
 - given: a history of events that leads the command to this outcome. Name only events of the boundary of the gap.
 - then: a list of events that holds the event of the gap, alone or beside other outcome events of the gap. Name only outcome events of the gap.
+`
+
+const viewText = `
+A gap of the kind view-without-spec asks for a spec in which the view of the gap shows a history of events. No lint rule reports this gap, so the answer must give it a spec:
+
+- when: none. A view has no command to exercise, so the spec has no when.
+- given: a history of events that the view subscribes to. Name only events of the boundary of the gap.
+- then: view(...) with the view of the gap.
+`
+
+const automationText = `
+A gap of the kind automation-without-spec asks for a spec in which the automation of the gap issues its command. No lint rule reports this gap, so the answer must give it a spec:
+
+- when: the on event of the gap. An automation on an every schedule has no on event, so its spec has no when.
+- given: a history of events that gives the automation its work, from the events that the view it reads subscribes to. Name only events of the boundary of the gap.
+- then: command(...) with the command that the automation issues.
 `
 
 const checkText = `
@@ -52,6 +69,12 @@ func systemPrompt(gaps sliceGaps) string {
 	}
 	if gaps.asksFor(specs.EventsForm) {
 		builder.WriteString(outcomeText)
+	}
+	if gaps.asksFor(specs.ViewForm) {
+		builder.WriteString(viewText)
+	}
+	if gaps.asksFor(specs.CommandForm) {
+		builder.WriteString(automationText)
 	}
 	builder.WriteString(checkText)
 	for _, rule := range linter.Rules() {
