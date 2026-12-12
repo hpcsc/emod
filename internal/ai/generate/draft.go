@@ -43,7 +43,7 @@ func DraftModel(ctx context.Context, model llm.Model, request DraftRequest) (Dra
 		Effort:   effort,
 	}, maxAttempts)
 	if err != nil {
-		return Draft{}, err
+		return Draft{Usage: outcome.Usage}, err
 	}
 
 	return Draft{

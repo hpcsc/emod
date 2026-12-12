@@ -31,7 +31,7 @@
     },
     {
       "n": 2,
-      "done": false,
+      "done": true,
       "title": "Give the error and the tokens of the calls before it when a draft call fails or the caller cancels it",
       "language": "Go",
       "testable": true,

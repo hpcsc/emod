@@ -267,12 +267,12 @@ that holds only the tokens of every call so far, the failed one included: no sou
 diagnostic. A call that the caller cancels gives the cancel of the context and no draft.
 
 **Acceptance Criteria:**
-- [ ] A model that answers one draft that fails the check and then fails gives its error (`require.ErrorIs`)
+- [x] A model that answers one draft that fails the check and then fails gives its error (`require.ErrorIs`)
   and a draft that holds only the tokens of the first call and of the failed one, in one whole
   `require.Equal` of the draft.
-- [ ] A model that fails at the first call gives its error and a draft that holds only the tokens of that
+- [x] A model that fails at the first call gives its error and a draft that holds only the tokens of that
   call.
-- [ ] A call that the caller cancels while the model has not answered gives an error that is
+- [x] A call that the caller cancels while the model has not answered gives an error that is
   `context.Canceled` and an empty draft; the leaf runs in `testing/synctest` with `llm.NewUnresponsive()`.
 
 **Affected Files/Modules:**

@@ -4,8 +4,10 @@ package generate_test
 
 import (
 	"context"
+	"errors"
 	"strings"
 	"testing"
+	"testing/synctest"
 
 	"github.com/hpcsc/emod/internal/ai/generate"
 	"github.com/hpcsc/emod/internal/diagnostic"
@@ -358,6 +360,52 @@ func TestDraftModel(t *testing.T) {
 				}},
 				Usage: llm.Usage{InputTokens: 200, OutputTokens: 20},
 			}, draft)
+		})
+	})
+
+	t.Run("failures", func(t *testing.T) {
+		t.Run("a model that answers a draft that fails the check and then fails gives its error and only the tokens of both calls", func(t *testing.T) {
+			unavailable := errors.New("the provider is unavailable")
+			model := llm.NewFake(answer(fenced(inboundEmailWithNoReads(t)), 6000, 2500)).WithError(unavailable).WithUsage(llm.Usage{InputTokens: 300, OutputTokens: 5})
+
+			draft, err := generate.DraftModel(context.Background(), model, classifyEmail())
+
+			require.ErrorIs(t, err, unavailable)
+			require.Equal(t, generate.Draft{Usage: llm.Usage{InputTokens: 6300, OutputTokens: 2505}}, draft)
+		})
+
+		t.Run("a model that fails at the first call gives its error and only the tokens of that call", func(t *testing.T) {
+			unavailable := errors.New("the provider is unavailable")
+			model := llm.NewBroken().WithError(unavailable).WithUsage(llm.Usage{InputTokens: 400, OutputTokens: 7})
+
+			draft, err := generate.DraftModel(context.Background(), model, classifyEmail())
+
+			require.ErrorIs(t, err, unavailable)
+			require.Equal(t, generate.Draft{Usage: llm.Usage{InputTokens: 400, OutputTokens: 7}}, draft)
+		})
+
+		t.Run("a call that the caller cancels before the model answers gives the cancel and an empty draft", func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				ctx, cancel := context.WithCancel(context.Background())
+				answered := make(chan struct {
+					draft generate.Draft
+					err   error
+				}, 1)
+				go func() {
+					draft, err := generate.DraftModel(ctx, llm.NewUnresponsive(), classifyEmail())
+					answered <- struct {
+						draft generate.Draft
+						err   error
+					}{draft, err}
+				}()
+				synctest.Wait()
+
+				cancel()
+				got := <-answered
+
+				require.ErrorIs(t, got.err, context.Canceled)
+				require.Equal(t, generate.Draft{}, got.draft)
+			})
 		})
 	})
 }
