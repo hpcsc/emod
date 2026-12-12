@@ -219,13 +219,14 @@ describe('the AI panel', () => {
       expect(panels().length).toBe(1);
     });
 
-    it('with no panel mounted, a status, a status after a save and a toggle add no panel', async () => {
+    it('with no panel mounted, a status, a status after a save, a toggle and a review add no panel', async () => {
       vi.resetModules();
       const { AIPanel: unmounted } = await import('../desktop/ai-panel.js');
 
       unmounted.showStatus(configuredStatus());
       unmounted.showStatusAfterSave(configuredStatus());
       unmounted.toggle();
+      unmounted.review();
 
       expect(panels().length).toBe(0);
     });
@@ -981,6 +982,58 @@ describe('the AI panel', () => {
       [...panels()[0].querySelectorAll('button')].find((button) => button.textContent === 'Accept').click();
 
       expect(service.undoAvailable).toEqual([false, true]);
+    });
+  });
+
+  describe('a review from outside the panel', () => {
+    function cancelButton() {
+      return [...panels()[0].querySelectorAll('button')].find((button) => button.textContent === 'Cancel');
+    }
+
+    it('opens the closed panel and starts the review of the text of the source panel, with the focus on Cancel', async () => {
+      const service = recordingService(proposalAnswer());
+      service.reviewAnswer = new Promise(() => {});
+      mountPanel(service);
+      AIPanel.showStatus(configuredStatus());
+      const openBefore = isOpen();
+
+      AIPanel.review();
+      await flush();
+
+      expect({ openBefore: openBefore, open: isOpen(), reviews: service.reviews, focusOnCancel: document.activeElement === cancelButton() }).toEqual({
+        openBefore: false,
+        open: true,
+        reviews: [{ source: HOTEL_SOURCE, filename: 'hotel.emod' }],
+        focusOnCancel: true,
+      });
+    });
+
+    it('opens the panel before the focus moves to Cancel, because WebKit gives no focus to a control in a hidden panel', () => {
+      const service = recordingService(proposalAnswer());
+      service.reviewAnswer = new Promise(() => {});
+      mountPanel(service);
+      AIPanel.showStatus(configuredStatus());
+      const openWhenTheFocusMoved = [];
+      panels()[0].addEventListener('focusin', () => openWhenTheFocusMoved.push(isOpen()));
+
+      AIPanel.review();
+
+      expect(openWhenTheFocusMoved).toEqual([true]);
+    });
+
+    it('while a call runs, opens the closed panel and starts nothing', async () => {
+      const service = recordingService(proposalAnswer());
+      service.askAnswer = new Promise(() => {});
+      openPanel(service);
+      askQuestion(WHAT_RECORDS_A_HOLD);
+      await flush();
+      AIPanel.toggle();
+      const openBefore = isOpen();
+
+      AIPanel.review();
+      await flush();
+
+      expect({ openBefore: openBefore, open: isOpen(), reviews: service.reviews, asks: service.asks.length }).toEqual({ openBefore: false, open: true, reviews: [], asks: 1 });
     });
   });
 

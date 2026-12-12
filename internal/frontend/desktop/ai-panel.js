@@ -190,6 +190,14 @@ function undo() {
   mounted.chat.undo();
 }
 
+function review() {
+  if (!isMounted()) {
+    return;
+  }
+  setOpen(true);
+  mounted.chat.review();
+}
+
 function toggle() {
   if (!isMounted()) {
     return;
@@ -235,5 +243,6 @@ export const AIPanel = {
   showStatusAfterSave,
   showAttempt,
   undo,
+  review,
   toggle,
 };

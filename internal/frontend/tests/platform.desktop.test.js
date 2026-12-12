@@ -2199,12 +2199,14 @@ describe('Review Model', () => {
 
   let freshStub;
   let freshRuntime;
+  let freshBus;
   let freshPage;
 
   beforeEach(async () => {
     vi.resetModules();
     freshStub = await import('./bindings-stub.js');
     freshRuntime = await import('./wails-runtime-stub.js');
+    freshBus = (await import('../static/bus.js')).bus;
     freshPage = await import('../desktop/platform.desktop.js');
     freshStub.answers.Status = JSON.stringify(configuredStatus());
     freshStub.answers.Review = JSON.stringify(REVIEW_REPORT);
@@ -2217,6 +2219,11 @@ describe('Review Model', () => {
   async function mountPage(store) {
     aiPanelPage();
     await freshPage.mountAIPanel(store);
+    await flush();
+  }
+
+  async function mountOpenPage(store) {
+    await mountPage(store);
     await freshRuntime.listeners['ai:panel-requested']();
     await flush();
   }
@@ -2243,7 +2250,7 @@ describe('Review Model', () => {
   describe('the Review button', () => {
     it('sends the text of the source panel and the name of the open file to AIService.Review after AIService.Status, and no AIService.Edit or AIService.Ask', async () => {
       const store = hotelStore();
-      await mountPage(store);
+      await mountOpenPage(store);
       store.dom.sourceInput.value = TYPED_SOURCE;
       freshStub.calls.length = 0;
 
@@ -2259,7 +2266,7 @@ describe('Review Model', () => {
     it('sends no file name for a model with no open file', async () => {
       const store = hotelStore();
       store.currentFile = null;
-      await mountPage(store);
+      await mountOpenPage(store);
 
       clickInPanel('Review');
       await flush();
@@ -2271,7 +2278,7 @@ describe('Review Model', () => {
 
     it('shows the count line of the review report in the panel, and writes no file, reports no unsaved work and keeps the window title', async () => {
       const store = hotelStore();
-      await mountPage(store);
+      await mountOpenPage(store);
       freshStub.calls.length = 0;
       freshRuntime.calls.length = 0;
 
@@ -2287,7 +2294,7 @@ describe('Review Model', () => {
     });
 
     it('adds the tokens of the review report to the session, and ends the statement about the host', async () => {
-      await mountPage(hotelStore());
+      await mountOpenPage(hotelStore());
 
       clickInPanel('Review');
       await flush();
@@ -2296,7 +2303,7 @@ describe('Review Model', () => {
     });
 
     it('a Cancel cancels the held AIService.Review once, and its answer released after it shows nothing and adds no tokens to the session', async () => {
-      await mountPage(hotelStore());
+      await mountOpenPage(hotelStore());
       const review = heldAnswer();
       freshStub.answers.Review = review.promise;
       clickInPanel('Review');
@@ -2315,7 +2322,7 @@ describe('Review Model', () => {
     });
 
     it('a review that ends with its answer is not cancelled, also by an Escape in the panel after it', async () => {
-      await mountPage(hotelStore());
+      await mountOpenPage(hotelStore());
       clickInPanel('Review');
       await flush();
 
@@ -2323,6 +2330,81 @@ describe('Review Model', () => {
       await flush();
 
       expect({ reviews: sentToReview().length, cancels: cancelsOf('Review') }).toEqual({ reviews: 1, cancels: 0 });
+    });
+  });
+
+  describe('the shell asking for a review', () => {
+    function requestReview() {
+      return Promise.resolve(freshRuntime.listeners['ai:review-requested']()).then(flush);
+    }
+
+    function cancelButton() {
+      return [...document.querySelectorAll('aside button')].find((button) => button.textContent === 'Cancel');
+    }
+
+    it('asks AIService.Status, opens the closed panel, and sends the text of the source panel and the name of the open file to AIService.Review', async () => {
+      const store = hotelStore();
+      await mountPage(store);
+      store.dom.sourceInput.value = TYPED_SOURCE;
+      freshStub.calls.length = 0;
+      const openBefore = isPanelOpen();
+
+      await requestReview();
+
+      expect({ openBefore: openBefore, open: isPanelOpen(), calls: freshStub.calls.map((call) => call[0]), reviews: sentToReview(), chat: chatLines() }).toEqual({
+        openBefore: false,
+        open: true,
+        calls: ['Status', 'Review'],
+        reviews: [{ source: TYPED_SOURCE, filename: 'hotel.emod' }],
+        chat: ['1 finding (1 below the confidence threshold 0.70)'],
+      });
+    });
+
+    it('puts the focus on Cancel, and Escape on it stops the review and cancels AIService.Review', async () => {
+      await mountPage(hotelStore());
+      freshStub.answers.Review = heldAnswer().promise;
+
+      await requestReview();
+      const focusOnCancel = document.activeElement === cancelButton();
+      document.activeElement.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+      await flush();
+
+      expect({ focusOnCancel: focusOnCancel, cancels: cancelsOf('Review'), chat: chatLines() }).toEqual({
+        focusOnCancel: true,
+        cancels: 1,
+        chat: ['The call stopped. The model did not change.'],
+      });
+    });
+
+    it.each([
+      ['a review runs', async () => {
+        freshStub.answers.Review = heldAnswer().promise;
+        await requestReview();
+        await freshRuntime.listeners['ai:panel-requested']();
+      }],
+      ['the diagram holds an edit that the source panel does not hold', (store) => {
+        store.unappliedDiagramEdit = true;
+        freshBus.emit('diagram-edit:changed', { store: store });
+      }],
+      ['the source panel holds no text', (store) => {
+        store.dom.sourceInput.value = '';
+        freshBus.emit('source:changed', { store: store });
+      }],
+    ])('while %s, opens the closed panel and sends nothing', async (_, prepare) => {
+      const store = hotelStore();
+      await mountPage(store);
+      await prepare(store);
+      await flush();
+      const reviewsBefore = sentToReview().length;
+      const openBefore = isPanelOpen();
+
+      await requestReview();
+
+      expect({ openBefore: openBefore, open: isPanelOpen(), newReviews: sentToReview().length - reviewsBefore }).toEqual({ openBefore: false, open: true, newReviews: 0 });
+    });
+
+    it('throws nothing when no AI panel is mounted', () => {
+      expect(() => freshRuntime.listeners['ai:review-requested']()).not.toThrow();
     });
   });
 });

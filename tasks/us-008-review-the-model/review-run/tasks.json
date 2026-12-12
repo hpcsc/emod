@@ -110,7 +110,7 @@
     },
     {
       "n": 5,
-      "done": false,
+      "done": true,
       "title": "Add AI \u25b8 Review Model, which opens the panel and starts the review",
       "language": "JavaScript",
       "testable": true,

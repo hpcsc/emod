@@ -2520,18 +2520,20 @@ func TestAIMenuImplementation(t *testing.T) {
 			"an item that needs AI configured must hide while AI is not configured, and show while it is")
 	})
 
-	t.Run("the shell's AI menu builds Undo AI Change off, after Show AI Panel, as one of the items that hide while AI is not configured", func(t *testing.T) {
+	t.Run("the shell's AI menu builds Show AI Panel, Review Model and Undo AI Change in that order as the items that hide while AI is not configured, with Review Model asking the page for a review and Undo AI Change off", func(t *testing.T) {
 		source, err := os.ReadFile("../../cmd/emod-desktop/ai_menu.go")
 		require.NoError(t, err)
 		build := regexp.MustCompile(`(?s)func newAIMenu\([^)]*\) \*aiMenu \{(.*?)\n\}`).FindStringSubmatch(string(source))
 		require.Len(t, build, 2, "ai_menu.go must build the AI menu in newAIMenu")
 
+		reviewModel := regexp.MustCompile(`(\w+) := application\.NewMenuItem\("Review Model"\)\.\s*OnClick\(func\(\*application\.Context\) \{\s*window\.EmitEvent\("ai:review-requested"\)`).FindStringSubmatch(build[1])
+		require.Len(t, reviewModel, 2, "a click on Review Model must ask the page for a review with ai:review-requested")
 		undo := regexp.MustCompile(`(\w+) := application\.NewMenuItem\("Undo AI Change"\)\.\s*SetEnabled\(false\)`).FindStringSubmatch(build[1])
 		require.Len(t, undo, 2, "Undo AI Change must start off: the page turns it on when Undo can go back")
 		items := regexp.MustCompile(`items: \[\]\*application\.MenuItem\{([^}]*)\}`).FindStringSubmatch(build[1])
 		require.Len(t, items, 2, "newAIMenu must list the items that hide while AI is not configured")
-		require.Equal(t, []string{"showPanel", undo[1]}, strings.Split(strings.ReplaceAll(items[1], " ", ""), ","),
-			"Undo AI Change must follow Show AI Panel and hide with it while AI is not configured")
+		require.Equal(t, []string{"showPanel", reviewModel[1], undo[1]}, strings.Split(strings.ReplaceAll(items[1], " ", ""), ","),
+			"Review Model must follow Show AI Panel and come before Undo AI Change, and all three must hide while AI is not configured")
 		turnedOnAndOff := regexp.MustCompile(`undo:\s*(\w+)`).FindStringSubmatch(build[1])
 		require.Equal(t, []string{"undo: " + undo[1], undo[1]}, turnedOnAndOff,
 			"the item that SetUndoAvailable turns on and off must be Undo AI Change")

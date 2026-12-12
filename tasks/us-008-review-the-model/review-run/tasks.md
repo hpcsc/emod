@@ -300,16 +300,16 @@ click on Review in the mounted page reaches the service and a Cancel cancels the
 Review button does, with the focus on Cancel.
 
 **Acceptance Criteria:**
-- [ ] The AI menu lists Show AI Panel, Review Model and Undo AI Change in that order, and Review Model hides with the
+- [x] The AI menu lists Show AI Panel, Review Model and Undo AI Change in that order, and Review Model hides with the
   others while AI is not configured.
-- [ ] A click on Review Model emits `ai:review-requested`, and `TestShellEventNames` passes with the page subscribed to
+- [x] A click on Review Model emits `ai:review-requested`, and `TestShellEventNames` passes with the page subscribed to
   it.
-- [ ] On `ai:review-requested`, the page asks the status, opens the panel, and starts the review with the text of the
+- [x] On `ai:review-requested`, the page asks the status, opens the panel, and starts the review with the text of the
   source panel and the name of the open file; the focus is on Cancel, and Escape on it stops the review.
-- [ ] While a call runs, or while the diagram holds an edit that the source panel does not hold, or while the source
+- [x] While a call runs, or while the diagram holds an edit that the source panel does not hold, or while the source
   panel holds no text, `ai:review-requested` opens the panel and sends nothing.
-- [ ] `ai:review-requested` with no panel mounted throws nothing.
-- [ ] The leaf of `TestAIMenuImplementation` on the items of the AI menu requires `showPanel`, the item of Review
+- [x] `ai:review-requested` with no panel mounted throws nothing.
+- [x] The leaf of `TestAIMenuImplementation` on the items of the AI menu requires `showPanel`, the item of Review
   Model and `undo`, in that order.
 
 **Affected Files/Modules:**

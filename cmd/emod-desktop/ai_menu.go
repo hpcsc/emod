@@ -24,12 +24,17 @@ func newAIMenu(window *application.WebviewWindow) *aiMenu {
 			window.EmitEvent("ai:panel-requested")
 		})
 
+	reviewModel := application.NewMenuItem("Review Model").
+		OnClick(func(*application.Context) {
+			window.EmitEvent("ai:review-requested")
+		})
+
 	undo := application.NewMenuItem("Undo AI Change").SetEnabled(false).
 		OnClick(func(*application.Context) {
 			window.EmitEvent("ai:undo-requested")
 		})
 
-	return &aiMenu{items: []*application.MenuItem{showPanel, undo}, undo: undo}
+	return &aiMenu{items: []*application.MenuItem{showPanel, reviewModel, undo}, undo: undo}
 }
 
 func (m *aiMenu) menu() *application.Menu {
