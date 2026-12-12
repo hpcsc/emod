@@ -5,10 +5,13 @@ package desktop_test
 import (
 	"context"
 	"encoding/json"
+	"encoding/xml"
 	"errors"
+	"io"
 	"os"
 	"path/filepath"
 	"regexp"
+	"strconv"
 	"strings"
 	"testing"
 	"testing/synctest"
@@ -222,6 +225,7 @@ type ruleAnswer struct {
 
 type draftAnswer struct {
 	Source      string         `json:"source"`
+	SVG         string         `json:"svg"`
 	Converged   bool           `json:"converged"`
 	Attempts    int            `json:"attempts"`
 	Assumptions []string       `json:"assumptions"`
@@ -2161,6 +2165,7 @@ func TestAIService(t *testing.T) {
 
 			require.Equal(t, draftAnswer{
 				Source:    libraryDraft,
+				SVG:       answer.SVG,
 				Converged: true,
 				Attempts:  2,
 				Assumptions: []string{
@@ -2286,7 +2291,7 @@ func TestAIService(t *testing.T) {
 
 			var keys map[string]json.RawMessage
 			require.NoError(t, json.Unmarshal([]byte(raw), &keys))
-			require.ElementsMatch(t, []string{"source", "converged", "attempts", "assumptions", "rules", "diagnostics", "usage"}, mapKeys(keys))
+			require.ElementsMatch(t, []string{"source", "svg", "converged", "attempts", "assumptions", "rules", "diagnostics", "usage"}, mapKeys(keys))
 			require.JSONEq(t, `true`, string(keys["converged"]))
 			for _, list := range []string{"assumptions", "rules", "diagnostics"} {
 				require.JSONEq(t, `[]`, string(keys[list]), list)
@@ -2364,6 +2369,70 @@ func TestAIService(t *testing.T) {
 				require.Empty(t, answer.Source)
 				require.Equal(t, []recordAnswer{{File: "generated.emod", Line: 1, Severity: "error", Message: "the answer holds no emod source"}}, answer.Diagnostics)
 				require.NotContains(t, raw, "DRAFT DID NOT PASS THE CHECK")
+			})
+		})
+
+		t.Run("diagram", func(t *testing.T) {
+			t.Run("answers the svg of a converged draft as one SVG document that names each command, view and event of the draft", func(t *testing.T) {
+				configFileInHome(t, localOpenAI)
+				model := llm.NewFake(llm.Response{Text: "```emod\n" + libraryDraft + "```\n"})
+				service := desktop.NewAIService(environment(map[string]string{}), (&connection{model: model}).connect, nil, nil)
+
+				answer := draftOf(t, service, draftRequestOf(t, libraryDescription, nil, nil))
+
+				require.True(t, strings.HasPrefix(answer.SVG, "<svg "))
+				require.True(t, strings.HasSuffix(strings.TrimSpace(answer.SVG), "</svg>"))
+				require.Equal(t, 1, strings.Count(answer.SVG, "<svg "))
+				require.Subset(t, labelTextsOf(svgLabelsOf(t, answer.SVG)), []string{"BorrowCopy", "CopyBorrowed", "BorrowedCopiesView"})
+			})
+
+			t.Run("draws the arranged source of a converged draft: the view that the arrange step moved is right of the event that it subscribes to", func(t *testing.T) {
+				configFileInHome(t, localOpenAI)
+				model := llm.NewFake(llm.Response{Text: "```emod\n" + unarrangedLibraryDraft + "```\n"})
+				service := desktop.NewAIService(environment(map[string]string{}), (&connection{model: model}).connect, nil, nil)
+
+				answer := draftOf(t, service, draftRequestOf(t, libraryDescription, nil, nil))
+
+				labels := svgLabelsOf(t, answer.SVG)
+				require.Greater(t, labelled(t, labels, "BorrowedCopiesView").x, labelled(t, labels, "CopyBorrowed").x)
+			})
+
+			t.Run("answers the svg of a draft that did not converge and that parses", func(t *testing.T) {
+				configFileInHome(t, localOpenAI)
+				lent := llm.Response{Text: "```emod\n" + lentLibraryDraft + "```\n"}
+				model := llm.NewFake(lent, lent, lent, lent)
+				service := desktop.NewAIService(environment(map[string]string{}), (&connection{model: model}).connect, nil, nil)
+
+				answer := draftOf(t, service, draftRequestOf(t, libraryDescription, nil, nil))
+
+				require.False(t, answer.Converged)
+				require.Subset(t, labelTextsOf(svgLabelsOf(t, answer.SVG)), []string{"CopyProcessed", "CopyBorrowed", "BorrowedCopiesView"})
+			})
+
+			t.Run("answers an empty svg", func(t *testing.T) {
+				cases := []struct {
+					name   string
+					answer string
+				}{
+					{name: "for a draft whose source does not parse", answer: "```emod\nemod = 1\n\nmodel \"Library\" {\n```\n"},
+					{name: "for a draft whose last answer holds no source", answer: "I could not draft it.\n```emod\n```\n"},
+				}
+
+				for _, tc := range cases {
+					t.Run(tc.name, func(t *testing.T) {
+						configFileInHome(t, localOpenAI)
+						failing := llm.Response{Text: tc.answer}
+						model := llm.NewFake(failing, failing, failing, failing)
+						service := desktop.NewAIService(environment(map[string]string{}), (&connection{model: model}).connect, nil, nil)
+
+						raw := service.GenerateDraft(context.Background(), draftRequestOf(t, libraryDescription, nil, nil))
+
+						var keys map[string]json.RawMessage
+						require.NoError(t, json.Unmarshal([]byte(raw), &keys))
+						require.JSONEq(t, `false`, string(keys["converged"]))
+						require.JSONEq(t, `""`, string(keys["svg"]))
+					})
+				}
 			})
 		})
 
@@ -3570,6 +3639,74 @@ func draftRequestOf(t *testing.T, description string, questions []askedQuestion,
 	require.NoError(t, err)
 
 	return string(b)
+}
+
+type svgLabel struct {
+	text string
+	x    float64
+}
+
+func svgLabelsOf(t *testing.T, svg string) []svgLabel {
+	t.Helper()
+
+	decoder := xml.NewDecoder(strings.NewReader(svg))
+	var labels []svgLabel
+	var open *svgLabel
+	for {
+		token, err := decoder.Token()
+		if errors.Is(err, io.EOF) {
+			break
+		}
+		require.NoError(t, err)
+		switch element := token.(type) {
+		case xml.StartElement:
+			if element.Name.Local != "text" {
+				continue
+			}
+			open = &svgLabel{}
+			for _, attribute := range element.Attr {
+				if attribute.Name.Local == "x" {
+					open.x, err = strconv.ParseFloat(attribute.Value, 64)
+					require.NoError(t, err)
+				}
+			}
+		case xml.CharData:
+			if open != nil {
+				open.text += string(element)
+			}
+		case xml.EndElement:
+			if element.Name.Local == "text" && open != nil {
+				labels = append(labels, *open)
+				open = nil
+			}
+		}
+	}
+	require.NotEmpty(t, labels, "the svg holds no text")
+
+	return labels
+}
+
+func labelTextsOf(labels []svgLabel) []string {
+	texts := make([]string, 0, len(labels))
+	for _, label := range labels {
+		texts = append(texts, label.text)
+	}
+
+	return texts
+}
+
+func labelled(t *testing.T, labels []svgLabel, text string) svgLabel {
+	t.Helper()
+
+	var found []svgLabel
+	for _, label := range labels {
+		if label.text == text {
+			found = append(found, label)
+		}
+	}
+	require.Len(t, found, 1, "the svg must draw %s once", text)
+
+	return found[0]
 }
 
 func draftRequestOfCall(t *testing.T, callNumber int, description string) string {

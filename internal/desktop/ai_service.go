@@ -14,6 +14,7 @@ import (
 	"github.com/hpcsc/emod/internal/ai/review"
 	"github.com/hpcsc/emod/internal/arrange"
 	"github.com/hpcsc/emod/internal/diagnostic"
+	"github.com/hpcsc/emod/internal/diagram"
 	"github.com/hpcsc/emod/internal/formatter"
 	"github.com/hpcsc/emod/internal/llm"
 	"github.com/hpcsc/emod/internal/llm/config"
@@ -377,6 +378,7 @@ func (s *AIService) GenerateDraft(ctx context.Context, request string) string {
 
 	b, _ := json.Marshal(draft{
 		Source:      source,
+		SVG:         s.svgOf(source),
 		Converged:   drafted.Converged,
 		Attempts:    drafted.Attempts,
 		Assumptions: append([]string{}, drafted.Assumptions...),
@@ -579,6 +581,22 @@ func (s *AIService) arrangedDraft(source string) string {
 	arrange.Model(drafted)
 
 	return formatter.Format(drafted)
+}
+
+func (s *AIService) svgOf(source string) string {
+	if strings.TrimSpace(source) == "" {
+		return ""
+	}
+	drafted, diagnostics := oracle.Parse(source, "")
+	if len(diagnostics) > 0 {
+		return ""
+	}
+	drawn, err := diagram.ExportSVG(drafted, diagram.StyleAuto)
+	if err != nil {
+		return ""
+	}
+
+	return string(drawn)
 }
 
 func (s *AIService) rulesOf(drafted []generate.Rule) []rule {
@@ -934,6 +952,7 @@ type rule struct {
 
 type draft struct {
 	Source      string              `json:"source"`
+	SVG         string              `json:"svg"`
 	Converged   bool                `json:"converged"`
 	Attempts    int                 `json:"attempts"`
 	Assumptions []string            `json:"assumptions"`

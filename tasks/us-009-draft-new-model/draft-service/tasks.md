@@ -329,11 +329,12 @@ page can show what the model wrote. A source that does not parse, and an answer 
 `svg`.
 
 **Acceptance Criteria:**
-- [ ] The `svg` of a converged draft is one SVG document that names each slice and each event of the draft.
-- [ ] The `svg` of a converged draft whose views moved in the arrange step draws the arranged source: the name
-  of the moved view comes after the name of the slice that it reads from.
-- [ ] A draft that did not converge and that parses gets its `svg`.
-- [ ] A draft whose source does not parse, and a draft whose last answer holds no source, answer an empty `svg`.
+- [x] The `svg` of a converged draft is one SVG document that names each command, each view and each event of the
+  draft. The lane diagram of `emod diagram` names no slice.
+- [x] The `svg` of a converged draft whose views moved in the arrange step draws the arranged source: the moved
+  view is drawn right of the event that it subscribes to.
+- [x] A draft that did not converge and that parses gets its `svg`.
+- [x] A draft whose source does not parse, and a draft whose last answer holds no source, answer an empty `svg`.
 
 **Affected Files/Modules:**
 - `internal/desktop/ai_service.go` — the SVG of the answered source
