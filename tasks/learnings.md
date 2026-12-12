@@ -2388,3 +2388,24 @@ in this repo; append only learnings that generalise beyond the task that surface
 - Observed: task 4 — us-011-dcb-conversion
 - Learning: ai-chat.test.js, ai-panel.test.js and platform.desktop.test.js each build their own hotelStore and their own stub answers, and the panel and the platform mount the real chat and the real panel. In us-004-change-list a chat that read store.interaction failed both other suites; in us-011-dcb-conversion AIPanel.mount wrote store.addedItemsForContexts, a field of createStore, and platform.desktop.test.js needed it too. No task listed that file, so clerk fixup mark refused it as untouched and the fix needed a hand-made fixup! commit.
 - Apply when: decomposing or building a task that makes internal/frontend/desktop/ai-chat.js or ai-panel.js read or write a new field of the page store, or read a new key of an AIService answer; list platform.desktop.test.js and ai-panel.test.js in its files
+
+## slices.SortFunc is stable for 12 items or fewer, so a test that a sort keeps the order of equal items needs 13 or more
+- Type: constraint
+- Recorded: 2026-12-12
+- Observed: task 3 — us-001-semantic-review
+- Learning: slices.SortFunc runs an insertion sort, which keeps the order of equal items, on a slice of 12 items or fewer, so the leaf of us-001-semantic-review that sorted 3 findings at one position passed with SortStableFunc changed to SortFunc, and the audit raised it as a test that cannot fail. With 16 findings at one position and one finding that sorts before them, SortFunc reorders them and the leaf fails.
+- Apply when: writing or reviewing a test that a sort keeps the order of equal items (slices.SortStableFunc, sort.SliceStable, sort.Stable), or closing a mutant that swaps a stable sort for an unstable one
+
+## A folded test that calls a helper of a later task replays clean and leaves its target commit uncompilable
+- Type: recurring-finding
+- Recorded: 2026-12-12
+- Observed: task 3 — us-001-semantic-review
+- Learning: In us-001-semantic-review an audit fix rewrote a leaf of task 3 with the test helpers findingText, answerOf and summaries, which task 4 added to the same test file. clerk fixup replay folded it with no conflict, because no hunk touched the lines of the helpers, and the task 3 commit then failed to compile. Write a fix for an earlier task with only the names that exist at its commit, and after each replay run the package tests at each task commit in a detached scratch worktree.
+- Apply when: folding an audit fix into an earlier task commit when the fix uses a test helper, a fixture, a constant or a type that a later task added, or reading a clean clerk fixup replay as proof that each task commit builds
+
+## internal/ai/review and internal/ai/edit each walk every declaration of a model, so a third consumer lifts one walk into internal/query
+- Type: constraint
+- Recorded: 2026-12-12
+- Observed: task 2 — us-001-semantic-review
+- Learning: The private declarations of internal/ai/review/element.go and the private elements of internal/ai/edit/changes.go walk the same ten kinds, both homes of a slice, the event of a translation and both homes of an invariant, each with its context, aggregate and slice. The final pass of the audit of us-001-semantic-review raised the copy, and the boundaries of its breakdown kept internal/ai/edit and internal/query unchanged. query.Kind has no aggregate, slice or spec kind, so the lift also adds those kinds to internal/query.
+- Apply when: decomposing a story that finds or lists every declaration of a model with its context, aggregate and slice, such as the mark of a review finding on the diagram or the move of a finding in the LSP, or adding a kind or a home of a declaration to the DSL
