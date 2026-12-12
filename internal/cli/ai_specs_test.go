@@ -715,6 +715,78 @@ func TestAISpecs(t *testing.T) {
 		})
 	})
 
+	t.Run("format", func(t *testing.T) {
+		t.Run("emod ai specs --format yaml exits 1 with the message of the other commands that take --format on stderr, prints nothing on stdout and sends no request", func(t *testing.T) {
+			gateway := withAnthropicGateway(t, workedExampleAnswer)
+			path := writeTemp(t, "library.emod", test.SpecGapLibraryLending)
+
+			var err error
+			var stdout string
+			stderr := captureStderr(t, func() {
+				stdout = captureStdout(t, func() {
+					err = runCommandLine(t, "emod", "ai", "specs", path, "--format", "yaml")
+				})
+			})
+
+			requireExitCode(t, 1, err)
+			require.Equal(t, "unsupported format \"yaml\"; supported formats: text, json\n", stderr)
+			require.Empty(t, stdout)
+			require.Empty(t, gateway.bodies)
+		})
+
+		t.Run("emod ai specs --format yaml with no AI configured exits 1 and prints neither the setup steps nor a document", func(t *testing.T) {
+			withoutAISettings(t)
+			path := writeTemp(t, "library.emod", test.SpecGapLibraryLending)
+
+			var err error
+			var stdout string
+			stderr := captureStderr(t, func() {
+				stdout = captureStdout(t, func() {
+					err = runCommandLine(t, "emod", "ai", "specs", path, "--format", "yaml")
+				})
+			})
+
+			requireExitCode(t, 1, err)
+			require.Equal(t, "unsupported format \"yaml\"; supported formats: text, json\n", stderr)
+			require.Empty(t, stdout)
+		})
+
+		t.Run("a format other than text or json returns ErrUnsupportedFormat, prints nothing and connects to no model", func(t *testing.T) {
+			path := writeTemp(t, "library.emod", test.SpecGapLibraryLending)
+			connected := false
+			connect := func(context.Context, config.Config) (llm.Model, error) {
+				connected = true
+				return llm.NewFake(usedAnswer(workedExampleAnswer, 10, 5)), nil
+			}
+
+			var err error
+			stdout := captureStdout(t, func() {
+				err = cli.RunAISpecs(context.Background(), path, nil, 3, configLoader(configured, nil), connect, cli.WithFormat("yaml"))
+			})
+
+			require.ErrorIs(t, err, cli.ErrUnsupportedFormat)
+			require.Empty(t, stdout)
+			require.False(t, connected)
+		})
+
+		t.Run("--format text prints the lines that a run with no --format prints", func(t *testing.T) {
+			path := writeTemp(t, "library.emod", test.SpecGapLibraryLending)
+			answers := func() *llm.Fake {
+				return llm.NewFake(usedAnswer(firstGapOnlyAnswer, 1000, 200), usedAnswer(workedExampleAnswer, 500, 100))
+			}
+
+			plain := captureStdout(t, func() {
+				require.NoError(t, cli.RunAISpecs(context.Background(), path, nil, 3, configLoader(configured, nil), connectTo(answers())))
+			})
+			text := captureStdout(t, func() {
+				require.NoError(t, cli.RunAISpecs(context.Background(), path, nil, 3, configLoader(configured, nil), connectTo(answers()), cli.WithFormat("text")))
+			})
+
+			require.Contains(t, plain, `slice "Borrow a Copy": 3 gaps`)
+			require.Equal(t, plain, text)
+		})
+	})
+
 	t.Run("progress", func(t *testing.T) {
 		t.Run("prints the line of the slice and then the line of its attempt for the answer of the worked example", func(t *testing.T) {
 			path := writeTemp(t, "library.emod", test.SpecGapLibraryLending)
@@ -1514,7 +1586,7 @@ func TestAISpecs(t *testing.T) {
 			require.NotContains(t, words(introduction), "Two commands")
 		})
 
-		t.Run("the flag table of the section of emod ai specs has a row for each flag that the command declares, and the section gives its exit codes with --apply on a file that is not formatted or that changed", func(t *testing.T) {
+		t.Run("the flag table of the section of emod ai specs has a row for each flag that the command declares, and the section gives its exit codes with --apply on a file that is not formatted or that changed, and with a --format other than text or json", func(t *testing.T) {
 			section := docSection(t, readFile(t, aiPage), "## Suggest specs", "## Set up AI in the desktop app")
 
 			flags := aiSpecsFlags(t)
@@ -1525,6 +1597,7 @@ func TestAISpecs(t *testing.T) {
 			require.Regexp(t, `(?m)^\| 0 \| Each slice with a gap converges, the model has no gap, or AI is not configured \|$`, section)
 			require.Regexp(t, `(?m)^\| 1 \| .*does not converge.*does not parse.*`+"`--slice`"+`.* \|$`, section)
 			require.Regexp(t, `(?m)^\| 1 \| .*`+"`--apply`"+` gets a file that is not formatted, that changed after emod read it.* \|$`, section)
+			require.Regexp(t, `(?m)^\| 1 \| .*`+"`--format` names a format other than `text` or `json`"+`.* \|$`, section)
 		})
 
 		t.Run("the paragraph of --apply in the section of emod ai specs says once each that it needs a formatted file, makes its own calls, adds only spec blocks, writes nothing on a changed file, and which findings the first specs of a model cause", func(t *testing.T) {
@@ -1650,6 +1723,64 @@ func TestAISpecs(t *testing.T) {
 			require.Equal(t, 1, strings.Count(sent, "From the other slices, it holds no declaration of the view that an automation reads"),
 				"the paragraph of emod ai specs must say once that a call sends no declaration of the view that an automation reads from another slice")
 		})
+
+		t.Run("the subsection on JSON says that stdout holds the document and nothing else, and names each key of the document and of a slice result in a table of its own", func(t *testing.T) {
+			subsection := jsonSubsection(t)
+
+			require.Contains(t, words(subsection), "Stdout holds the document and nothing else.")
+			requireKeyRows(t, keyTable(t, subsection, "The document has these keys:"), "configured", "notice", "slices", "source", "diff", "usage", "written", "error")
+			requireKeyRows(t, keyTable(t, subsection, "Each slice result has these keys:"), "name", "gaps", "specs", "converged", "attempts", "diagnostics", "usage")
+			requireKeyRows(t, keyTable(t, subsection, "Each spec record has these keys:"), "spec", "source")
+		})
+
+		t.Run("the subsection on JSON names each key of a gap in a table of its own, and the kinds of gap that hold each element", func(t *testing.T) {
+			gapKeys := keyTable(t, jsonSubsection(t), "Each gap has these keys:")
+
+			requireKeyRows(t, gapKeys, "kind", "slice", "context", "aggregate", "command", "invariants", "event", "outcome_events", "view", "automation", "on_event", "boundary", "findings")
+			for _, kind := range []string{"rejection-without-spec", "invariant-never-exercised", "no-rejection-path", "outcome-without-spec", "view-without-spec", "automation-without-spec"} {
+				require.Contains(t, gapKeys, "`"+kind+"`")
+			}
+		})
+
+		t.Run("the subsection says once what the lines of the diagnostics count and how a script matches them, what a failed model call gives, and that the exit codes are those of the text output", func(t *testing.T) {
+			subsection := words(jsonSubsection(t))
+
+			for _, token := range []string{
+				"with the specs of the last attempt added",
+				"matches a diagnostic by its `rule` and its `message`",
+				"`error` holds the message of the error",
+				"`written` as `true`",
+				"The exit codes are the exit codes of the text output",
+			} {
+				require.Equal(t, 1, strings.Count(subsection, token), "the subsection must say once: %s", token)
+			}
+		})
+
+		t.Run("the spec record in the subsection is the first spec record of the document of the worked example", func(t *testing.T) {
+			path := writeTemp(t, "library.emod", test.SpecGapLibraryLending)
+			stdout := captureStdout(t, func() {
+				require.NoError(t, cli.RunAISpecs(context.Background(), path, nil, 3, configLoader(configured, nil), connectTo(llm.NewFake(usedAnswer(workedExampleAnswer, 500, 100))), cli.WithFormat("json")))
+			})
+			example := regexp.MustCompile("(?s)has this spec record:\n\n```json\n(.*?)\n```").FindStringSubmatch(jsonSubsection(t))
+			require.Len(t, example, 2, "the subsection must show a spec record in a json block")
+
+			var shown map[string]any
+			require.NoError(t, json.Unmarshal([]byte(example[1]), &shown))
+			require.Equal(t, specRecordsOf(t, listOf(t, requireOneDocument(t, stdout)["slices"])[0])[0], shown)
+		})
+
+		t.Run("the document of a model with no gap in the subsection is the document that emod ai specs prints for such a model", func(t *testing.T) {
+			path := writeTemp(t, "billing.emod", billingWithNoGap(t))
+			stdout := captureStdout(t, func() {
+				require.NoError(t, cli.RunAISpecs(context.Background(), path, nil, 3, configLoader(configured, nil), connectTo(llm.NewFake()), cli.WithFormat("json")))
+			})
+			example := regexp.MustCompile("(?s)A model with no gap gets no call.*?```json\n(.*?)\n```").FindStringSubmatch(jsonSubsection(t))
+			require.Len(t, example, 2, "the subsection must show the document of a model with no gap in a json block")
+
+			var shown map[string]any
+			require.NoError(t, json.Unmarshal([]byte(example[1]), &shown))
+			require.Equal(t, requireOneDocument(t, stdout), shown)
+		})
 	})
 
 	t.Run("notice", func(t *testing.T) {
@@ -1677,7 +1808,7 @@ func TestAISpecs(t *testing.T) {
 	})
 
 	t.Run("help", func(t *testing.T) {
-		t.Run("emod ai specs --help lists --slice, --attempts with its default, --effort and --apply", func(t *testing.T) {
+		t.Run("emod ai specs --help lists --slice, --attempts with its default, --effort, --apply and --format with its default", func(t *testing.T) {
 			var err error
 			stdout := captureStdout(t, func() {
 				err = runCommandLine(t, "emod", "ai", "specs", "--help")
@@ -1690,6 +1821,7 @@ func TestAISpecs(t *testing.T) {
 			require.Regexp(t, `(?m)^[ \t]+--attempts int[ \t]+The most attempts for each slice \(default: 3\)$`, stdout)
 			require.Regexp(t, `(?m)^[ \t]+--effort string[ \t]+Effort level of the calls: .*wins over --ai-effort`, stdout)
 			require.Regexp(t, `(?m)^[ \t]+--apply[ \t]+Write the suggestions of each slice that converges into the file; the file must be formatted`, stdout)
+			require.Regexp(t, `(?m)^[ \t]+--format string[ \t]+Output format \(text\|json\) \(default: "text"\)$`, stdout)
 		})
 
 		t.Run("emod ai --help lists specs as a command of ai", func(t *testing.T) {
