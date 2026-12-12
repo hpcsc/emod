@@ -109,7 +109,11 @@ func RunAISpecs(ctx context.Context, path string, slices []string, attempts int,
 	}
 
 	if asJSON {
-		if printErr := printSpecsDocument(specsDocumentOf(result, notice)); printErr != nil {
+		document, documentErr := specsDocumentOf(result, notice)
+		if documentErr != nil {
+			return documentErr
+		}
+		if printErr := printSpecsDocument(document); printErr != nil {
 			return printErr
 		}
 	} else {

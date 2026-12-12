@@ -2,10 +2,13 @@ package cli
 
 import (
 	"encoding/json"
+	"fmt"
 	"os"
 
 	"github.com/hpcsc/emod/internal/ai/suggest"
 	"github.com/hpcsc/emod/internal/diagnostic"
+	"github.com/hpcsc/emod/internal/export"
+	"github.com/hpcsc/emod/internal/formatter"
 	"github.com/hpcsc/emod/internal/llm"
 	"github.com/hpcsc/emod/internal/specs"
 )
@@ -19,7 +22,7 @@ type specsDocument struct {
 	Usage      usageRecord         `json:"usage"`
 }
 
-func specsDocumentOf(result suggest.Result, notice string) specsDocument {
+func specsDocumentOf(result suggest.Result, notice string) (specsDocument, error) {
 	document := specsDocument{
 		Configured: true,
 		Notice:     notice,
@@ -29,21 +32,26 @@ func specsDocumentOf(result suggest.Result, notice string) specsDocument {
 		Usage:      usageRecordOf(result.Usage),
 	}
 	for _, slice := range result.Slices {
-		document.Slices = append(document.Slices, sliceResultRecordOf(slice))
+		record, err := sliceResultRecordOf(slice)
+		if err != nil {
+			return specsDocument{}, err
+		}
+		document.Slices = append(document.Slices, record)
 	}
 
-	return document
+	return document, nil
 }
 
 type sliceResultRecord struct {
-	Name      string      `json:"name"`
-	Gaps      []gapRecord `json:"gaps"`
-	Converged bool        `json:"converged"`
-	Attempts  int         `json:"attempts"`
-	Usage     usageRecord `json:"usage"`
+	Name      string       `json:"name"`
+	Gaps      []gapRecord  `json:"gaps"`
+	Specs     []specRecord `json:"specs"`
+	Converged bool         `json:"converged"`
+	Attempts  int          `json:"attempts"`
+	Usage     usageRecord  `json:"usage"`
 }
 
-func sliceResultRecordOf(slice suggest.SliceResult) sliceResultRecord {
+func sliceResultRecordOf(slice suggest.SliceResult) (sliceResultRecord, error) {
 	record := sliceResultRecord{
 		Name:      slice.Name,
 		Converged: slice.Converged,
@@ -53,8 +61,15 @@ func sliceResultRecordOf(slice suggest.SliceResult) sliceResultRecord {
 	for _, gap := range slice.Gaps {
 		record.Gaps = append(record.Gaps, gapRecordOf(gap))
 	}
+	for _, spec := range slice.Specs {
+		data, err := export.ExportSpecJSON(spec)
+		if err != nil {
+			return sliceResultRecord{}, fmt.Errorf("spec %q of slice %q: %w", spec.Name, slice.Name, err)
+		}
+		record.Specs = append(record.Specs, specRecord{Spec: data, Source: formatter.FormatSpec(spec)})
+	}
 
-	return record
+	return record, nil
 }
 
 type gapRecord struct {
@@ -110,6 +125,11 @@ func gapRecordOf(gap specs.Gap) gapRecord {
 	}
 
 	return record
+}
+
+type specRecord struct {
+	Spec   json.RawMessage `json:"spec"`
+	Source string          `json:"source"`
 }
 
 type usageRecord struct {

@@ -363,16 +363,16 @@ of the AI guide names the keys of a spec record, says that `spec` is the object 
 `emod export --format json`, and shows the record of one spec of the worked example.
 
 **Acceptance Criteria:**
-- [ ] For the run of the worked example, `specs` of "Borrow a Copy" holds three records in the order of the answer;
+- [x] For the run of the worked example, `specs` of "Borrow a Copy" holds three records in the order of the answer;
   the `spec` of "refuses a copy already on loan" is the object written out in the test, and its `source` is its block
   of `workedExampleBlocks` at column 0.
-- [ ] On the two-slice model of `withGapInReserveACopy` with answers that make both slices converge, one run with text
+- [x] On the two-slice model of `withGapInReserveACopy` with answers that make both slices converge, one run with text
   and one with JSON, each with its own `llm.Fake` and the same answers: the slice results have the names and the
   numbers of gaps of the lines `slice "<name>": <n> gaps` of the text output, in the same order; the `source` of each
   spec, each line indented as in the diff and marked as added, gives the added lines of the text output that are not
   blank; the number of spec records is the number of the line of suggestions; and the text output holds the `diff` of
   the document unchanged.
-- [ ] The record of a spec in the subsection, decoded, equals the first spec record of the document of the worked
+- [x] The record of a spec in the subsection, decoded, equals the first spec record of the document of the worked
   example.
 
 **Affected Files/Modules:**

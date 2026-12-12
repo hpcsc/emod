@@ -6,6 +6,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"fmt"
 	"io/fs"
 	"os"
 	"regexp"
@@ -126,6 +127,41 @@ func requireKeyRows(t *testing.T, table string, keys ...string) {
 		require.Regexp(t, "(?m)^\\| `"+regexp.QuoteMeta(key)+"` \\| ", table, "the table must have a row for %s", key)
 	}
 }
+
+func blocksAtColumnZero(t *testing.T, blocks, indent string) []string {
+	t.Helper()
+
+	var sources []string
+	for _, block := range strings.Split(strings.Trim(blocks, "\n"), "\n\n") {
+		var source strings.Builder
+		for _, line := range strings.Split(block, "\n") {
+			unindented, found := strings.CutPrefix(line, indent)
+			require.True(t, found, "the line %q must start with the indent of the slice", line)
+			source.WriteString(unindented + "\n")
+		}
+		sources = append(sources, source.String())
+	}
+
+	return sources
+}
+
+func specRecordsOf(t *testing.T, sliceResult any) []map[string]any {
+	t.Helper()
+
+	var records []map[string]any
+	for _, record := range listOf(t, only(t, sliceResult, "specs")["specs"]) {
+		records = append(records, only(t, record, "spec", "source"))
+	}
+
+	return records
+}
+
+const refusesACopyAlreadyOnLoanSpec = `{
+  "name": "refuses a copy already on loan",
+  "given": [{"name": "CopyBorrowed", "payload": [{"name": "memberId", "value": "M-2207"}, {"name": "copyId", "value": "C-93204"}]}],
+  "when": {"name": "BorrowCopy", "payload": [{"name": "memberId", "value": "M-1042"}, {"name": "copyId", "value": "C-93204"}, {"name": "dueOn", "value": "2026-12-04"}]},
+  "then": {"rejected": "OneLoanPerCopy"}
+}`
 
 func testAISpecsJSON(t *testing.T) {
 	configured := config.Config{Provider: "anthropic", Model: "claude-opus-4-8", CheapModel: "claude-haiku-4-5", Effort: llm.EffortMedium, APIKey: "test-api-key", APIKeySource: "EMOD_AI_API_KEY"}
@@ -315,7 +351,7 @@ func testAISpecsJSON(t *testing.T) {
 
 			slices := sliceResultsOf(t, stdout)
 			require.Len(t, slices, 1)
-			require.Equal(t, []string{"name", "gaps", "converged", "attempts", "usage"}, keysOf(t, slices[0]))
+			require.Equal(t, []string{"name", "gaps", "specs", "converged", "attempts", "usage"}, keysOf(t, slices[0]))
 		})
 
 		t.Run("a model of the openai provider puts the notice of the tested tier that emod ai prints into notice, after configured", func(t *testing.T) {
@@ -514,6 +550,102 @@ func testAISpecsJSON(t *testing.T) {
 		})
 	})
 
+	t.Run("specs", func(t *testing.T) {
+		t.Run("the slice result of the worked example holds a record for each spec of the answer, in its order, with the spec as data and its block as source", func(t *testing.T) {
+			path := writeTemp(t, "library.emod", test.SpecGapLibraryLending)
+			model := llm.NewFake(usedAnswer(workedExampleAnswer, 500, 100))
+
+			stdout := captureStdout(t, func() {
+				require.NoError(t, cli.RunAISpecs(context.Background(), path, nil, 3, configLoader(configured, nil), connectTo(model), asJSON))
+			})
+
+			slices := listOf(t, requireOneDocument(t, stdout)["slices"])
+			require.Len(t, slices, 1)
+			records := specRecordsOf(t, slices[0])
+			var names, sources []any
+			for _, record := range records {
+				names = append(names, only(t, record["spec"], "name")["name"])
+				sources = append(sources, record["source"])
+			}
+			require.Equal(t, []any{"refuses a copy already on loan", "refuses a sixth copy to one member", "collects a copy the member reserved"}, names)
+			var want []any
+			for _, source := range blocksAtColumnZero(t, workedExampleBlocks, "      ") {
+				want = append(want, source)
+			}
+			require.Equal(t, want, sources)
+			var spec map[string]any
+			require.NoError(t, json.Unmarshal([]byte(refusesACopyAlreadyOnLoanSpec), &spec))
+			require.Equal(t, spec, records[0]["spec"])
+			var sliceResult struct {
+				Specs []json.RawMessage `json:"specs"`
+			}
+			require.NoError(t, json.Unmarshal(sliceResultsOf(t, stdout)[0], &sliceResult))
+			require.Equal(t, []string{"spec", "source"}, keysOf(t, sliceResult.Specs[0]))
+		})
+
+		t.Run("for the same answers on two slices, the JSON and the text output hold the same slices, the same number of gaps, the same specs and the same diff", func(t *testing.T) {
+			answers := func() *llm.Fake {
+				return llm.NewFake(usedAnswer(workedExampleAnswer, 500, 100), usedAnswer(reserveACopyAnswer, 40, 9))
+			}
+			path := writeTemp(t, "library.emod", withGapInReserveACopy(t))
+
+			text := captureStdout(t, func() {
+				require.NoError(t, cli.RunAISpecs(context.Background(), path, nil, 3, configLoader(configured, nil), connectTo(answers())))
+			})
+			stdout := captureStdout(t, func() {
+				require.NoError(t, cli.RunAISpecs(context.Background(), path, nil, 3, configLoader(configured, nil), connectTo(answers()), asJSON))
+			})
+
+			document := requireOneDocument(t, stdout)
+			var sliceLines, sliceCounts, addedSourceLines []string
+			records := 0
+			for _, slice := range listOf(t, document["slices"]) {
+				sliceCounts = append(sliceCounts, fmt.Sprintf("%v %d", only(t, slice, "name")["name"], len(listOf(t, only(t, slice, "gaps")["gaps"]))))
+				for _, record := range specRecordsOf(t, slice) {
+					records++
+					source, ok := record["source"].(string)
+					require.True(t, ok)
+					for _, line := range strings.Split(strings.TrimSuffix(source, "\n"), "\n") {
+						addedSourceLines = append(addedSourceLines, "+      "+line)
+					}
+				}
+			}
+			for _, match := range regexp.MustCompile(`(?m)^slice "(.*)": (\d+) gaps?$`).FindAllStringSubmatch(text, -1) {
+				sliceLines = append(sliceLines, match[1]+" "+match[2])
+			}
+			var addedTextLines []string
+			for _, line := range linesWithPrefix(text, "+") {
+				if line != "+" {
+					addedTextLines = append(addedTextLines, line)
+				}
+			}
+			require.Equal(t, []string{"Borrow a Copy 3", "Reserve a Copy 1"}, sliceLines)
+			require.Equal(t, sliceLines, sliceCounts)
+			require.ElementsMatch(t, addedTextLines, addedSourceLines, "the diff can show the closing brace of an earlier block as the added one")
+			require.Contains(t, text, fmt.Sprintf("\n%d suggestions.\n", records))
+			diff, ok := document["diff"].(string)
+			require.True(t, ok)
+			require.NotEmpty(t, diff)
+			require.Contains(t, text, diff)
+		})
+
+		t.Run("a suggestion with the payload number 0e5 holds the number as the answer writes it, in its spec and in its source", func(t *testing.T) {
+			path := writeTemp(t, "billing.emod", test.BillingPayments)
+			answer := `{"specs": [{"gap": 1, "name": "takes a payment", "given": [],
+  "when": {"name": "TakePayment", "payload": {"amount": 0e5}},
+  "then": {"events": [{"name": "PaymentTaken", "payload": {"amount": 0e5}}]}}]}`
+
+			stdout := captureStdout(t, func() {
+				require.NoError(t, cli.RunAISpecs(context.Background(), path, nil, 1, configLoader(configured, nil), connectTo(llm.NewFake(usedAnswer(answer, 10, 5))), asJSON))
+			})
+
+			records := specRecordsOf(t, listOf(t, requireOneDocument(t, stdout)["slices"])[0])
+			require.Len(t, records, 1)
+			require.Equal(t, "spec \"takes a payment\" {\n  when = TakePayment({ amount = 0e5 })\n  then = [PaymentTaken({ amount = 0e5 })]\n}\n", records[0]["source"])
+			require.Contains(t, stdout, `"when":{"name":"TakePayment","payload":[{"name":"amount","value":0e5}]}`)
+		})
+	})
+
 	t.Run("help", func(t *testing.T) {
 		t.Run("emod ai specs --help lists --format with its default text", func(t *testing.T) {
 			var err error
@@ -538,7 +670,8 @@ func testAISpecsJSON(t *testing.T) {
 
 			require.Contains(t, words(subsection), "Stdout holds the document and nothing else.")
 			requireKeyRows(t, keyTable(t, subsection, "The document has these keys:"), "configured", "notice", "slices", "source", "diff", "usage")
-			requireKeyRows(t, keyTable(t, subsection, "Each slice result has these keys:"), "name", "gaps", "converged", "attempts", "usage")
+			requireKeyRows(t, keyTable(t, subsection, "Each slice result has these keys:"), "name", "gaps", "specs", "converged", "attempts", "usage")
+			requireKeyRows(t, keyTable(t, subsection, "Each spec record has these keys:"), "spec", "source")
 		})
 
 		t.Run("the subsection on JSON names each key of a gap in a table of its own, and the kinds of gap that hold each element", func(t *testing.T) {
@@ -548,6 +681,19 @@ func testAISpecsJSON(t *testing.T) {
 			for _, kind := range []string{"rejection-without-spec", "invariant-never-exercised", "no-rejection-path", "outcome-without-spec", "view-without-spec", "automation-without-spec"} {
 				require.Contains(t, gapKeys, "`"+kind+"`")
 			}
+		})
+
+		t.Run("the spec record in the subsection is the first spec record of the document of the worked example", func(t *testing.T) {
+			path := writeTemp(t, "library.emod", test.SpecGapLibraryLending)
+			stdout := captureStdout(t, func() {
+				require.NoError(t, cli.RunAISpecs(context.Background(), path, nil, 3, configLoader(configured, nil), connectTo(llm.NewFake(usedAnswer(workedExampleAnswer, 500, 100))), asJSON))
+			})
+			example := regexp.MustCompile("(?s)has this spec record:\n\n```json\n(.*?)\n```").FindStringSubmatch(jsonSubsection(t))
+			require.Len(t, example, 2, "the subsection must show a spec record in a json block")
+
+			var shown map[string]any
+			require.NoError(t, json.Unmarshal([]byte(example[1]), &shown))
+			require.Equal(t, specRecordsOf(t, listOf(t, requireOneDocument(t, stdout)["slices"])[0])[0], shown)
 		})
 
 		t.Run("the document of a model with no gap in the subsection is the document that emod ai specs prints for such a model", func(t *testing.T) {

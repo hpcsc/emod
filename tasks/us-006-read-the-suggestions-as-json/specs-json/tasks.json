@@ -110,7 +110,7 @@
     },
     {
       "n": 5,
-      "done": false,
+      "done": true,
       "title": "Give each slice result of the document its suggested specs as data and as emod source",
       "language": "Go",
       "testable": true,

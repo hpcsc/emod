@@ -389,6 +389,7 @@ Each slice result has these keys:
 | --- | --- |
 | `name` | The name of the slice |
 | `gaps` | The gaps of the slice, in the order that the call numbers them |
+| `specs` | A spec record for each suggestion of the slice, in the order of the answer |
 | `converged` | `true` when a suggestion closes each gap of the slice and adds no diagnostic |
 | `attempts` | The number of attempts for the slice |
 | `usage` | The tokens of the calls for the slice, in `input_tokens` and `output_tokens` |
@@ -410,6 +411,42 @@ Each gap has these keys:
 | `on_event` | The `on` event of the automation, which the spec names in `when`. An automation on an `every` schedule has no `on` event, so its gap has no `on_event`. |
 | `boundary` | The events that the `given` of the spec can name |
 | `findings` | The findings that the gap closes, as the records of `emod lint --format json`. An empty list for a gap that no lint rule reports, such as a view gap or an automation gap. |
+
+Each spec record has these keys:
+
+| Key | Value |
+| --- | --- |
+| `spec` | The spec as data: the object that `emod export --format json` writes for a spec, with `name`, `given`, `when` and `then`. A suggestion has no position, so the object has no position key. |
+| `source` | The `spec` block as `emod fmt` writes it, at column 0 |
+
+The first suggestion of the [example](#suggest-specs) has this spec record:
+
+```json
+{
+  "spec": {
+    "name": "refuses a copy already on loan",
+    "given": [
+      {
+        "name": "CopyBorrowed",
+        "payload": [
+          {"name": "memberId", "value": "M-2207"},
+          {"name": "copyId", "value": "C-93204"}
+        ]
+      }
+    ],
+    "when": {
+      "name": "BorrowCopy",
+      "payload": [
+        {"name": "memberId", "value": "M-1042"},
+        {"name": "copyId", "value": "C-93204"},
+        {"name": "dueOn", "value": "2026-12-04"}
+      ]
+    },
+    "then": {"rejected": "OneLoanPerCopy"}
+  },
+  "source": "spec \"refuses a copy already on loan\" {\n  given = [CopyBorrowed({ memberId = \"M-2207\", copyId = \"C-93204\" })]\n  when  = BorrowCopy({ memberId = \"M-1042\", copyId = \"C-93204\", dueOn = \"2026-12-04\" })\n  then  = rejected(OneLoanPerCopy)\n}\n"
+}
+```
 
 With no AI configured, the document holds `configured` as `false` and `setup`, the setup steps that
 `emod ai` prints, and the exit code is 0:
