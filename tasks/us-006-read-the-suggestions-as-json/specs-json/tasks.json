@@ -65,7 +65,7 @@
     },
     {
       "n": 3,
-      "done": false,
+      "done": true,
       "title": "Write one spec block as emod fmt writes it",
       "language": "Go",
       "testable": true,

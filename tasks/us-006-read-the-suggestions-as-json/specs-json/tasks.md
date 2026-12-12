@@ -276,14 +276,14 @@ writes for the spec inside its slice, with its comments above it and the alignme
 with a line break. It writes no version header. `formatter.Format` writes the same bytes as before.
 
 **Acceptance Criteria:**
-- [ ] For a spec built in the test with two `given` events with payloads, a `when` with a payload and a `then` of each
+- [x] For a spec built in the test with two `given` events with payloads, a `when` with a payload and a `then` of each
   form (a list of events, `rejected(...)`, `view(...)`, `command(...)`), `FormatSpec` gives the block written out in
   the test.
-- [ ] A spec with no `given` and no `when` gives a block with its `then` line only.
-- [ ] For each spec of a fixture with specs in an aggregate slice and in a slice of a context, the lines of
+- [x] A spec with no `given` and no `when` gives a block with its `then` line only.
+- [x] For each spec of a fixture with specs in an aggregate slice and in a slice of a context, the lines of
   `FormatSpec`, each indented as the `spec` line of that spec in `Format` of the model, are the lines that `Format`
   writes for that spec, its comments included.
-- [ ] The leaves of `TestFormatHCL` that exist pass unchanged.
+- [x] The leaves of `TestFormatHCL` that exist pass unchanged.
 
 **Affected Files/Modules:**
 - `internal/formatter/formatter.go` — `FormatSpec`

@@ -5,6 +5,7 @@ package formatter_test
 import (
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 
@@ -62,6 +63,79 @@ func TestFormatHCL(t *testing.T) {
 			model := test.SpecGapLibraryLendingModel(t)
 
 			require.Equal(t, test.SpecGapLibraryLending, formatter.Format(model))
+		})
+
+		t.Run("one spec is written at column 0 with its entries lined up on the =, for each form of then", func(t *testing.T) {
+			given := []*ast.SpecElement{
+				{Name: "CopyReserved", Payload: []*ast.PayloadField{
+					{Name: "reservationId", Value: "R-7", Kind: ast.StringLiteral},
+					{Name: "position", Value: "2", Kind: ast.IntegerLiteral},
+				}},
+				{Name: "FeeCharged", Payload: []*ast.PayloadField{
+					{Name: "amount", Value: "12.50", Kind: ast.DecimalLiteral},
+					{Name: "waived", Value: "false", Kind: ast.BooleanLiteral},
+				}},
+			}
+			when := &ast.SpecElement{Name: "BorrowCopy", Payload: []*ast.PayloadField{{Name: "memberId", Value: "M-1042", Kind: ast.StringLiteral}}}
+			for _, tc := range []struct {
+				name string
+				then ast.ThenClause
+				want string
+			}{
+				{name: "a list of events", then: &ast.ThenEvents{Events: []*ast.SpecElement{
+					{Name: "CopyBorrowed", Payload: []*ast.PayloadField{{Name: "memberId", Value: "M-1042", Kind: ast.StringLiteral}}},
+					{Name: "ReservationCollected"},
+				}}, want: "  then  = [CopyBorrowed({ memberId = \"M-1042\" }), ReservationCollected]\n"},
+				{name: "a rejection", then: &ast.ThenRejected{InvariantName: "OneLoanPerCopy"}, want: "  then  = rejected(OneLoanPerCopy)\n"},
+				{name: "a view", then: &ast.ThenView{ViewName: "MemberLoansView"}, want: "  then  = view(MemberLoansView)\n"},
+				{name: "a command", then: &ast.ThenCommand{CommandName: "RemindMember"}, want: "  then  = command(RemindMember)\n"},
+			} {
+				t.Run(tc.name, func(t *testing.T) {
+					spec := &ast.Spec{Name: "collects a reserved copy", Given: given, When: when, Then: tc.then}
+
+					require.Equal(t, `spec "collects a reserved copy" {
+  given = [CopyReserved({ reservationId = "R-7", position = 2 }), FeeCharged({ amount = 12.50, waived = false })]
+  when  = BorrowCopy({ memberId = "M-1042" })
+`+tc.want+"}\n", formatter.FormatSpec(spec))
+				})
+			}
+		})
+
+		t.Run("a spec with no given and no when is written with its then line only", func(t *testing.T) {
+			spec := &ast.Spec{Name: "shows the free desks", Then: &ast.ThenView{ViewName: "DeskOccupancyView"}}
+
+			require.Equal(t, "spec \"shows the free desks\" {\n  then = view(DeskOccupancyView)\n}\n", formatter.FormatSpec(spec))
+		})
+
+		t.Run("each spec of a model, indented as Format indents it, is the text that Format writes for it, its comments included", func(t *testing.T) {
+			model := test.SlicePatternLibraryLendingModel(t)
+			aggregateSlices := model.Contexts[0].Aggregates[0].Slices
+			contextSlices := model.Contexts[1].Slices
+			aggregateSlices[0].Specs[1].Comments = []*ast.Comment{{Text: "# a copy on loan stays with its member"}, {Text: "# until it comes back"}}
+			contextSlices[1].Specs[0].Comments = []*ast.Comment{{Text: "# a free desk"}}
+			written := formatter.Format(model)
+
+			counted := map[string]int{}
+			for home, slices := range map[string][]*ast.Slice{"aggregate": aggregateSlices, "context": contextSlices} {
+				for _, slice := range slices {
+					for _, spec := range slice.Specs {
+						opening := regexp.MustCompile(`(?m)^( +)spec "` + regexp.QuoteMeta(spec.Name) + `" \{$`).FindStringSubmatch(written)
+						require.Len(t, opening, 2, "Format must write the spec %q", spec.Name)
+						var indented strings.Builder
+						for _, line := range strings.SplitAfter(formatter.FormatSpec(spec), "\n") {
+							if line != "" {
+								indented.WriteString(opening[1] + line)
+							}
+						}
+
+						require.Contains(t, indented.String(), opening[0]+"\n")
+						require.Contains(t, written, "\n\n"+indented.String(), "the spec %q must follow a blank line, its comments included", spec.Name)
+						counted[home]++
+					}
+				}
+			}
+			require.Positive(t, counted["aggregate"])
+			require.Positive(t, counted["context"])
 		})
 	})
 

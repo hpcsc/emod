@@ -40,6 +40,14 @@ func Format(model *ast.Model) string {
 	return indentHeredocs(string(hclwrite.Format(file.Bytes())))
 }
 
+func FormatSpec(spec *ast.Spec) string {
+	file := hclwrite.NewEmptyFile()
+	writeComments(file.Body(), spec.Comments)
+	writeSpec(file.Body().AppendNewBlock("spec", []string{spec.Name}).Body(), spec)
+
+	return string(hclwrite.Format(file.Bytes()))
+}
+
 func writeContext(body *hclwrite.Body, context *ast.Context) {
 	writeText(body, "description", context.Description)
 	if context.Mode != "" {
