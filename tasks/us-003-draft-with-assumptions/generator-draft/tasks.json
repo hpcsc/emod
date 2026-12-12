@@ -54,7 +54,7 @@
     },
     {
       "n": 3,
-      "done": false,
+      "done": true,
       "title": "Report each attempt of the draft to the caller while the loop runs",
       "language": "Go",
       "testable": true,

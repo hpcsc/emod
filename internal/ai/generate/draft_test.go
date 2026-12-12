@@ -363,6 +363,60 @@ func TestDraftModel(t *testing.T) {
 		})
 	})
 
+	t.Run("progress", func(t *testing.T) {
+		type reported struct {
+			attempt       generate.Attempt
+			requestsSoFar int
+		}
+
+		t.Run("an answer that fails the check, then one that passes, report attempt 1 of 4 with its diagnostics before the second request, then attempt 2 of 4 with no diagnostic", func(t *testing.T) {
+			first := checked(t, inboundEmailWithNoReads(t), "view/never-read", "automation/missing-todo-list")
+			model := llm.NewFake(answer(fenced(inboundEmailWithNoReads(t)), 1, 1), answer(fenced(inboundEmail), 1, 1))
+			var reports []reported
+
+			_, err := generate.DraftModel(context.Background(), model, classifyEmail(),
+				generate.WithProgress(func(attempt generate.Attempt) {
+					reports = append(reports, reported{attempt: attempt, requestsSoFar: len(model.Requests())})
+				}))
+			require.NoError(t, err)
+
+			require.Equal(t, []reported{
+				{attempt: generate.Attempt{Number: 1, MaxAttempts: 4, Diagnostics: first}, requestsSoFar: 1},
+				{attempt: generate.Attempt{Number: 2, MaxAttempts: 4}, requestsSoFar: 2},
+			}, reports)
+		})
+
+		t.Run("with a limit of 2, each report names the limit 2", func(t *testing.T) {
+			first := checked(t, inboundEmailWithNoReads(t), "view/never-read", "automation/missing-todo-list")
+			second := checked(t, inboundEmailWithSpec(t), "spec/no-rejection-path", "spec/command-without-spec")
+			model := llm.NewFake(answer(fenced(inboundEmailWithNoReads(t)), 1, 1), answer(fenced(inboundEmailWithSpec(t)), 1, 1))
+			var attempts []generate.Attempt
+
+			_, err := generate.DraftModel(context.Background(), model, generate.DraftRequest{Description: description, MaxAttempts: 2},
+				generate.WithProgress(func(attempt generate.Attempt) { attempts = append(attempts, attempt) }))
+			require.NoError(t, err)
+
+			require.Equal(t, []generate.Attempt{
+				{Number: 1, MaxAttempts: 2, Diagnostics: first},
+				{Number: 2, MaxAttempts: 2, Diagnostics: second},
+			}, attempts)
+		})
+
+		t.Run("a model that answers a draft that fails the check and then fails reports attempt 1 only", func(t *testing.T) {
+			first := checked(t, inboundEmailWithNoReads(t), "view/never-read", "automation/missing-todo-list")
+			model := llm.NewFake(answer(fenced(inboundEmailWithNoReads(t)), 1, 1)).WithError(errors.New("the provider is unavailable"))
+			var attempts []generate.Attempt
+
+			_, err := generate.DraftModel(context.Background(), model, classifyEmail(),
+				generate.WithProgress(func(attempt generate.Attempt) { attempts = append(attempts, attempt) }))
+			require.Error(t, err)
+
+			require.Equal(t, []generate.Attempt{
+				{Number: 1, MaxAttempts: 4, Diagnostics: first},
+			}, attempts)
+		})
+	})
+
 	t.Run("failures", func(t *testing.T) {
 		t.Run("a model that answers a draft that fails the check and then fails gives its error and only the tokens of both calls", func(t *testing.T) {
 			unavailable := errors.New("the provider is unavailable")

@@ -27,7 +27,30 @@ type Draft struct {
 	Usage       llm.Usage
 }
 
-func DraftModel(ctx context.Context, model llm.Model, request DraftRequest) (Draft, error) {
+type Attempt struct {
+	Number      int
+	MaxAttempts int
+	Diagnostics []*diagnostic.Entry
+}
+
+type Option func(*options)
+
+type options struct {
+	progress func(Attempt)
+}
+
+func WithProgress(report func(Attempt)) Option {
+	return func(o *options) {
+		o.progress = report
+	}
+}
+
+func DraftModel(ctx context.Context, model llm.Model, request DraftRequest, opts ...Option) (Draft, error) {
+	settings := options{progress: func(Attempt) {}}
+	for _, opt := range opts {
+		opt(&settings)
+	}
+
 	effort := request.Effort
 	if effort == llm.EffortUnset {
 		effort = draftEffort
@@ -41,7 +64,9 @@ func DraftModel(ctx context.Context, model llm.Model, request DraftRequest) (Dra
 		System:   draftPrompt(),
 		Messages: []llm.Message{{Role: "user", Content: draftTurn(request)}},
 		Effort:   effort,
-	}, maxAttempts)
+	}, maxAttempts, repair.WithProgress(func(attempt repair.Attempt) {
+		settings.progress(Attempt{Number: attempt.Number, MaxAttempts: attempt.MaxAttempts, Diagnostics: attempt.Diagnostics})
+	}))
 	if err != nil {
 		return Draft{Usage: outcome.Usage}, err
 	}

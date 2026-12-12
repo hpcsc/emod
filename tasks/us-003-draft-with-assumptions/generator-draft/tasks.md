@@ -305,11 +305,11 @@ each attempt, with the number of the attempt, the limit and the diagnostics of t
 reports no attempt.
 
 **Acceptance Criteria:**
-- [ ] For the two answers of the worked example, the reports are attempt 1 of 4 with the two diagnostics of
+- [x] For the two answers of the worked example, the reports are attempt 1 of 4 with the two diagnostics of
   `view/never-read` and `automation/missing-todo-list`, reported before the second request, then attempt 2 of
   4 with no diagnostic, in one whole `require.Equal` of the reports.
-- [ ] With a limit of 2 in the request and two failing answers, each report names the limit 2.
-- [ ] A model that answers one failing draft and then fails reports attempt 1 only.
+- [x] With a limit of 2 in the request and two failing answers, each report names the limit 2.
+- [x] A model that answers one failing draft and then fails reports attempt 1 only.
 
 **Affected Files/Modules:**
 - `internal/ai/generate/draft.go` — `Attempt`, `Option`, `options` and `generate.WithProgress`, and the
