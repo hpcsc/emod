@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/require"
@@ -3121,6 +3122,152 @@ context "Lending" {
 			}, disagreements(model, []specs.Gap{gaps[0], gaps[1], moved}))
 		})
 
+		t.Run("with only its first spec, each example with a spec and two or more commands reports spec/command-without-spec", func(t *testing.T) {
+			paths, err := filepath.Glob("../../examples/*.emod")
+			require.NoError(t, err)
+			reporting := 0
+			for _, path := range paths {
+				source, err := os.ReadFile(path)
+				require.NoError(t, err)
+				model, _ := oracle.Parse(string(source), filepath.Base(path))
+				specCount, commandCount := 0, 0
+				for _, slice := range model.AllSlices() {
+					specCount += len(slice.Specs)
+					commandCount += len(slice.Commands)
+				}
+				if specCount == 0 || commandCount < 2 {
+					continue
+				}
+
+				require.NotEmpty(t, findingsOfRule(linter.Lint(withOnlyFirstSpec(model)), "spec/command-without-spec"), filepath.Base(path))
+				reporting++
+			}
+
+			require.Positive(t, reporting)
+		})
+
+		t.Run("in each example with no spec that is not written to fail, each command with an event entry, a translation event or a rejection entry in its slice is the command of a gap of that slice", func(t *testing.T) {
+			paths, err := filepath.Glob("../../examples/*.emod")
+			require.NoError(t, err)
+			checked := 0
+			for _, path := range paths {
+				if strings.HasSuffix(path, "_test.emod") {
+					continue
+				}
+				source, err := os.ReadFile(path)
+				require.NoError(t, err)
+				parsedModel, _ := oracle.Parse(string(source), filepath.Base(path))
+				model := test.WithoutSpecs(parsedModel)
+				gaps := specs.Gaps(model)
+				for _, ref := range model.SliceRefs() {
+					for _, command := range ref.Slice.Commands {
+						if !statesSomethingIn(ref.Slice, command.Name) {
+							continue
+						}
+						require.True(t, slices.ContainsFunc(gaps, func(gap specs.Gap) bool {
+							return gap.Slice == ref.Slice && gap.Command != nil && gap.Command.Name == command.Name
+						}), "%s: %s in slice %q", filepath.Base(path), command.Name, ref.Slice.Name)
+						checked++
+					}
+				}
+			}
+
+			require.Positive(t, checked)
+		})
+
+		t.Run("the check names the finding of spec/command-without-spec of a command whose gaps the gap list lacks", func(t *testing.T) {
+			model := parsed(t, returnCopyWithNoSpec, "lending.emod")
+
+			require.Empty(t, disagreements(model, specs.Gaps(model)))
+			require.Equal(t, []string{
+				`no gap holds the finding lending.emod:26: [spec/command-without-spec] command "ReturnCopy" is not exercised by any spec`,
+			}, disagreements(model, nil))
+		})
+
+		t.Run("the check names a finding of spec/command-without-spec that only a gap of another slice holds", func(t *testing.T) {
+			model := parsed(t, returnCopyWithNoSpec, "lending.emod")
+			gaps := specs.Gaps(model)
+			require.Len(t, gaps, 1)
+			moved := gaps[0]
+			moved.SliceRef = ast.SliceRef{Slice: model.Contexts[0].Aggregates[0].Slices[0], Context: moved.Context, Aggregate: moved.Aggregate}
+
+			require.Equal(t, []string{
+				`no gap holds the finding lending.emod:26: [spec/command-without-spec] command "ReturnCopy" is not exercised by any spec`,
+			}, disagreements(model, []specs.Gap{moved}))
+		})
+
+		t.Run("the check accepts the finding of spec/command-without-spec of a command with nothing in its slice that makes a gap", func(t *testing.T) {
+			model := parsed(t, `emod = 1
+
+model "Library Lending" {
+}
+
+context "Lending" {
+  aggregate "Loan" {
+    slice "Borrow Copy" {
+      command "BorrowCopy" {
+      }
+
+      spec "borrows a copy no one holds" {
+        when = BorrowCopy
+        then = [CopyBorrowed]
+      }
+    }
+
+    slice "Renew Loan" {
+      command "RenewLoan" {
+      }
+    }
+  }
+}
+`, "lending.emod")
+
+			require.Equal(t, []string{
+				`lending.emod:19: [spec/command-without-spec] command "RenewLoan" is not exercised by any spec`,
+			}, linesOf(findingsOfRule(linter.Lint(model), "spec/command-without-spec")))
+			require.Empty(t, specs.Gaps(model))
+			require.Empty(t, disagreements(model, nil))
+		})
+
+		t.Run("the check names the finding of spec/command-without-spec of a command whose only gap is an invariant gap that the gap list lacks", func(t *testing.T) {
+			model := parsed(t, `emod = 1
+
+model "Library Lending" {
+}
+
+context "Lending" {
+  aggregate "Loan" {
+    invariants {
+      OneCopyPerLoan      = "A copy is on loan to at most one member at one time"
+      FiveCopiesPerMember = "A member holds at most five copies at one time"
+    }
+
+    slice "Borrow Copy" {
+      command "BorrowCopy" {
+      }
+    }
+
+    slice "Return Copy" {
+      command "ReturnCopy" {
+      }
+
+      spec "refuses a copy that is not on loan" {
+        when = ReturnCopy
+        then = rejected(OneCopyPerLoan)
+      }
+    }
+  }
+}
+`, "lending.emod")
+
+			require.Equal(t, []specs.Kind{specs.InvariantNeverExercised}, kindsOf(specs.Gaps(model)))
+			require.Empty(t, disagreements(model, specs.Gaps(model)))
+			require.Equal(t, []string{
+				`no gap holds the finding lending.emod:10: [spec/invariant-never-exercised] invariant "FiveCopiesPerMember" in aggregate "Loan" is not referenced by any rejection`,
+				`no gap holds the finding lending.emod:14: [spec/command-without-spec] command "BorrowCopy" is not exercised by any spec`,
+			}, disagreements(model, nil))
+		})
+
 		t.Run("the check names the finding of a gap that the gap list lacks", func(t *testing.T) {
 			model := test.SpecGapLibraryLendingModel(t)
 			gaps := specs.Gaps(model)
@@ -3156,7 +3303,7 @@ func TestKind(t *testing.T) {
 	})
 }
 
-var gapRules = []string{"flow/rejection-without-spec", "spec/invariant-never-exercised", "spec/no-rejection-path", "spec/outcome-without-spec"}
+var gapRules = []string{"flow/rejection-without-spec", "spec/invariant-never-exercised", "spec/no-rejection-path", "spec/outcome-without-spec", "spec/command-without-spec"}
 
 var rejectionKinds = []specs.Kind{specs.RejectionWithoutSpec, specs.InvariantNeverExercised, specs.NoRejectionPath}
 
@@ -3198,6 +3345,7 @@ func repositoryModels(t *testing.T) []namedModel {
 			namedModel{name + " with no spec", test.WithoutSpecs(read())},
 			namedModel{name + " with no rejection spec", withoutRejectionSpecs(read())},
 			namedModel{name + " with only its rejection specs", withOnlyRejectionSpecs(read())},
+			namedModel{name + " with only its first spec", withOnlyFirstSpec(read())},
 		)
 	}
 
@@ -3325,6 +3473,20 @@ func withoutRejectionSpecs(model *ast.Model) *ast.Model {
 	return model
 }
 
+func withOnlyFirstSpec(model *ast.Model) *ast.Model {
+	kept := false
+	for _, slice := range model.AllSlices() {
+		if !kept && len(slice.Specs) > 0 {
+			slice.Specs = slice.Specs[:1]
+			kept = true
+			continue
+		}
+		slice.Specs = nil
+	}
+
+	return model
+}
+
 func withOnlyRejectionSpecs(model *ast.Model) *ast.Model {
 	for _, slice := range model.AllSlices() {
 		slice.Specs = slices.DeleteFunc(slice.Specs, func(spec *ast.Spec) bool {
@@ -3341,7 +3503,7 @@ func disagreements(model *ast.Model, gaps []specs.Gap) []string {
 
 	var found []string
 	for _, finding := range reported {
-		if !slices.Contains(gapRules, finding.RuleName) || heldInPlace(model, gaps, finding) || closedByNoSpec(model, finding) {
+		if !slices.Contains(gapRules, finding.RuleName) || heldInPlace(model, gaps, finding) || closedByNoSpec(model, finding) || commandWithNoGap(model, finding) {
 			continue
 		}
 		found = append(found, "no gap holds the finding "+finding.String())
@@ -3370,6 +3532,48 @@ func heldInPlace(model *ast.Model, gaps []specs.Gap, finding *diagnostic.Entry) 
 		case "spec/invariant-never-exercised":
 			if scope, ok := invariantScopeAt(model, finding); ok && gap.Context == scope.Context && gap.Aggregate == scope.Aggregate {
 				return true
+			}
+		case "spec/command-without-spec":
+			if ref, _, ok := commandAt(model, finding); ok && gap.Slice == ref.Slice {
+				return true
+			}
+		}
+	}
+
+	return false
+}
+
+func commandWithNoGap(model *ast.Model, finding *diagnostic.Entry) bool {
+	if finding.RuleName != "spec/command-without-spec" {
+		return false
+	}
+	ref, command, ok := commandAt(model, finding)
+
+	return ok && !statesSomethingIn(ref.Slice, command.Name) && !commandOfInvariantGap(ref, command)
+}
+
+func statesSomethingIn(slice *ast.Slice, commandName string) bool {
+	return slices.ContainsFunc(slice.Flows, func(flow *ast.Flow) bool { return flow.CommandName == commandName }) ||
+		slices.ContainsFunc(slice.Rejections, func(rejection *ast.Rejection) bool { return rejection.CommandName == commandName }) ||
+		slices.ContainsFunc(slice.Translations, func(translation *ast.Translation) bool {
+			return translation.Command == commandName && translation.Event != nil
+		})
+}
+
+func commandOfInvariantGap(ref ast.SliceRef, command *ast.Command) bool {
+	unexercised := slices.ContainsFunc(ref.ScopeInvariants(), func(invariant *ast.Invariant) bool {
+		return linter.InvariantNeverExercised(ref.Context, ref.Aggregate, invariant) != nil
+	})
+	if !unexercised {
+		return false
+	}
+	for _, scopeRef := range ref.Context.SliceRefs() {
+		if scopeRef.Aggregate != ref.Aggregate {
+			continue
+		}
+		for _, declared := range scopeRef.Slice.Commands {
+			if declared.Name != "" {
+				return declared == command
 			}
 		}
 	}
@@ -3453,6 +3657,45 @@ func invariantScopeAt(model *ast.Model, finding *diagnostic.Entry) (ast.SliceRef
 
 	return ast.SliceRef{}, false
 }
+
+const returnCopyWithNoSpec = `emod = 1
+
+model "Library Lending" {
+}
+
+context "Lending" {
+  aggregate "Loan" {
+    slice "Borrow Copy" {
+      command "BorrowCopy" {
+      }
+
+      event "CopyBorrowed" {
+      }
+
+      flow = <<-FLOW
+        command -> event: BorrowCopy -> CopyBorrowed
+      FLOW
+
+      spec "borrows a copy no one holds" {
+        when = BorrowCopy
+        then = [CopyBorrowed]
+      }
+    }
+
+    slice "Return Copy" {
+      command "ReturnCopy" {
+      }
+
+      event "CopyReturned" {
+      }
+
+      flow = <<-FLOW
+        command -> event: ReturnCopy -> CopyReturned
+      FLOW
+    }
+  }
+}
+`
 
 const deskClaims = `emod = 1
 

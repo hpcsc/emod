@@ -251,15 +251,15 @@ each example also with only its first spec, so the examples report the rule. A s
 example with no spec, each command is the command of a gap of its slice.
 
 **Acceptance Criteria:**
-- [ ] The rules of the leaf include `spec/command-without-spec`, and it reports at least one finding that the leaf
+- [x] The rules of the leaf include `spec/command-without-spec`, and it reports at least one finding that the leaf
   checks across the models.
-- [ ] The leaf reads each `.emod` file of `examples/` also with only its first spec, and in that form each example
+- [x] The leaf reads each `.emod` file of `examples/` also with only its first spec, and in that form each example
   with two or more commands reports `spec/command-without-spec`.
-- [ ] A finding of `spec/command-without-spec` counts as held only by a gap of the slice that declares the command;
+- [x] A finding of `spec/command-without-spec` counts as held only by a gap of the slice that declares the command;
   the finding of a command with no outcome event, no rejection entry and no invariant gap is the one exception.
-- [ ] For each example with no spec, each command that has an event entry, a translation event or a rejection entry
+- [x] For each example with no spec, each command that has an event entry, a translation event or a rejection entry
   in its slice is the command of a gap of that slice.
-- [ ] Given the gaps of a model without the gaps of one command, the check names the finding of that command.
+- [x] Given the gaps of a model without the gaps of one command, the check names the finding of that command.
 
 **Affected Files/Modules:**
 - `internal/specs/gaps_test.go` — the group "agreement with the lint rules": its rules, its models, the check of a
