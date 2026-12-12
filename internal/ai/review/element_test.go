@@ -92,6 +92,36 @@ context "Shipping" {
 }
 `
 
+const dcbSpecs = `emod = 1
+
+model "Shop" {
+}
+
+context "Shipping" {
+  mode = dcb
+
+  slice "Ship Order" {
+    command "ShipOrder" {
+    }
+
+    spec "ships a paid order" {
+      when = ShipOrder
+      then = rejected(OrderPaid)
+    }
+  }
+
+  slice "Cancel Order" {
+    command "CancelOrder" {
+    }
+
+    spec "cancels an open order" {
+      when = CancelOrder
+      then = rejected(OrderOpen)
+    }
+  }
+}
+`
+
 func parsedModel(t *testing.T, source, filename string) *ast.Model {
 	t.Helper()
 	model, diagnostics := oracle.Parse(source, filename)
@@ -110,6 +140,16 @@ func positionsIn(model *ast.Model, elements []review.Element) map[review.Element
 	found := map[review.Element]ast.Position{}
 	for _, element := range elements {
 		if position, ok := element.PositionIn(model); ok {
+			found[element] = position
+		}
+	}
+	return found
+}
+
+func nodePositionsIn(model *ast.Model, elements []review.Element) map[review.Element]ast.Position {
+	found := map[review.Element]ast.Position{}
+	for _, element := range elements {
+		if position, ok := element.NodePositionIn(model); ok {
 			found[element] = position
 		}
 	}
@@ -294,6 +334,122 @@ func TestElement(t *testing.T) {
 			})
 
 			require.Empty(t, found)
+		})
+	})
+
+	t.Run("node position", func(t *testing.T) {
+		t.Run("an element of a kind that the diagram draws, and the event that a translation declares, is at the name of its own declaration", func(t *testing.T) {
+			at := func(line, column int) ast.Position {
+				return ast.Position{Filename: "lending.emod", Line: line, Column: column}
+			}
+			expected := map[review.Element]ast.Position{
+				{Kind: "context", Name: "Lending"}:                      at(31, 9),
+				{Kind: "aggregate", Name: "Loan"}:                       at(49, 13),
+				{Kind: "slice", Name: "Borrow Copy"}:                    at(55, 11),
+				{Kind: "slice", Name: "Recall Copy"}:                    at(108, 9),
+				{Kind: "command", Name: "BorrowCopy"}:                   at(56, 15),
+				{Kind: "event", Name: "CopyBorrowed"}:                   at(68, 13),
+				{Kind: "view", Name: "LoansView"}:                       at(98, 12),
+				{Kind: "automation", Name: "OverdueRecaller"}:           at(115, 16),
+				{Kind: "translation", Name: "SupplierFeed"}:             at(135, 17),
+				{Kind: "event", Name: "CopyDelivered"}:                  at(140, 13),
+				{Kind: "event", Name: "CopyDonated"}:                    at(152, 13),
+				{Kind: "command", Name: "RecallCopy", Scope: "Lending"}: at(109, 13),
+			}
+			elements := make([]review.Element, 0, len(expected))
+			for element := range expected {
+				elements = append(elements, element)
+			}
+
+			require.Equal(t, expected, nodePositionsIn(lending(t), elements))
+		})
+
+		t.Run("a spec is at the name of the slice that declares it, in a slice of an aggregate", func(t *testing.T) {
+			at := func(line, column int) ast.Position {
+				return ast.Position{Filename: "lending.emod", Line: line, Column: column}
+			}
+
+			found := nodePositionsIn(lending(t), []review.Element{
+				{Kind: "spec", Name: "borrows a free copy"},
+				{Kind: "spec", Name: "renews a loan", Scope: "Borrow Copy"},
+			})
+
+			require.Equal(t, map[review.Element]ast.Position{
+				{Kind: "spec", Name: "borrows a free copy"}:                 at(55, 11),
+				{Kind: "spec", Name: "renews a loan", Scope: "Borrow Copy"}: at(55, 11),
+			}, found)
+		})
+
+		t.Run("a spec name that two slices of an aggregate share is at the name of the slice that the scope names", func(t *testing.T) {
+			first := review.Element{Kind: "spec", Name: "is refused when the cart is closed", Scope: "Add Item"}
+			second := review.Element{Kind: "spec", Name: "is refused when the cart is closed", Scope: "Remove Item"}
+
+			found := nodePositionsIn(parsedModel(t, sharedSpecNames, "shop.emod"), []review.Element{first, second})
+
+			require.Equal(t, map[review.Element]ast.Position{
+				first:  {Filename: "shop.emod", Line: 8, Column: 11},
+				second: {Filename: "shop.emod", Line: 18, Column: 11},
+			}, found)
+		})
+
+		t.Run("a spec is at the name of the slice that declares it, in a slice that a context in mode dcb declares", func(t *testing.T) {
+			shipping := review.Element{Kind: "spec", Name: "ships a paid order"}
+			cancelling := review.Element{Kind: "spec", Name: "cancels an open order"}
+
+			found := nodePositionsIn(parsedModel(t, dcbSpecs, "shop.emod"), []review.Element{shipping, cancelling})
+
+			require.Equal(t, map[review.Element]ast.Position{
+				shipping:   {Filename: "shop.emod", Line: 9, Column: 9},
+				cancelling: {Filename: "shop.emod", Line: 19, Column: 9},
+			}, found)
+		})
+
+		t.Run("an invariant of an aggregate is at the name of the aggregate, and an invariant of a context at the name of the context", func(t *testing.T) {
+			at := func(line, column int) ast.Position {
+				return ast.Position{Filename: "lending.emod", Line: line, Column: column}
+			}
+
+			found := nodePositionsIn(lending(t), []review.Element{
+				{Kind: "invariant", Name: "FiveCopiesPerMember"},
+				{Kind: "invariant", Name: "OneLoanPerCopy"},
+				{Kind: "invariant", Name: "OneDeskPerReader"},
+			})
+
+			require.Equal(t, map[review.Element]ast.Position{
+				{Kind: "invariant", Name: "FiveCopiesPerMember"}: at(49, 13),
+				{Kind: "invariant", Name: "OneLoanPerCopy"}:      at(49, 13),
+				{Kind: "invariant", Name: "OneDeskPerReader"}:    at(31, 9),
+			}, found)
+		})
+
+		t.Run("an invariant name that a context and its aggregate share is at the name of the block that the scope names", func(t *testing.T) {
+			ofAggregate := review.Element{Kind: "invariant", Name: "OneCopyPerLoan", Scope: "Loan"}
+			ofContext := review.Element{Kind: "invariant", Name: "OneCopyPerLoan", Scope: "Lending"}
+
+			found := nodePositionsIn(parsedModel(t, sharedInvariantNames, "lending.emod"), []review.Element{ofAggregate, ofContext})
+
+			require.Equal(t, map[review.Element]ast.Position{
+				ofAggregate: {Filename: "lending.emod", Line: 13, Column: 13},
+				ofContext:   {Filename: "lending.emod", Line: 6, Column: 9},
+			}, found)
+		})
+
+		t.Run("an element of another kind, with no name, with a scope that does not hold it, or with a name that two blocks share and no scope, has no node position", func(t *testing.T) {
+			found := nodePositionsIn(lending(t), []review.Element{
+				{Kind: "command", Name: "CopyBorrowed"},
+				{Kind: "screen", Name: "LendingDesk"},
+				{Kind: "spec"},
+				{Kind: "command", Name: "BorrowCopy", Scope: "Show Loans"},
+				{Kind: "spec", Name: "renews a loan", Scope: "Show Loans"},
+				{Kind: "invariant", Name: "OneDeskPerReader", Scope: "Loan"},
+				{Kind: "context", Name: "Lending", Scope: "Lending"},
+			})
+			sharedSpec := nodePositionsIn(parsedModel(t, sharedSpecNames, "shop.emod"), []review.Element{{Kind: "spec", Name: "is refused when the cart is closed"}})
+			sharedInvariant := nodePositionsIn(parsedModel(t, sharedInvariantNames, "lending.emod"), []review.Element{{Kind: "invariant", Name: "OneCopyPerLoan"}})
+
+			require.Empty(t, found)
+			require.Empty(t, sharedSpec)
+			require.Empty(t, sharedInvariant)
 		})
 	})
 }

@@ -88,14 +88,14 @@ How this change reads the criterion, where the story does not settle it:
 for the element: the element itself, the slice of a spec, or the aggregate or the context of an invariant.
 
 **Acceptance Criteria:**
-- [ ] For an element of each kind with a node of its own (context, aggregate, slice, command, event, view, automation,
+- [x] For an element of each kind with a node of its own (context, aggregate, slice, command, event, view, automation,
   translation), `NodePositionIn` answers the position that `PositionIn` answers.
-- [ ] For a spec, it answers the name position of the slice that declares it, in a slice of an aggregate and in a slice
+- [x] For a spec, it answers the name position of the slice that declares it, in a slice of an aggregate and in a slice
   that a context in mode `dcb` declares.
-- [ ] For an invariant of an aggregate, it answers the name position of the aggregate; for an invariant of a context,
+- [x] For an invariant of an aggregate, it answers the name position of the aggregate; for an invariant of a context,
   the name position of the context.
-- [ ] For the event that a translation declares, it answers the name position of that event.
-- [ ] An element that `PositionIn` does not find, for any reason, is not found by `NodePositionIn` either.
+- [x] For the event that a translation declares, it answers the name position of that event.
+- [x] An element that `PositionIn` does not find, for any reason, is not found by `NodePositionIn` either.
 
 **Affected Files/Modules:**
 - `internal/ai/review/element.go` — `NodePositionIn`, and the position of the declaring block in the walk

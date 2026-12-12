@@ -5,7 +5,7 @@
   "tasks": [
     {
       "n": 1,
-      "done": false,
+      "done": true,
       "title": "Find the node that the diagram draws for the element of a finding",
       "language": "Go",
       "testable": true,
@@ -39,7 +39,9 @@
         "task:1",
         "tasks/learnings.md:1868-1873"
       ],
-      "depends_on": [1],
+      "depends_on": [
+        1
+      ],
       "affected_files": [
         "internal/desktop/ai_service.go",
         "internal/desktop/ai_service_test.go"
@@ -88,7 +90,10 @@
         "task:3",
         "tasks/learnings.md:2383-2388"
       ],
-      "depends_on": [2, 3],
+      "depends_on": [
+        2,
+        3
+      ],
       "affected_files": [
         "internal/frontend/desktop/ai-findings.js",
         "internal/frontend/tests/ai-findings.test.js",

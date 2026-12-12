@@ -13,17 +13,27 @@ type Element struct {
 }
 
 func (e Element) PositionIn(model *ast.Model) (ast.Position, bool) {
+	found, ok := e.declarationIn(model)
+	return found.position, ok
+}
+
+func (e Element) NodePositionIn(model *ast.Model) (ast.Position, bool) {
+	found, ok := e.declarationIn(model)
+	return found.nodePosition, ok
+}
+
+func (e Element) declarationIn(model *ast.Model) (declaration, bool) {
 	if e.Name == "" {
-		return ast.Position{}, false
+		return declaration{}, false
 	}
 	named := slices.DeleteFunc(declarations(model), func(d declaration) bool { return d.kind != e.Kind || d.name != e.Name })
 	if e.Scope != "" {
 		named = e.inScope(named)
 	}
 	if len(named) != 1 {
-		return ast.Position{}, false
+		return declaration{}, false
 	}
-	return named[0].position, true
+	return named[0], true
 }
 
 func (e Element) inScope(named []declaration) []declaration {
@@ -35,28 +45,32 @@ func (e Element) inScope(named []declaration) []declaration {
 }
 
 type declaration struct {
-	kind       string
-	name       string
-	position   ast.Position
-	declaredIn string
-	heldIn     []string
+	kind         string
+	name         string
+	position     ast.Position
+	nodePosition ast.Position
+	declaredIn   string
+	heldIn       []string
 }
 
 func declarations(model *ast.Model) []declaration {
 	var all []declaration
+	addInNode := func(nodePosition ast.Position, kind, name string, position ast.Position, declaredIn string, heldIn ...string) {
+		all = append(all, declaration{kind: kind, name: name, position: position, nodePosition: nodePosition, declaredIn: declaredIn, heldIn: heldIn})
+	}
 	add := func(kind, name string, position ast.Position, declaredIn string, heldIn ...string) {
-		all = append(all, declaration{kind: kind, name: name, position: position, declaredIn: declaredIn, heldIn: heldIn})
+		addInNode(position, kind, name, position, declaredIn, heldIn...)
 	}
 
 	for _, context := range model.Contexts {
 		add(kindContext, context.Name, context.NamePos, "")
 		for _, invariant := range context.Invariants {
-			add(kindInvariant, invariant.Name, invariant.NamePos, context.Name)
+			addInNode(context.NamePos, kindInvariant, invariant.Name, invariant.NamePos, context.Name)
 		}
 		for _, aggregate := range context.Aggregates {
 			add(kindAggregate, aggregate.Name, aggregate.NamePos, context.Name)
 			for _, invariant := range aggregate.Invariants {
-				add(kindInvariant, invariant.Name, invariant.NamePos, aggregate.Name, context.Name)
+				addInNode(aggregate.NamePos, kindInvariant, invariant.Name, invariant.NamePos, aggregate.Name, context.Name)
 			}
 		}
 	}
@@ -86,7 +100,7 @@ func declarations(model *ast.Model) []declaration {
 			}
 		}
 		for _, spec := range slice.Specs {
-			add(kindSpec, spec.Name, spec.NamePos, slice.Name, holders...)
+			addInNode(slice.NamePos, kindSpec, spec.Name, spec.NamePos, slice.Name, holders...)
 		}
 	}
 	return all
