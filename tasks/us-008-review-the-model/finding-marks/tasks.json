@@ -49,7 +49,7 @@
     },
     {
       "n": 3,
-      "done": false,
+      "done": true,
       "title": "Draw on the diagram the marks that a module outside the viewer adds",
       "language": "JavaScript",
       "testable": true,

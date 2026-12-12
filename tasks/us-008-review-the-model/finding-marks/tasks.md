@@ -159,18 +159,18 @@ and a text, and draws the text at the top-left corner of the box of each drawn n
 and of each drawn copy of it.
 
 **Acceptance Criteria:**
-- [ ] `createStore` answers `addedMarks` as an empty list.
-- [ ] A mark at the line and the column of a command, an event, a slice, an aggregate and a context shows its text at
+- [x] `createStore` answers `addedMarks` as an empty list.
+- [x] A mark at the line and the column of a command, an event, a slice, an aggregate and a context shows its text at
   the top-left corner of the box of each of them.
-- [ ] A mark at the line and the column of an element with a copy in another slice shows on the drawn node and on each
+- [x] A mark at the line and the column of an element with a copy in another slice shows on the drawn node and on each
   drawn copy.
-- [ ] A mark at a line and a column that no drawn node has, or of a node that the visibility tree hides, draws nothing.
-- [ ] Each render of the diagram draws the marks again at the new boxes.
-- [ ] A new list removes the marks of the last list and draws its own with no render: the selected node, the
+- [x] A mark at a line and a column that no drawn node has, or of a node that the visibility tree hides, draws nothing.
+- [x] Each render of the diagram draws the marks again at the new boxes.
+- [x] A new list removes the marks of the last list and draws its own with no render: the selected node, the
   highlight and the open field editor stay as they were.
-- [ ] A hover, a click, a drag and a right-click on a mark reach the node under it, and no tooltip opens for the mark.
-- [ ] With an empty list, the diagram holds no mark.
-- [ ] No file of `internal/frontend/static` names AI, a review or a finding.
+- [x] A hover, a click, a drag and a right-click on a mark reach the node under it, and no tooltip opens for the mark.
+- [x] With an empty list, the diagram holds no mark.
+- [x] No file of `internal/frontend/static` names AI, a review or a finding.
 
 **Affected Files/Modules:**
 - `internal/frontend/static/ui.js` — `setAddedMarks`, and the redraw of the marks after each render

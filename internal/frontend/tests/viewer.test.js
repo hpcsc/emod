@@ -8534,3 +8534,47 @@ describe('the viewer guide', () => {
       .filter((token) => !text.includes(token))).toEqual([]);
   });
 });
+
+describe('the marks that a module outside the viewer adds', () => {
+  const markedCommand = { filename: 'billing.emod', line: 7, column: 15 };
+
+  async function openWithStore() {
+    let store = null;
+    platform.mountAIPanel.mockImplementationOnce((s) => { store = s; });
+    const diagram = billingDiagram();
+    diagram.nodes.find((n) => n.id === 'command-1').position = markedCommand;
+    globalThis.INITIAL_DATA = null;
+    parseResult = { diagnostics: [], diagram };
+    await startViewer();
+    deliverFile({ name: 'billing.emod', path: '/models/billing.emod', content: billingSource });
+    await flush();
+    return store;
+  }
+
+  const drawnMarks = () => [...document.querySelectorAll('#diagram-canvas text')].filter((el) => el.textContent === 'AI');
+
+  it('draws the marks again after a render replaces the canvas', async () => {
+    const { UI } = await import('../static/ui.js');
+    const store = await openWithStore();
+    UI.setAddedMarks(store, [{ line: markedCommand.line, column: markedCommand.column, text: 'AI' }]);
+    const [before] = drawnMarks();
+
+    bus.emit('data:changed', { store });
+
+    expect(before.isConnected).toBe(false);
+    expect(drawnMarks()).toHaveLength(1);
+  });
+
+  it('moves the marks with a pan and a zoom of the canvas', async () => {
+    const { UI } = await import('../static/ui.js');
+    const { Interaction } = await import('../static/interaction.js');
+    const store = await openWithStore();
+    UI.setAddedMarks(store, [{ line: markedCommand.line, column: markedCommand.column, text: 'AI' }]);
+
+    store.viewport = { offsetX: 70, offsetY: -35, zoomScale: 1.25 };
+    Interaction.applyViewport(store);
+
+    expect(viewportTransform()).toBe('translate(70, -35) scale(1.25)');
+    expect(drawnMarks()[0].closest('g[transform]').getAttribute('transform')).toBe(viewportTransform());
+  });
+});

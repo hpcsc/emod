@@ -836,6 +836,30 @@ function hideDetailPanel(store) {
   dimArrowsNotTouching(store, null);
 }
 
+// ─── Added marks ───────────────────────────────────────────────
+function setAddedMarks(store, marks) {
+  store.addedMarks = marks;
+  drawAddedMarks(store);
+}
+
+function drawAddedMarks(store) {
+  const svg = store.dom.svg;
+  if (!svg.querySelector("#viewport-group")) return;
+  svg.querySelectorAll(".added-marks").forEach(function(el) { el.remove(); });
+
+  const layer = Renderer.buildAddedMarks(store);
+  if (!layer.hasChildNodes()) return;
+  svg.appendChild(layer);
+  applyViewportToAddedMarks(store);
+}
+
+function applyViewportToAddedMarks(store) {
+  const svg = store.dom.svg;
+  const layer = svg.querySelector(".added-marks");
+  const transform = layer && svg.querySelector("#viewport-group").getAttribute("transform");
+  if (transform) layer.setAttribute("transform", transform);
+}
+
 // ─── Highlighting ──────────────────────────────────────────────
 function clearHighlights(store) {
   store.interaction.highlighted = {};
@@ -1341,6 +1365,9 @@ export const UI = {
   toggleVisibilityPanel,
   updateDiagnosticsPanel,
   setAddedDiagnostics,
+  setAddedMarks,
+  drawAddedMarks,
+  applyViewportToAddedMarks,
   handleDiagnosticClick,
   initDiagnosticsDelegation,
   toggleDiagnosticsPanel,

@@ -137,6 +137,11 @@ bus.on('diagram:before-render', function({ store: s }) {
 // ─── After-render subscriber ────────────────────────────────────────
 bus.on('diagram:rendered', function({ store: s }) {
   Interaction.applyViewport(s);
+  UI.drawAddedMarks(s);
+});
+
+bus.on('viewport:changed', function({ store: s }) {
+  UI.applyViewportToAddedMarks(s);
 });
 
 bus.on('node:show', function({ store: s, nodeId }) {

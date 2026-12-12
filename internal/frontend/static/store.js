@@ -2,6 +2,7 @@ export function createStore() {
   return {
     diagnostics: [],
     addedDiagnostics: [],
+    addedMarks: [],
     diagramStale: false,
     conflict: false,
     unappliedDiagramEdit: false,

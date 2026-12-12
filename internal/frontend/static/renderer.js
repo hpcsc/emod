@@ -21,6 +21,7 @@ var markingStep = 26;
 // which are written nowhere on the diagram — leave it anything to open.
 var headerMarkingKinds = ["comments"];
 var screenBar = { inset: 8, top: 6, height: 6, stroke: 1 };
+var addedMarkStyle = { inset: 1, padding: 2, height: 12, fontSize: 9, fill: "#5f3dc4", ink: "#ffffff" };
 var blockLabelSize = 13;
 var cadenceSize = 10;
 var blockGearSize = 26;
@@ -292,6 +293,50 @@ function appendAggregateRows(swimlane, rows, y) {
       baseline: y + L.aggLabelH - 6,
     }, aggHeaderStyle);
   });
+}
+
+function drawnBoxOf(store, nodeId) {
+  var positions = store.layoutPositions;
+  var pos = positions[nodeId];
+  var node = store.nodeById.get(nodeId);
+  if (!pos || !node) return null;
+  if (node.type !== "aggregate") return pos;
+  var aggs = childrenOfType(store.nodes, "aggregate", node.parentId);
+  var row = computeAggregateRows(aggs, positions, positions[node.parentId]).find(function(r) {
+    return r.agg.id === nodeId;
+  });
+  return { x: row.x, y: pos.y, w: row.w, h: pos.h };
+}
+
+function nodesDeclaredAt(nodes, line, column) {
+  return nodes.filter(function(node) {
+    return node.position && node.position.line === line && node.position.column === column;
+  });
+}
+
+function addedMark(box, text) {
+  var style = addedMarkStyle;
+  var x = box.x + style.inset;
+  var y = box.y + style.inset;
+  var width = Layout.textWidth(text, style.fontSize) + style.padding * 2;
+  var markG = g("added-mark");
+  markG.appendChild(svgRect(x, y, width, style.height, style.fill, style.fill, "rx=\"3\""));
+  markG.appendChild(centeredText(x + width / 2, y + style.height / 2, text, style.fontSize, style.ink));
+  return markG;
+}
+
+function buildAddedMarks(store) {
+  var layer = g("added-marks");
+  layer.setAttribute("pointer-events", "none");
+  store.addedMarks.forEach(function(mark) {
+    nodesDeclaredAt(store.nodes, mark.line, mark.column).forEach(function(node) {
+      Model.originalAndCopies(store, node.id).forEach(function(id) {
+        var box = drawnBoxOf(store, id);
+        if (box) layer.appendChild(addedMark(box, mark.text));
+      });
+    });
+  });
+  return layer;
 }
 
 function appendAggregateAreas(swimlane, rows, y, h) {
@@ -661,5 +706,6 @@ export const Renderer = {
   clearSVG,
   inject,
   buildSVG,
+  buildAddedMarks,
   placeSliceHeaderTexts,
 };
