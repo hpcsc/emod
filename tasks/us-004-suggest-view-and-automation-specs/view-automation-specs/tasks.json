@@ -152,7 +152,7 @@
     },
     {
       "n": 6,
-      "done": false,
+      "done": true,
       "title": "Describe the gaps of views and automations in `emod ai specs` and its docs",
       "language": "Go",
       "testable": true,

@@ -233,6 +233,21 @@ A `command -> rejected:` or `command -> event:` entry gets no gap when the conte
 declare its command or its event, or when the scope of the slice does not declare its invariant. A
 declaration in another context does not count, because a name is unique only inside one context.
 
+A slice that holds no spec also has a gap for each of its views and for each of its automations. No lint
+rule reports these gaps, so the check cannot show that such a gap is open. An answer that gives one of
+them no spec is a failed attempt, and emod sends the reason back to the model.
+
+- The spec of a view gap has no `when`, and its `then` is `view(<view>)`. Its `given` names only events
+  that the view subscribes to.
+- The spec of an automation gap names the `on` event of the automation in `when`. An automation on an
+  `every` schedule has no `on` event, so its spec has no `when`. The `then` is `command(<command>)`, with
+  the command that the automation issues. The `given` names only events that the view it `reads`
+  subscribes to.
+
+In a slice of an aggregate, the `given` of these specs names only events of that aggregate. An automation
+gets no gap when it states neither `on` nor `every`, or both, or when the model does not declare its `on`
+event or its command.
+
 emod sends one call for each slice with a gap. It checks the file with the specs of the answer added, as
 the check of emod checks each answer. A suggestion counts only when it closes each gap of its slice and
 adds no diagnostic. When an attempt fails, emod sends the diagnostics back to the model and asks again.
@@ -573,13 +588,17 @@ the host that the header of the AI panel names. It sends them with the API key f
 with the API key for that host. A request holds the names of the context and the aggregate of the slice,
 and the source of the slice as the file writes it: its description, its comments and the specs that the
 slice already has. It also holds its gaps, with the lint findings that each gap closes and the path of the
-file in each finding, each invariant in scope with its statement, the boundary of each gap, and the event
-and the outcome events of each outcome gap. From the other slices, it holds the whole declaration of each
-event and command that the slice can name, as the file writes it: its description, the comments inside it,
-its declared fields, and the tags of each event in a DCB context. The schema of the answer names these
-events and commands, their fields and the invariants in scope. When an attempt fails, the request of the
-next attempt also holds each earlier answer and its diagnostics. A request holds no other slice and no spec
-of another slice.
+file in each finding, each invariant in scope with its statement, the boundary of each gap, the event and
+the outcome events of each outcome gap, the view of each view gap, and the automation of each automation
+gap with its on event or its schedule and the command that it issues. From the other slices, it holds the
+whole declaration of each event and command that the slice can name, as the file writes it: its
+description, the comments inside it, its declared fields, and the tags of each event in a DCB context.
+From the other slices, it holds no declaration of the view that an automation reads, and the declaration of
+the command that an automation issues only when a gap of the slice names that command in its `when`. The
+schema of the answer names these events and commands, their fields, the invariants in scope,
+the views of the view gaps and the commands that the automations issue. When an attempt fails, the request
+of the next attempt also holds each earlier answer and its diagnostics. A request holds no other slice and
+no spec of another slice.
 
 ## Tested and compatible models
 

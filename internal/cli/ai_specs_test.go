@@ -252,6 +252,18 @@ func sentEfforts(t *testing.T, gateway *apiGateway) []any {
 	return efforts
 }
 
+const deskOccupancyAnswer = `{"specs": [{"gap": 1, "name": "shows the desk that a reader claims",
+  "given": [{"name": "DeskClaimed", "payload": {"sessionId": "S-1", "deskId": "D-7", "memberId": "M-1042", "claimedAt": null}}],
+  "when": null,
+  "then": {"view": "DeskOccupancyView"}}]}`
+
+const deskOccupancyBlock = `
+    spec "shows the desk that a reader claims" {
+      given = [DeskClaimed({ sessionId = "S-1", deskId = "D-7", memberId = "M-1042" })]
+      then  = view(DeskOccupancyView)
+    }
+`
+
 func linesWithPrefix(output, prefix string) []string {
 	var lines []string
 	for _, line := range strings.Split(output, "\n") {
@@ -695,6 +707,29 @@ func TestAISpecs(t *testing.T) {
 				"\n3 suggestions.\nTokens: 1500 input, 300 output\n")
 		})
 
+		t.Run("the answer for the view gap of a view slice prints the slice with its gap, the attempt that closes it, the diff of its spec block, 1 suggestion and the tokens, succeeds and leaves the file as it was", func(t *testing.T) {
+			path := writeTemp(t, "library.emod", test.SlicePatternLibraryLending)
+			model := llm.NewFake(usedAnswer(deskOccupancyAnswer, 400, 80))
+
+			var err error
+			output := captureStdout(t, func() {
+				err = cli.RunAISpecs(context.Background(), path, nil, 3, configLoader(configured, nil), connectTo(model))
+			})
+
+			require.NoError(t, err)
+			require.Equal(t, addedLines(deskOccupancyBlock), linesWithPrefix(output, "+"))
+			require.Empty(t, linesWithPrefix(output, "-"))
+			requireInOrder(t, output,
+				"slice \"Desk Occupancy\": 1 gap\n",
+				"  attempt 1: closes 1 gap, adds no diagnostic\n",
+				"\n@@ ",
+				"+      then  = view(DeskOccupancyView)\n",
+				"\n1 suggestion.\nTokens: 400 input, 80 output\n")
+			after, err := os.ReadFile(path)
+			require.NoError(t, err)
+			require.Equal(t, test.SlicePatternLibraryLending, string(after))
+		})
+
 		t.Run("the file holds the same bytes after the command, also when every slice converges", func(t *testing.T) {
 			path := writeTemp(t, "library.emod", test.SpecGapLibraryLending)
 			model := llm.NewFake(usedAnswer(workedExampleAnswer, 10, 5))
@@ -928,6 +963,15 @@ func TestAISpecs(t *testing.T) {
 			}
 		})
 
+		t.Run("the section of emod ai specs says once each that a view gap takes a view outcome and an automation gap a command outcome or none on an every schedule, and that no lint rule reports them", func(t *testing.T) {
+			section := docSection(t, readFile(t, aiPage), "## Suggest specs", "## Set up AI in the desktop app")
+			paragraph := words(docSection(t, section, "A slice that holds no spec also has a gap", "emod sends one call for each slice with a gap."))
+
+			for _, token := range []string{"`view(<view>)`", "`command(<command>)`", "`every` schedule", "No lint rule reports these gaps", "is a failed attempt"} {
+				require.Equal(t, 1, strings.Count(paragraph, token), "the paragraph on the gaps of views and automations must say %s once", token)
+			}
+		})
+
 		t.Run("the example of the section of emod ai specs shows each line that the worked example prints through the Anthropic Messages API, in order", func(t *testing.T) {
 			withAnthropicGateway(t, workedExampleAnswer)
 			path := writeTemp(t, "library.emod", test.SpecGapLibraryLending)
@@ -970,6 +1014,10 @@ func TestAISpecs(t *testing.T) {
 				"each invariant in scope with its statement",
 				"the boundary",
 				"the event and the outcome events of each outcome gap",
+				"the view of each view gap",
+				"the automation of each automation gap with its on event or its schedule",
+				"the views of the view gaps",
+				"the commands that the automations issue",
 				"the whole declaration of each event and command that the slice can name",
 				"its description, the comments inside it",
 				"its declared fields",
@@ -978,6 +1026,8 @@ func TestAISpecs(t *testing.T) {
 			} {
 				require.Equal(t, 1, strings.Count(sent, item), "the paragraph of emod ai specs must say once that a call sends %s", item)
 			}
+			require.Equal(t, 1, strings.Count(sent, "From the other slices, it holds no declaration of the view that an automation reads"),
+				"the paragraph of emod ai specs must say once that a call sends no declaration of the view that an automation reads from another slice")
 		})
 	})
 

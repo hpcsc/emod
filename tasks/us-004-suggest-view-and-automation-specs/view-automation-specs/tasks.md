@@ -518,20 +518,20 @@ task keeps green. The work of this task is the paragraph on the gaps of views an
 paragraph on the data that leaves the machine, and the leaf of a view slice end to end.
 
 **Acceptance Criteria:**
-- [ ] A model with no gap prints `No slice of <path> has a gap, so emod makes no model call.` and `--slice` with
+- [x] A model with no gap prints `No slice of <path> has a gap, so emod makes no model call.` and `--slice` with
   slices with no gap prints `No slice that --slice names has a gap, so emod makes no model call.`; both exit with
   code 0 and send no request.
-- [ ] `emod ai specs` on `test.SlicePatternLibraryLending`, with a fake model whose answer gives the view gap of "Desk
+- [x] `emod ai specs` on `test.SlicePatternLibraryLending`, with a fake model whose answer gives the view gap of "Desk
   Occupancy" its spec, prints `slice "Desk Occupancy": 1 gap`, `  attempt 1: closes 1 gap, adds no diagnostic`, the
   diff of the new spec block whose `then` is `view(DeskOccupancyView)`, `1 suggestion.` and the token line, exits
   with code 0, and leaves the file as it was.
-- [ ] `emod ai --help` lists `specs` with its usage, and the help leaf matches `Suggest the specs`.
-- [ ] The row of `emod ai specs` in `README.md` and on the AI page does not say "rejection"; the docs leaves read the
+- [x] `emod ai --help` lists `specs` with its usage, and the help leaf matches `Suggest the specs`.
+- [x] The row of `emod ai specs` in `README.md` and on the AI page does not say "rejection"; the docs leaves read the
   heading `## Suggest specs`, and the row of exit code 0 says that the model has no gap.
-- [ ] A docs leaf reads the paragraph of the section on the gaps of views and automations and finds in it, once
+- [x] A docs leaf reads the paragraph of the section on the gaps of views and automations and finds in it, once
   each, tokens for the view outcome, the command outcome, the `every` schedule, and that no lint rule reports these
   gaps; each token occurs once in the paragraph.
-- [ ] The paragraph of `emod ai specs` in "Data that leaves your machine" says nothing that `userTurn`, `systemPrompt`
+- [x] The paragraph of `emod ai specs` in "Data that leaves your machine" says nothing that `userTurn`, `systemPrompt`
   or `schemaOf` makes untrue after Tasks 2 to 5, such as the names that the schema of the answer holds (the views of
   the gaps, the on events and the commands that the automations issue), and each item of its guard leaf still occurs
   once.
