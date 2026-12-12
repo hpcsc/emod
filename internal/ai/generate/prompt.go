@@ -16,5 +16,30 @@ func draftPrompt() string {
 func draftTurn(request DraftRequest) string {
 	var builder strings.Builder
 	fmt.Fprintf(&builder, "The description of the domain:\n\n%s\n", request.Description)
+	if len(request.Questions) == 0 {
+		builder.WriteString("\nNobody asked a question about the description. Each gap of the description is an assumption of the draft: state each one.\n")
+		return builder.String()
+	}
+
+	var answers, gaps strings.Builder
+	for _, question := range request.Questions {
+		if answer, found := request.answerTo(question); found {
+			fmt.Fprintf(&answers, "\nQuestion %d: %s\nAnswer: %s\n", question.Number, question.Text, answer.text(question))
+			continue
+		}
+		fmt.Fprintf(&gaps, "\nQuestion %d: %s\n", question.Number, question.Text)
+		for _, choice := range question.Choices {
+			fmt.Fprintf(&gaps, "- %s. %s\n", choice.Letter, choice.Text)
+		}
+	}
+
+	if answers.Len() > 0 {
+		builder.WriteString("\nThe group answered these questions. Draft the model that the answers give.\n")
+		builder.WriteString(answers.String())
+	}
+	if gaps.Len() > 0 {
+		builder.WriteString("\nThe group left these questions open. Each is a gap of the description: pick the answer that fits the description best, and state it as an assumption of the draft.\n")
+		builder.WriteString(gaps.String())
+	}
 	return builder.String()
 }

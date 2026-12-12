@@ -5,6 +5,7 @@ package generate_test
 import (
 	"context"
 	"errors"
+	"slices"
 	"strings"
 	"testing"
 	"testing/synctest"
@@ -178,6 +179,51 @@ func checked(t *testing.T, source string, rules ...string) []*diagnostic.Entry {
 
 func classifyEmail() generate.DraftRequest {
 	return generate.DraftRequest{Description: description}
+}
+
+func workedQuestions() []generate.Question {
+	return []generate.Question{
+		{Number: 1, Topic: "external-systems", Text: "How does an email reach the system?", Choices: []generate.Choice{
+			{Letter: "A", Text: "The mail provider sends each email to the system"},
+			{Letter: "B", Text: "A person forwards each email"},
+		}},
+		{Number: 2, Topic: "order", Text: "Does a person check a classification before the system acts on it?", Choices: []generate.Choice{
+			{Letter: "A", Text: "Yes, an agent approves each one"},
+			{Letter: "B", Text: "No, the system acts at once"},
+		}},
+		{Number: 3, Topic: "boundaries", Text: "Who works a support case after it opens?", Choices: []generate.Choice{
+			{Letter: "A", Text: "The case system of the support team, outside this model"},
+			{Letter: "B", Text: "This model, with its own slices for the agent"},
+		}},
+		{Number: 4, Topic: "failures", Text: "Can one email get two classifications?", Choices: []generate.Choice{
+			{Letter: "A", Text: "No, an email gets exactly one classification"},
+			{Letter: "B", Text: "Yes, a later classification replaces the earlier one"},
+		}},
+	}
+}
+
+func withAnswers(answers ...generate.Answer) generate.DraftRequest {
+	return generate.DraftRequest{Description: description, Questions: workedQuestions(), Answers: answers}
+}
+
+func turnOf(t *testing.T, request generate.DraftRequest) string {
+	t.Helper()
+	model := llm.NewFake(answer(fenced(inboundEmail), 1, 1))
+	_, err := generate.DraftModel(context.Background(), model, request)
+	require.NoError(t, err)
+	require.Len(t, model.Requests(), 1)
+	return model.Requests()[0].Messages[0].Content
+}
+
+func paragraphOf(t *testing.T, text, holding string) string {
+	t.Helper()
+	for _, paragraph := range strings.Split(text, "\n\n") {
+		if strings.Contains(paragraph, holding) {
+			return strings.Trim(paragraph, "\n")
+		}
+	}
+	require.FailNow(t, "no paragraph holds the text", holding)
+	return ""
 }
 
 func TestDraftModel(t *testing.T) {
@@ -360,6 +406,160 @@ func TestDraftModel(t *testing.T) {
 				}},
 				Usage: llm.Usage{InputTokens: 200, OutputTokens: 20},
 			}, draft)
+		})
+	})
+
+	t.Run("answers", func(t *testing.T) {
+		t.Run("the answers 1A, 2B, 3A and 4A send the description, the text of each question and the text of each picked choice, and no other choice", func(t *testing.T) {
+			turn := turnOf(t, withAnswers(
+				generate.Answer{Number: 1, Letter: "A"},
+				generate.Answer{Number: 2, Letter: "B"},
+				generate.Answer{Number: 3, Letter: "A"},
+				generate.Answer{Number: 4, Letter: "A"},
+			))
+
+			require.Contains(t, turn, description)
+			for _, text := range []string{
+				"How does an email reach the system?",
+				"The mail provider sends each email to the system",
+				"Does a person check a classification before the system acts on it?",
+				"No, the system acts at once",
+				"Who works a support case after it opens?",
+				"The case system of the support team, outside this model",
+				"Can one email get two classifications?",
+				"No, an email gets exactly one classification",
+			} {
+				require.Contains(t, turn, text)
+			}
+			for _, text := range []string{
+				"A person forwards each email",
+				"Yes, an agent approves each one",
+				"This model, with its own slices for the agent",
+				"Yes, a later classification replaces the earlier one",
+			} {
+				require.NotContains(t, turn, text)
+			}
+		})
+
+		t.Run("a free answer to question 2 sends its text, and no choice of question 2 as its answer", func(t *testing.T) {
+			turn := turnOf(t, withAnswers(
+				generate.Answer{Number: 1, Letter: "A"},
+				generate.Answer{Number: 2, Text: "  Only a complaint waits for an agent  "},
+				generate.Answer{Number: 3, Letter: "A"},
+				generate.Answer{Number: 4, Letter: "A"},
+			))
+
+			question := paragraphOf(t, turn, "Does a person check a classification before the system acts on it?")
+			require.Contains(t, question, "Only a complaint waits for an agent")
+			require.NotContains(t, turn, "Yes, an agent approves each one")
+			require.NotContains(t, turn, "No, the system acts at once")
+		})
+
+		t.Run("an open question goes with its choices as a gap, as it does when no question has an answer, apart from the answered questions", func(t *testing.T) {
+			open := "Who works a support case after it opens?"
+			turn := turnOf(t, withAnswers(
+				generate.Answer{Number: 1, Letter: "A"},
+				generate.Answer{Number: 2, Letter: "B"},
+				generate.Answer{Number: 4, Letter: "A"},
+			))
+			allOpen := turnOf(t, withAnswers())
+			allAnswered := turnOf(t, withAnswers(
+				generate.Answer{Number: 1, Letter: "A"},
+				generate.Answer{Number: 2, Letter: "B"},
+				generate.Answer{Number: 3, Letter: "A"},
+				generate.Answer{Number: 4, Letter: "A"},
+			))
+
+			gap := paragraphOf(t, turn, open)
+			require.Contains(t, gap, "The case system of the support team, outside this model")
+			require.Contains(t, gap, "This model, with its own slices for the agent")
+			require.Equal(t, paragraphOf(t, allOpen, open), gap)
+			require.NotEqual(t, paragraphOf(t, allAnswered, open), gap)
+			for _, text := range []string{"How does an email reach the system?", "Does a person check a classification before the system acts on it?", "Can one email get two classifications?"} {
+				require.Equal(t, paragraphOf(t, allAnswered, text), paragraphOf(t, turn, text))
+				require.Less(t, strings.Index(turn, text), strings.Index(turn, open))
+			}
+			lastAnswered := paragraphOf(t, turn, "Can one email get two classifications?")
+			between := turn[strings.Index(turn, lastAnswered)+len(lastAnswered) : strings.Index(turn, gap)]
+			require.Contains(t, between, "assumption")
+		})
+
+		t.Run("a turn with each question open and a turn with each question answered share no line but those of the description and the questions", func(t *testing.T) {
+			allOpen := turnOf(t, withAnswers())
+			allAnswered := strings.Split(turnOf(t, withAnswers(
+				generate.Answer{Number: 1, Letter: "A"},
+				generate.Answer{Number: 2, Letter: "B"},
+				generate.Answer{Number: 3, Letter: "A"},
+				generate.Answer{Number: 4, Letter: "A"},
+			)), "\n")
+			beforeQuestions, _, _ := strings.Cut(turnOf(t, classifyEmail()), description)
+			introduction := strings.Split(beforeQuestions+description, "\n")
+
+			for _, line := range strings.Split(allOpen, "\n") {
+				if !slices.Contains(allAnswered, line) || slices.Contains(introduction, line) {
+					continue
+				}
+				require.True(t, slices.ContainsFunc(workedQuestions(), func(question generate.Question) bool {
+					return strings.Contains(line, question.Text)
+				}), "the line %q is in both turns and holds no question", line)
+			}
+		})
+
+		t.Run("a request with no questions sends the description and asks for each gap of the description as an assumption, with no line of the questions", func(t *testing.T) {
+			skipped := turnOf(t, classifyEmail())
+			questionLines := strings.Split(turnOf(t, withAnswers())+turnOf(t, withAnswers(
+				generate.Answer{Number: 1, Letter: "A"},
+				generate.Answer{Number: 2, Letter: "B"},
+				generate.Answer{Number: 3, Letter: "A"},
+				generate.Answer{Number: 4, Letter: "A"},
+			)), "\n")
+
+			_, afterDescription, found := strings.Cut(skipped, description)
+			require.True(t, found)
+			require.Contains(t, afterDescription, "assumption")
+			for _, line := range strings.Split(afterDescription, "\n") {
+				if strings.TrimSpace(line) != "" {
+					require.NotContains(t, questionLines, line)
+				}
+			}
+		})
+
+		t.Run("an answer that does not fit the questions gives an error that names its question, with no request and an empty draft", func(t *testing.T) {
+			for name, refused := range map[string]struct {
+				answers  []generate.Answer
+				question string
+			}{
+				"an answer to a question that does not exist": {
+					answers:  []generate.Answer{{Number: 1, Letter: "A"}, {Number: 9, Letter: "A"}},
+					question: "question 9",
+				},
+				"a letter that its question has no choice for": {
+					answers:  []generate.Answer{{Number: 1, Letter: "A"}, {Number: 3, Letter: "E"}},
+					question: "question 3",
+				},
+				"two answers to one question": {
+					answers:  []generate.Answer{{Number: 1, Letter: "A"}, {Number: 2, Letter: "A"}, {Number: 2, Text: "Only a complaint waits"}},
+					question: "question 2",
+				},
+				"an answer with both a letter and a text": {
+					answers:  []generate.Answer{{Number: 1, Letter: "A"}, {Number: 4, Letter: "A", Text: "No, never"}},
+					question: "question 4",
+				},
+				"an answer with neither a letter nor a text": {
+					answers:  []generate.Answer{{Number: 2, Letter: "B"}, {Number: 1, Text: " \t"}},
+					question: "question 1",
+				},
+			} {
+				t.Run(name, func(t *testing.T) {
+					model := llm.NewFake(answer(fenced(inboundEmail), 1, 1))
+
+					draft, err := generate.DraftModel(context.Background(), model, withAnswers(refused.answers...))
+
+					require.ErrorContains(t, err, refused.question)
+					require.Empty(t, model.Requests())
+					require.Equal(t, generate.Draft{}, draft)
+				})
+			}
 		})
 	})
 

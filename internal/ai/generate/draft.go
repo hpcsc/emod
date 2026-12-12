@@ -2,6 +2,9 @@ package generate
 
 import (
 	"context"
+	"fmt"
+	"slices"
+	"strings"
 
 	"github.com/hpcsc/emod/internal/diagnostic"
 	"github.com/hpcsc/emod/internal/llm"
@@ -13,10 +16,67 @@ const (
 	draftMaxAttempts = 4
 )
 
+type Answer struct {
+	Number int
+	Letter string
+	Text   string
+}
+
+func (a Answer) choice(question Question) (Choice, bool) {
+	at := slices.IndexFunc(question.Choices, func(choice Choice) bool { return choice.Letter == a.Letter })
+	if at < 0 {
+		return Choice{}, false
+	}
+	return question.Choices[at], true
+}
+
+func (a Answer) text(question Question) string {
+	if choice, found := a.choice(question); found {
+		return choice.Letter + ". " + choice.Text
+	}
+	return strings.TrimSpace(a.Text)
+}
+
 type DraftRequest struct {
 	Description string
+	Questions   []Question
+	Answers     []Answer
 	Effort      llm.Effort
 	MaxAttempts int
+}
+
+func (r DraftRequest) answerTo(question Question) (Answer, bool) {
+	at := slices.IndexFunc(r.Answers, func(answer Answer) bool { return answer.Number == question.Number })
+	if at < 0 {
+		return Answer{}, false
+	}
+	return r.Answers[at], true
+}
+
+func (r DraftRequest) checkAnswers() error {
+	answered := map[int]bool{}
+	for _, answer := range r.Answers {
+		at := slices.IndexFunc(r.Questions, func(question Question) bool { return question.Number == answer.Number })
+		if at < 0 {
+			return fmt.Errorf("an answer names question %d, and no question has that number", answer.Number)
+		}
+		if answered[answer.Number] {
+			return fmt.Errorf("question %d has more than one answer", answer.Number)
+		}
+		answered[answer.Number] = true
+
+		hasText := strings.TrimSpace(answer.Text) != ""
+		_, hasChoice := answer.choice(r.Questions[at])
+		switch {
+		case answer.Letter != "" && hasText:
+			return fmt.Errorf("the answer to question %d has both a letter and a text", answer.Number)
+		case answer.Letter == "" && !hasText:
+			return fmt.Errorf("the answer to question %d has neither a letter nor a text", answer.Number)
+		case answer.Letter != "" && !hasChoice:
+			return fmt.Errorf("question %d has no choice %q", answer.Number, answer.Letter)
+		}
+	}
+	return nil
 }
 
 type Draft struct {
@@ -46,6 +106,10 @@ func WithProgress(report func(Attempt)) Option {
 }
 
 func DraftModel(ctx context.Context, model llm.Model, request DraftRequest, opts ...Option) (Draft, error) {
+	if err := request.checkAnswers(); err != nil {
+		return Draft{}, err
+	}
+
 	settings := options{progress: func(Attempt) {}}
 	for _, opt := range opts {
 		opt(&settings)

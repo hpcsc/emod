@@ -347,16 +347,16 @@ or an answer with both a letter and a text or with neither (a blank text is no t
 number of the question and the problem, and the draft holds no tokens.
 
 **Acceptance Criteria:**
-- [ ] For the four questions of the worked example and the answers 1A, 2B, 3A and 4A, the user turn holds the
+- [x] For the four questions of the worked example and the answers 1A, 2B, 3A and 4A, the user turn holds the
   description, the text of each question and the text of each picked choice.
-- [ ] A free answer to question 2 puts its text in the user turn, and no choice text of question 2 is given
+- [x] A free answer to question 2 puts its text in the user turn, and no choice text of question 2 is given
   as its answer.
-- [ ] With question 3 open and the other three answered, the user turn holds the text of question 3 as a gap to
+- [x] With question 3 open and the other three answered, the user turn holds the text of question 3 as a gap to
   state as an assumption, apart from the answered questions. The leaf finds the question by its text and
   checks what the turn puts with it, not the sentences around it.
-- [ ] A request with no questions holds the description and asks for each gap of the description as an
+- [x] A request with no questions holds the description and asks for each gap of the description as an
   assumption; it holds no line of a question.
-- [ ] Each refusal, one leaf each: an answer to question 9 of four, the letter E for a question with two
+- [x] Each refusal, one leaf each: an answer to question 9 of four, the letter E for a question with two
   choices, two answers to question 2, an answer with both a letter and a text, and an answer with neither.
   Each gives an error that names the number of its question, sends no request to the model, and gives an
   empty draft.
