@@ -48,15 +48,15 @@ func (k Kind) ThenForm() ThenForm {
 
 // Gap is a spec that a model does not have, with the shape of the spec that
 // closes it: its given can name each of Boundary, its when names Command, and
-// Findings are the lint findings that it closes, its own first. The then of a
-// rejection gap can name each of Invariants; the then of an outcome gap is a
-// list of events that holds Event and names only OutcomeEvents. An outcome gap
-// of a command that no spec of its slice exercises carries the finding of
-// spec/command-without-spec when the lint reports one for its command, and no
-// finding otherwise. The spec of a view gap has no when and names View in its
-// then. The spec of an automation
-// gap names OnEvent in its when, or has no when when OnEvent is nil, and names
-// the command of Automation in its then. No lint rule reports a view gap or an
+// Findings are the lint findings that it closes, its own first when it has one.
+// The then of a rejection gap can name each of Invariants; the then of an
+// outcome gap is a list of events that holds Event and names only
+// OutcomeEvents. An outcome gap of a command that no spec of its slice
+// exercises carries the finding of spec/command-without-spec when the lint
+// reports one for its command, and no finding otherwise. The spec of a view gap
+// has no when and names View in its then. The spec of an automation gap names
+// OnEvent in its when, or has no when when OnEvent is nil, and names the
+// command of Automation in its then. No lint rule reports a view gap or an
 // automation gap, so neither has a Command, Invariants or Findings.
 type Gap struct {
 	ast.SliceRef
@@ -65,6 +65,7 @@ type Gap struct {
 	Invariants    []*ast.Invariant
 	Boundary      []*ast.Event
 	Findings      []*diagnostic.Entry
+	ownFinding    *diagnostic.Entry
 	Event         *ast.Event
 	OutcomeEvents []*ast.Event
 	View          *ast.View
@@ -81,6 +82,10 @@ func (g Gap) When() (string, []*ast.Field) {
 	}
 
 	return "", nil
+}
+
+func (g Gap) ShownOpenByItsFindings() bool {
+	return g.ownFinding != nil
 }
 
 // Gaps answers the gaps of model, slice by slice in source order.
@@ -109,6 +114,7 @@ func Gaps(model *ast.Model) []Gap {
 				Invariants: slices.Clone(invariants),
 				Boundary:   boundary(ref, command),
 				Findings:   []*diagnostic.Entry{finding},
+				ownFinding: finding,
 			})
 		}
 	}
@@ -152,12 +158,12 @@ func hasGapOfCommand(gaps []Gap, commandName string) bool {
 }
 
 func addFindingsOfCommands(gapsOfSlices [][]Gap, refs []ast.SliceRef, findingOf func(*ast.Command) *diagnostic.Entry, reaches func(Gap) bool) {
-	ownFindings := make(map[*ast.Command]*diagnostic.Entry)
+	findingOfCommand := make(map[*ast.Command]*diagnostic.Entry)
 	findingsOfName := make(map[string][]*diagnostic.Entry)
 	for _, ref := range refs {
 		for _, command := range ref.Slice.Commands {
 			if finding := findingOf(command); finding != nil {
-				ownFindings[command] = finding
+				findingOfCommand[command] = finding
 				findingsOfName[command.Name] = append(findingsOfName[command.Name], finding)
 			}
 		}
@@ -168,7 +174,7 @@ func addFindingsOfCommands(gapsOfSlices [][]Gap, refs []ast.SliceRef, findingOf 
 			if gaps[i].Command == nil || !reaches(gaps[i]) {
 				continue
 			}
-			joined := append([]*diagnostic.Entry{ownFindings[gaps[i].Command]}, findingsOfName[gaps[i].Command.Name]...)
+			joined := append([]*diagnostic.Entry{findingOfCommand[gaps[i].Command]}, findingsOfName[gaps[i].Command.Name]...)
 			for _, finding := range joined {
 				if finding != nil && !slices.Contains(gaps[i].Findings, finding) {
 					gaps[i].Findings = append(gaps[i].Findings, finding)
@@ -197,6 +203,7 @@ func rejectionEntryGaps(ref ast.SliceRef) []Gap {
 			Invariants: []*ast.Invariant{invariant},
 			Boundary:   boundary(ref, command),
 			Findings:   []*diagnostic.Entry{finding},
+			ownFinding: finding,
 		})
 	}
 
@@ -217,6 +224,7 @@ func invariantGaps(ref ast.SliceRef, command *ast.Command) []Gap {
 			Invariants: []*ast.Invariant{invariant},
 			Boundary:   boundary(ref, command),
 			Findings:   []*diagnostic.Entry{finding},
+			ownFinding: finding,
 		})
 	}
 

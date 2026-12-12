@@ -5,16 +5,14 @@ import (
 
 	"github.com/hpcsc/emod/internal/ast"
 	"github.com/hpcsc/emod/internal/diagnostic"
+	"github.com/hpcsc/emod/internal/linter"
+	"github.com/hpcsc/emod/internal/oracle"
 	"github.com/hpcsc/emod/internal/specs"
 )
 
 type numberedGap struct {
 	specs.Gap
 	Number int
-}
-
-func (g numberedGap) needsSpecInEachAnswer() bool {
-	return len(g.Findings) == 0
 }
 
 type sliceGaps struct {
@@ -139,6 +137,51 @@ func (s sliceGaps) findings() []*diagnostic.Entry {
 	}
 
 	return findings
+}
+
+func (s sliceGaps) baselineFor(before []*diagnostic.Entry, filename string) func(source string) []*diagnostic.Entry {
+	return func(source string) []*diagnostic.Entry {
+		answered, _ := oracle.Parse(source, filename)
+		return append(slices.Clip(before), s.findingsOfFirstSpecs(answered)...)
+	}
+}
+
+func (s sliceGaps) findingsOfFirstSpecs(answered *ast.Model) []*diagnostic.Entry {
+	gapCommands := s.whenCommands()
+	isGapCommand := func(name string) bool {
+		return slices.ContainsFunc(gapCommands, func(command *ast.Command) bool { return command.Name == name })
+	}
+
+	var findings, noRejectionPaths []*diagnostic.Entry
+	for _, slice := range answered.AllSlices() {
+		for _, command := range slice.Commands {
+			if !isGapCommand(command.Name) {
+				if finding := linter.CommandWithoutSpec(answered, command); finding != nil {
+					findings = append(findings, finding)
+				}
+				continue
+			}
+			if finding := linter.NoRejectionPath(answered, command); finding != nil {
+				noRejectionPaths = append(noRejectionPaths, finding)
+			}
+		}
+		for _, flow := range slice.Flows {
+			if s.hasOutcomeGap(flow.CommandName, flow.EventName) {
+				continue
+			}
+			if finding := linter.OutcomeWithoutSpec(slice, flow); finding != nil {
+				findings = append(findings, finding)
+			}
+		}
+	}
+
+	return append(findings, diagnostic.Removed(noRejectionPaths, s.findings())...)
+}
+
+func (s sliceGaps) hasOutcomeGap(commandName, eventName string) bool {
+	return slices.ContainsFunc(s.numbered, func(gap numberedGap) bool {
+		return gap.Event != nil && gap.Event.Name == eventName && gap.Command.Name == commandName
+	})
 }
 
 func (s sliceGaps) closed(failing []*diagnostic.Entry) int {

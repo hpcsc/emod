@@ -21,8 +21,9 @@ This change gives each command that no spec exercises a gap for each event that 
 `emod ai specs` suggests the first specs of the command: a spec for each outcome event, next to the rejection
 specs that the gap list already asks for. In a model with no specs, each command gets them. The first specs of a
 model make the lint report the commands that are still without a spec, and the first specs of a command make
-the lint report that none of them states a rejection. The check of a slice accepts these two findings, and only
-these. A model call that fails keeps the suggestions of the slices that ended before it.
+the lint report that none of them states a rejection. The check of a slice accepts these two findings, and the
+finding of an event entry that gets no gap, and only these. A model call that fails keeps the suggestions of the
+slices that ended before it.
 
 The criteria of the story that this change satisfies:
 
@@ -54,7 +55,7 @@ How this change reads the criteria, where the story does not settle them:
   command of an invariant gap, gets no gap: no `then` list can name an event for it. Its finding of
   `spec/command-without-spec` is the one finding of the rule that no gap holds.
 - **What the check of a slice accepts.** The baseline of each checked source is the diagnostics of the source
-  before the call without the findings of the gaps of the slice, plus two findings that the checked source
+  before the call without the findings of the gaps of the slice, plus three findings that the checked source
   reports:
   - the finding of `spec/command-without-spec` of each command that is not the command of a gap of the slice.
     It covers `--slice`, and the view and automation slices of spec-suggestions/US-004, whose gaps have no
@@ -64,6 +65,10 @@ How this change reads the criteria, where the story does not settle them:
     rule reports the command. In a scope with no invariant no spec can close it (each slice of
     `examples/dcb_model.emod`); in a scope with an invariant, the next run of `emod ai specs` gives the command its
     `specs.NoRejectionPath` gap.
+  - the finding of `spec/outcome-without-spec` of each event entry that no outcome gap of the slice holds. Such an
+    entry names an event that the context of the slice does not declare, so it gets no gap and no answer can state
+    its event; the finding stays in the file, as the AI guide says. For such a command, the criterion "the new
+    specs add no `spec/outcome-without-spec` finding" holds for each entry whose event the context declares.
 - **An outcome gap that no check can see open.** The render refuses an answer that gives no spec to a gap that
   carries no finding, or to an outcome gap that carries no finding of `spec/outcome-without-spec`. The first is the
   rule of spec-suggestions/US-004 for its view and automation gaps. The second keeps a rejection spec of a command
@@ -336,24 +341,24 @@ or to an outcome gap that carries no finding of `spec/outcome-without-spec`, and
 gap line of the user turn says that each answer must give such a gap a spec, and lists the findings that it carries.
 
 **Acceptance Criteria:**
-- [ ] For `test.WithoutSpecs` of `test.SpecGapLibraryLending`, an answer with four specs for "Borrow a Copy" and one
+- [x] For `test.WithoutSpecs` of `test.SpecGapLibraryLending`, an answer with four specs for "Borrow a Copy" and one
   with two specs for "Reserve a Copy" converge at attempt 1; the attempt of "Borrow a Copy" closes 4 gaps and adds no
   diagnostic; the source holds the six specs, and no spec of it leaves an outcome event of its command unnamed.
-- [ ] With `Request.Slices` set to "Borrow a Copy" alone, the same answer converges, though the check of its source
+- [x] With `Request.Slices` set to "Borrow a Copy" alone, the same answer converges, though the check of its source
   reports `spec/command-without-spec` for `ReserveCopy`; `Result.Source` holds that finding.
-- [ ] In the same model, an answer whose spec states a date that is not in the form `YYYY-MM-DD` does not converge,
+- [x] In the same model, an answer whose spec states a date that is not in the form `YYYY-MM-DD` does not converge,
   and its attempt adds only the diagnostic of that literal.
-- [ ] For `test.SpecGapLibraryLending` with the one spec of "Borrow a Copy" removed, an answer with only the two
+- [x] For `test.SpecGapLibraryLending` with the one spec of "Borrow a Copy" removed, an answer with only the two
   rejection specs is unusable, with a reason that names gaps 3 and 4; the next answer with the four specs converges.
-- [ ] For `test.WithoutSpecs` of `test.SpecGapLibraryLending`, an answer that gives the outcome gap of
+- [x] For `test.WithoutSpecs` of `test.SpecGapLibraryLending`, an answer that gives the outcome gap of
   `ReservationCollected` no spec is unusable, with a reason that names that gap.
-- [ ] For "Place Order" of `examples/dcb_model.emod`, a context with no invariant and no spec, one spec that states
+- [x] For "Place Order" of `examples/dcb_model.emod`, a context with no invariant and no spec, one spec that states
   `OrderPlaced` converges at attempt 1, and `Result.Source` reports `spec/no-rejection-path` for `PlaceOrder`. A
   command with no rejection entry in an aggregate with an invariant converges in the same way, and the gap list of
   its `Result.Source` holds the `specs.NoRejectionPath` gap of the command.
-- [ ] An answer that gives a `specs.NoRejectionPath` gap no spec still does not converge: the finding that a gap
+- [x] An answer that gives a `specs.NoRejectionPath` gap no spec still does not converge: the finding that a gap
   carries is never part of the baseline.
-- [ ] The leaves of a model with no gap in `TestSpecs` and `TestAISpecs` read a model whose every command has its
+- [x] The leaves of a model with no gap in `TestSpecs` and `TestAISpecs` read a model whose every command has its
   specs, because the command of `test.BillingPayments` is now a gap.
 
 **Affected Files/Modules:**

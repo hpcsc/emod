@@ -439,7 +439,14 @@ func TestAISpecs(t *testing.T) {
 		})
 
 		t.Run("a model with no gap prints one line that says so, succeeds and sends no request", func(t *testing.T) {
-			path := writeTemp(t, "billing.emod", test.BillingPayments)
+			path := writeTemp(t, "billing.emod", replaced(t, test.BillingPayments, "      FLOW\n    }\n", `      FLOW
+
+      spec "takes a payment" {
+        when = TakePayment
+        then = [PaymentTaken]
+      }
+    }
+`))
 			model := llm.NewFake()
 
 			output := captureStdout(t, func() {

@@ -31,6 +31,7 @@ func outcomeGaps(ref ast.SliceRef) []Gap {
 		}
 		if finding != nil {
 			gap.Findings = []*diagnostic.Entry{finding}
+			gap.ownFinding = finding
 		}
 		gaps = append(gaps, gap)
 	}

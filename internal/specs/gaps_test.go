@@ -3279,6 +3279,89 @@ context "Lending" {
 	})
 }
 
+func TestGap(t *testing.T) {
+	t.Run("shown open by its findings", func(t *testing.T) {
+		shownOpen := func(gaps []specs.Gap) []bool {
+			var shown []bool
+			for _, gap := range gaps {
+				shown = append(shown, gap.ShownOpenByItsFindings())
+			}
+
+			return shown
+		}
+
+		t.Run("a rejection gap and an outcome gap that carry the finding of their own rule are shown open", func(t *testing.T) {
+			gaps := specs.Gaps(test.SpecGapLibraryLendingModel(t))
+
+			require.Equal(t, []specs.Kind{specs.RejectionWithoutSpec, specs.RejectionWithoutSpec, specs.OutcomeWithoutSpec}, kindsOf(gaps))
+			require.Equal(t, []bool{true, true, true}, shownOpen(gaps))
+		})
+
+		t.Run("an invariant gap and a no-rejection-path gap, which carry the finding of their own rule, are shown open", func(t *testing.T) {
+			model := parsed(t, `emod = 1
+
+model "Library Lending" {
+}
+
+context "Lending" {
+  aggregate "Loan" {
+    invariants {
+      OneCopyPerLoan      = "A copy is on loan to at most one member at one time"
+      FiveCopiesPerMember = "A member holds at most five copies at one time"
+    }
+
+    slice "Borrow Copy" {
+      command "BorrowCopy" {
+      }
+
+      command "RenewLoan" {
+      }
+
+      command "ReturnCopy" {
+      }
+
+      flow = <<-FLOW
+        command -> rejected: ReturnCopy -> OneCopyPerLoan
+      FLOW
+
+      spec "renews a loan" {
+        when = RenewLoan
+        then = [LoanRenewed]
+      }
+    }
+  }
+}
+`, "lending.emod")
+			gaps := specs.Gaps(model)
+
+			require.Equal(t, []specs.Kind{specs.RejectionWithoutSpec, specs.InvariantNeverExercised, specs.NoRejectionPath}, kindsOf(gaps))
+			require.Equal(t, []bool{true, true, true}, shownOpen(gaps))
+		})
+
+		t.Run("an outcome gap of a command that no spec exercises is not shown open by its finding of spec/command-without-spec, and a rejection gap of the same command is", func(t *testing.T) {
+			model := test.SpecGapLibraryLendingModel(t)
+			model.Contexts[0].Aggregates[0].Slices[0].Specs = nil
+			gaps := specs.Gaps(model)
+
+			require.Equal(t, []specs.Kind{specs.RejectionWithoutSpec, specs.RejectionWithoutSpec, specs.OutcomeWithoutSpec, specs.OutcomeWithoutSpec}, kindsOf(gaps))
+			require.Equal(t, []bool{true, true, false, false}, shownOpen(gaps))
+		})
+
+		t.Run("a gap with no finding is not shown open, and a rejection gap with the one finding of its entry is", func(t *testing.T) {
+			viewGaps := specs.Gaps(test.SlicePatternLibraryLendingModel(t))
+			noSpecGaps := specs.Gaps(test.WithoutSpecs(test.SpecGapLibraryLendingModel(t)))
+
+			require.Equal(t, []specs.Kind{specs.ViewWithoutSpec}, kindsOf(viewGaps))
+			require.Equal(t, []bool{false}, shownOpen(viewGaps))
+			require.Equal(t, []specs.Kind{
+				specs.RejectionWithoutSpec, specs.RejectionWithoutSpec, specs.OutcomeWithoutSpec, specs.OutcomeWithoutSpec,
+				specs.RejectionWithoutSpec, specs.OutcomeWithoutSpec,
+			}, kindsOf(noSpecGaps))
+			require.Equal(t, []bool{true, true, false, false, true, false}, shownOpen(noSpecGaps))
+		})
+	})
+}
+
 func TestKind(t *testing.T) {
 	t.Run("then form", func(t *testing.T) {
 		t.Run("each kind of a rejection asks for a rejection, the kind of an outcome event for a list of events, the kind of a view for its view, and the kind of an automation for its command", func(t *testing.T) {

@@ -63,10 +63,14 @@ func (a answer) specsFor(gaps sliceGaps) ([]*ast.Spec, error) {
 		}
 		suggested = append(suggested, built)
 	}
+	var withNoSpec []string
 	for _, gap := range gaps.numbered {
-		if _, given := namesByGapNumber[gap.Number]; !given && gap.needsSpecInEachAnswer() {
-			return nil, fmt.Errorf("the answer gives gap %d no spec; no lint rule reports this gap, so each answer must give it a spec", gap.Number)
+		if _, given := namesByGapNumber[gap.Number]; !given && !gap.ShownOpenByItsFindings() {
+			withNoSpec = append(withNoSpec, fmt.Sprintf("gap %d", gap.Number))
 		}
+	}
+	if len(withNoSpec) > 0 {
+		return nil, fmt.Errorf("the answer gives %s no spec; the check cannot see such a gap open, so each answer must give it a spec", strings.Join(withNoSpec, " and "))
 	}
 
 	return suggested, nil

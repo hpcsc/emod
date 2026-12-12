@@ -115,9 +115,12 @@ func userTurn(source string, gaps sliceGaps) string {
 func writeGap(builder *strings.Builder, gap numberedGap) {
 	fmt.Fprintf(builder, "\nGap %d (%s): %s, then %s\n", gap.Number, gap.Kind, whenOf(gap), thenOf(gap))
 	fmt.Fprintf(builder, "  boundary: %s\n", strings.Join(namesOf(gap.Boundary), ", "))
-	if gap.needsSpecInEachAnswer() {
+	if len(gap.Findings) == 0 {
 		builder.WriteString("  no lint rule reports this gap, so the answer must give it a spec\n")
 		return
+	}
+	if !gap.ShownOpenByItsFindings() {
+		builder.WriteString("  a spec of another gap of its command also closes its findings, so the answer must give this gap a spec\n")
 	}
 	builder.WriteString("  findings that the spec closes:\n")
 	for _, finding := range gap.Findings {

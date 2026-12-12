@@ -6,6 +6,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"os"
 	"regexp"
 	"slices"
 	"strconv"
@@ -15,6 +16,7 @@ import (
 	"github.com/hpcsc/emod/internal/ai/suggest"
 	"github.com/hpcsc/emod/internal/ast"
 	"github.com/hpcsc/emod/internal/diagnostic"
+	"github.com/hpcsc/emod/internal/formatter"
 	"github.com/hpcsc/emod/internal/linter"
 	"github.com/hpcsc/emod/internal/llm"
 	"github.com/hpcsc/emod/internal/llm/schema"
@@ -439,6 +441,90 @@ const chaseBorrowedCopyAnswer = `{"specs": [
     "when": {"name": "CopyBorrowed", "payload": {"loanId": "L-1", "memberId": "M-1042", "copyId": "C-93204", "dueOn": "2026-12-04"}},
     "then": {"command": "RemindMember"}}
 ]}`
+
+const borrowsACopyNoOneHolds = `{
+    "gap": 3,
+    "name": "borrows a copy no one holds",
+    "given": [],
+    "when": {"name": "BorrowCopy", "payload": {"memberId": "M-1042", "copyId": "C-93204", "dueOn": "2026-12-04"}},
+    "then": {"events": [{"name": "CopyBorrowed", "payload": {"memberId": "M-1042", "copyId": "C-93204", "dueOn": "2026-12-04"}}]}
+  }`
+
+const reservesACopyOnLoan = `{"gap": 2, "name": "reserves a copy on loan to another member",
+  "given": [{"name": "CopyBorrowed", "payload": {"memberId": "M-2207", "copyId": "C-93204", "dueOn": null}}],
+  "when": {"name": "ReserveCopy", "payload": {"memberId": "M-1042", "copyId": "C-93204"}},
+  "then": {"events": [{"name": "CopyReserved", "payload": {"reservationId": "6f1c2a8e-4b7d-4e0a-9c3f-2d5b8a1e7f40", "memberId": "M-1042", "copyId": "C-93204"}}]}}`
+
+const theSpecOfBorrowACopy = `
+      spec "borrows a copy no one holds" {
+        when = BorrowCopy({ memberId = "M-1042", copyId = "C-93204", dueOn = "2026-12-04" })
+        then = [CopyBorrowed({ memberId = "M-1042", copyId = "C-93204", dueOn = "2026-12-04" })]
+      }
+`
+
+func firstSpecsOfBorrowACopy(t *testing.T) string {
+	t.Helper()
+	return replaced(t, workedExample, collectsAReservedCopy, borrowsACopyNoOneHolds+",\n  "+replaced(t, collectsAReservedCopy, `"gap": 3`, `"gap": 4`))
+}
+
+func firstSpecsOfReserveACopy(t *testing.T) string {
+	t.Helper()
+	return replaced(t, reserveACopyAnswer, `"then": {"rejected": "FiveLoansPerMember"}}]}`, `"then": {"rejected": "FiveLoansPerMember"}}, `+reservesACopyOnLoan+`]}`)
+}
+
+func withoutTheSpecOfBorrowACopy(t *testing.T) string {
+	t.Helper()
+	return replaced(t, test.SpecGapLibraryLending, theSpecOfBorrowACopy, "")
+}
+
+func lendingWithNoSpec(t *testing.T) string {
+	t.Helper()
+	source := replaced(t, withoutTheSpecOfBorrowACopy(t), `
+      spec "reserves a copy on loan to another member" {
+        given = [CopyBorrowed]
+        when  = ReserveCopy
+        then  = [CopyReserved]
+      }
+`, "")
+	return replaced(t, source, `
+      spec "refuses a reservation to a member who holds five copies" {
+        given = [CopyBorrowed, CopyBorrowed, CopyBorrowed, CopyBorrowed, CopyBorrowed]
+        when  = ReserveCopy
+        then  = rejected(FiveLoansPerMember)
+      }
+`, "")
+}
+
+func billingWithItsSpec(t *testing.T) string {
+	t.Helper()
+	return replaced(t, test.BillingPayments, "      FLOW\n    }\n", `      FLOW
+
+      spec "takes a payment" {
+        when = TakePayment
+        then = [PaymentTaken]
+      }
+    }
+`)
+}
+
+func messagesOfRule(entries []*diagnostic.Entry, rule string) []string {
+	var messages []string
+	for _, entry := range entries {
+		if entry.RuleName == rule {
+			messages = append(messages, entry.Message)
+		}
+	}
+
+	return messages
+}
+
+func exampleSource(t *testing.T, name string) string {
+	t.Helper()
+	source, err := os.ReadFile("../../../examples/" + name)
+	require.NoError(t, err)
+
+	return string(source)
+}
 
 func answer(text string) llm.Response {
 	return llm.Response{Text: text, Usage: llm.Usage{InputTokens: 10, OutputTokens: 5}}
@@ -1063,6 +1149,88 @@ func TestSpecs(t *testing.T) {
 			require.Contains(t, result.Source, `spec "refuses a reservation to a member who holds five copies"`)
 			require.Equal(t, llm.Usage{InputTokens: 20, OutputTokens: 10}, result.Usage)
 		})
+		t.Run("in the worked example with no spec, the first specs of each command converge at attempt 1, close each gap, and name each outcome event of their command", func(t *testing.T) {
+			model := llm.NewFake(answer(firstSpecsOfBorrowACopy(t)), answer(firstSpecsOfReserveACopy(t)))
+			var attempts []suggest.Attempt
+
+			result, err := suggest.Specs(context.Background(), model, llm.EffortMedium, request(lendingWithNoSpec(t), 1),
+				suggest.WithProgress(func(attempt suggest.Attempt) { attempts = append(attempts, attempt) }))
+			require.NoError(t, err)
+
+			require.Equal(t, []suggest.Attempt{
+				{Slice: "Borrow a Copy", GapCount: 4, Number: 1, MaxAttempts: 1, Closed: 4},
+				{Slice: "Reserve a Copy", GapCount: 2, Number: 1, MaxAttempts: 1, Closed: 2},
+			}, attempts)
+			var suggested []int
+			for _, slice := range result.Slices {
+				require.True(t, slice.Converged, slice.Name)
+				suggested = append(suggested, len(slice.Specs))
+			}
+			require.Equal(t, []int{4, 2}, suggested)
+			require.Equal(t, 6, strings.Count(result.Source, "\n      spec \""))
+			checked := oracle.Check(result.Source, filename)
+			require.Empty(t, messagesOfRule(checked, "spec/outcome-without-spec"))
+			require.Empty(t, messagesOfRule(checked, "spec/command-without-spec"))
+		})
+
+		t.Run("the first spec of a command in a context with no invariant converges at attempt 1, though the source then reports spec/no-rejection-path for the command", func(t *testing.T) {
+			placesAnOrder := `{"specs": [{"gap": 1, "name": "places an order",
+				"given": [],
+				"when": {"name": "PlaceOrder", "payload": {"customerId": "C-1", "orderType": "standard", "total": 120}},
+				"then": {"events": [{"name": "OrderPlaced", "payload": {"orderId": "O-1", "customerId": "C-1", "orderType": "standard", "total": 120, "placedAt": "2026-12-01T10:00:00Z"}}]}}]}`
+			model := llm.NewFake(answer(placesAnOrder))
+			placeOrder := request(exampleSource(t, "dcb_model.emod"), 1)
+			placeOrder.Slices = []string{"Place Order"}
+
+			result, err := suggest.Specs(context.Background(), model, llm.EffortMedium, placeOrder)
+			require.NoError(t, err)
+
+			require.True(t, result.Slices[0].Converged)
+			require.Equal(t, 1, result.Slices[0].Attempts)
+			require.Equal(t, []string{`command "PlaceOrder" is exercised by specs but none states a rejection`},
+				messagesOfRule(oracle.Check(result.Source, filename), "spec/no-rejection-path"))
+		})
+
+		t.Run("the first spec of a command with no rejection entry in an aggregate with an invariant converges at attempt 1, and the source then has the no-rejection-path gap of the command", func(t *testing.T) {
+			hotel, _ := oracle.Parse(exampleSource(t, "specs_hotel.emod"), filename)
+			holdsARoom := `{"specs": [{"gap": 1, "name": "holds a room nobody has booked",
+				"given": [],
+				"when": {"name": "HoldRoom", "payload": {"roomId": "204", "guestName": "Ada Lovelace"}},
+				"then": {"events": [{"name": "RoomHeld", "payload": {"holdId": "H-3391", "roomId": "204", "heldAt": "2026-07-30T11:20:00Z"}}]}}]}`
+			model := llm.NewFake(answer(holdsARoom))
+			holdARoom := request(formatter.Format(test.WithoutSpecs(hotel)), 1)
+			holdARoom.Slices = []string{"Hold a Room"}
+
+			result, err := suggest.Specs(context.Background(), model, llm.EffortMedium, holdARoom)
+			require.NoError(t, err)
+
+			require.True(t, result.Slices[0].Converged)
+			require.Equal(t, 1, result.Slices[0].Attempts)
+			suggested, _ := oracle.Parse(result.Source, filename)
+			var kinds []specs.Kind
+			for _, gap := range specs.Gaps(suggested) {
+				if gap.Slice.Name == "Hold a Room" {
+					kinds = append(kinds, gap.Kind)
+					require.Equal(t, "HoldRoom", gap.Command.Name)
+				}
+			}
+			require.Equal(t, []specs.Kind{specs.NoRejectionPath}, kinds)
+		})
+
+		t.Run("an answer that gives a no-rejection-path gap no spec does not converge, because the finding of a gap is never in the baseline", func(t *testing.T) {
+			onlyTheOutcome := `{"specs": [` + replaced(t, collectsAReservedCopy, `"gap": 3`, `"gap": 2`) + `]}`
+			model := llm.NewFake(answer(onlyTheOutcome))
+
+			result, err := suggest.Specs(context.Background(), model, llm.EffortMedium, request(withoutRejectionEntries(t), 1))
+			require.NoError(t, err)
+
+			require.Equal(t, specs.NoRejectionPath, result.Slices[0].Gaps[0].Kind)
+			require.False(t, result.Slices[0].Converged)
+			require.Equal(t, []string{
+				`library.emod:15: [spec/no-rejection-path] command "BorrowCopy" is exercised by specs but none states a rejection`,
+			}, reportedLines(result.Slices[0].Diagnostics))
+		})
+
 		t.Run("the answer for the view gap of the slice pattern model converges at attempt 1 with one request, closes its gap, and the source holds its spec block at the end of the slice", func(t *testing.T) {
 			model := llm.NewFake(answer(deskOccupancyAnswer))
 			var attempts []suggest.Attempt
@@ -1161,6 +1329,104 @@ func TestSpecs(t *testing.T) {
 			}}, result.Slices[0].Specs)
 		})
 
+		t.Run("the first specs of a command converge though the source then reports spec/command-without-spec for a later command of the same slice", func(t *testing.T) {
+			source := replaced(t, lendingWithNoSpec(t), "      event \"CopyBorrowed\" {", `      command "WaiveFee" {
+      }
+
+      event "CopyBorrowed" {`)
+			model := llm.NewFake(answer(firstSpecsOfBorrowACopy(t)))
+			borrowACopy := request(source, 1)
+			borrowACopy.Slices = []string{"Borrow a Copy"}
+
+			result, err := suggest.Specs(context.Background(), model, llm.EffortMedium, borrowACopy)
+			require.NoError(t, err)
+
+			require.True(t, result.Slices[0].Converged)
+			require.Equal(t, []string{
+				`command "WaiveFee" is not exercised by any spec`,
+				`command "ReserveCopy" is not exercised by any spec`,
+			}, messagesOfRule(oracle.Check(result.Source, filename), "spec/command-without-spec"))
+		})
+
+		t.Run("the first spec of a command converges though each event entry of the command whose event only another context declares then reports spec/outcome-without-spec", func(t *testing.T) {
+			source := `emod = 1
+
+model "Library Lending" {
+}
+
+context "Lending" {
+  aggregate "Loan" {
+    slice "Borrow a Copy" {
+      command "BorrowCopy" {
+        fields {
+          copyId = required(string)
+        }
+      }
+
+      event "CopyBorrowed" {
+        fields {
+          copyId = required(string)
+          loanId = required(string)
+        }
+      }
+
+      flow = <<-FLOW
+        command -> event:    BorrowCopy -> CopyBorrowed
+        command -> event:    BorrowCopy -> MemberNotified
+        command -> event:    BorrowCopy -> FineCharged
+      FLOW
+    }
+  }
+}
+
+context "Notices" {
+  aggregate "Notice" {
+    slice "Notify a Member" {
+      command "NotifyMember" {
+        fields {
+          copyId = required(string)
+        }
+      }
+
+      event "MemberNotified" {
+        fields {
+          copyId = required(string)
+          sentAt = required(timestamp)
+        }
+      }
+
+      event "FineCharged" {
+        fields {
+          copyId = required(string)
+          amount = required(int)
+        }
+      }
+
+      flow = <<-FLOW
+        command -> event:    NotifyMember -> MemberNotified
+        command -> event:    NotifyMember -> FineCharged
+      FLOW
+    }
+  }
+}
+`
+			borrowsACopy := `{"specs": [{"gap": 1, "name": "borrows a copy", "given": [],
+				"when": {"name": "BorrowCopy", "payload": {"copyId": "C-1"}},
+				"then": {"events": [{"name": "CopyBorrowed", "payload": {"copyId": "C-1", "loanId": "L-1"}}]}}]}`
+			model := llm.NewFake(answer(borrowsACopy))
+			borrowACopy := request(source, 1)
+			borrowACopy.Slices = []string{"Borrow a Copy"}
+
+			result, err := suggest.Specs(context.Background(), model, llm.EffortMedium, borrowACopy)
+			require.NoError(t, err)
+
+			require.Len(t, result.Slices[0].Gaps, 1)
+			require.True(t, result.Slices[0].Converged)
+			require.Equal(t, []string{
+				`command "BorrowCopy" can produce event "MemberNotified", but no spec on this slice states that outcome`,
+				`command "BorrowCopy" can produce event "FineCharged", but no spec on this slice states that outcome`,
+			}, messagesOfRule(oracle.Check(result.Source, filename), "spec/outcome-without-spec"))
+		})
 	})
 
 	t.Run("request", func(t *testing.T) {
@@ -1253,7 +1519,7 @@ func TestSpecs(t *testing.T) {
 		})
 
 		t.Run("a model with no gap, or slices of the request with no gap, make no request and a result with no slice", func(t *testing.T) {
-			noGap := request(test.BillingPayments, 3)
+			noGap := request(billingWithItsSpec(t), 3)
 			gaplessSlice := request(withMembership(t), 3)
 			gaplessSlice.Slices = []string{"Issue a Card"}
 
@@ -1269,34 +1535,17 @@ func TestSpecs(t *testing.T) {
 			}
 		})
 
-		t.Run("a slice whose command no spec exercises asks for its rejection gaps, each with the finding of spec/command-without-spec, and not for the outcome gaps of the command", func(t *testing.T) {
-			source := replaced(t, test.SpecGapLibraryLending, `
-      spec "borrows a copy no one holds" {
-        when = BorrowCopy({ memberId = "M-1042", copyId = "C-93204", dueOn = "2026-12-04" })
-        then = [CopyBorrowed({ memberId = "M-1042", copyId = "C-93204", dueOn = "2026-12-04" })]
-      }
-`, "")
-			model := llm.NewFake(answer(withoutTheOutcomeSpec(t)))
+		t.Run("with only the slice of the first specs of one command, the slice converges though the source reports spec/command-without-spec for the command of another slice", func(t *testing.T) {
+			model := llm.NewFake(answer(firstSpecsOfBorrowACopy(t)))
+			borrowACopy := request(lendingWithNoSpec(t), 1)
+			borrowACopy.Slices = []string{"Borrow a Copy"}
 
-			result, err := suggest.Specs(context.Background(), model, llm.EffortMedium, request(source, 1))
+			result, err := suggest.Specs(context.Background(), model, llm.EffortMedium, borrowACopy)
 			require.NoError(t, err)
 
-			var asked [][]string
-			for _, gap := range result.Slices[0].Gaps {
-				asked = append(asked, append([]string{string(gap.Kind)}, reportedLines(gap.Findings)...))
-			}
-			require.Equal(t, [][]string{
-				{
-					"rejection-without-spec",
-					`library.emod:42: [flow/rejection-without-spec] command "BorrowCopy" can be rejected by invariant "OneLoanPerCopy", but no spec on this slice exercises that rejection`,
-					`library.emod:15: [spec/command-without-spec] command "BorrowCopy" is not exercised by any spec`,
-				},
-				{
-					"rejection-without-spec",
-					`library.emod:43: [flow/rejection-without-spec] command "BorrowCopy" can be rejected by invariant "FiveLoansPerMember", but no spec on this slice exercises that rejection`,
-					`library.emod:15: [spec/command-without-spec] command "BorrowCopy" is not exercised by any spec`,
-				},
-			}, asked)
+			require.True(t, result.Slices[0].Converged)
+			require.Equal(t, []string{`command "ReserveCopy" is not exercised by any spec`},
+				messagesOfRule(oracle.Check(result.Source, filename), "spec/command-without-spec"))
 		})
 
 		t.Run("a slice that does not converge keeps the relabelled diagnostics of its last attempt, and the source holds the specs of the slice that converges", func(t *testing.T) {
@@ -1625,6 +1874,19 @@ func TestSpecs(t *testing.T) {
 			for _, text := range []string{model.Requests()[0].System, model.Requests()[0].Messages[0].Content} {
 				require.NotRegexp(t, `(?i)\bno outcome\b`, text)
 			}
+		})
+
+		t.Run("the user turn says that each answer must give an outcome gap of a command that no spec exercises a spec, and writes its finding of spec/command-without-spec", func(t *testing.T) {
+			asksForASpec := func(line string) bool { return strings.Contains(line, "must give this gap a spec") }
+			finding := `library.emod:15: [spec/command-without-spec] command "BorrowCopy" is not exercised by any spec`
+
+			block := gapBlock(t, userTurnOf(t, withoutTheSpecOfBorrowACopy(t)), 3)
+			workedExampleBlock := gapBlock(t, userTurnOf(t, test.SpecGapLibraryLending), 3)
+
+			require.Regexp(t, `^Gap 3\b.*\boutcome-without-spec\b.*\bBorrowCopy\b.*\bCopyBorrowed\b`, block[0])
+			require.True(t, slices.ContainsFunc(block, asksForASpec))
+			require.True(t, slices.ContainsFunc(block, func(line string) bool { return strings.Contains(line, finding) }))
+			require.False(t, slices.ContainsFunc(workedExampleBlock, asksForASpec))
 		})
 
 		t.Run("the user turn writes the outcome gap with its number, its kind, its command, its event and its outcome events, then its boundary and its one finding", func(t *testing.T) {
@@ -2042,6 +2304,35 @@ func TestSpecs(t *testing.T) {
 			require.Len(t, result.Slices[0].Specs, 2)
 		})
 
+		t.Run("an answer that gives a command that no spec exercises only its rejection specs is unusable with a reason that names its outcome gaps, and the next answer with all four specs converges", func(t *testing.T) {
+			model := llm.NewFake(answer(withoutTheOutcomeSpec(t)), answer(firstSpecsOfBorrowACopy(t)))
+
+			result, err := suggest.Specs(context.Background(), model, llm.EffortMedium, request(withoutTheSpecOfBorrowACopy(t), 3))
+			require.NoError(t, err)
+
+			require.Len(t, result.Slices, 1)
+			require.True(t, result.Slices[0].Converged)
+			require.Equal(t, 2, result.Slices[0].Attempts)
+			require.Regexp(t, `(?m)^generated\.emod:1: .*\bgap 3\b.*\bgap 4\b.*\bno spec\b`, model.Requests()[1].Messages[2].Content)
+			require.Len(t, result.Slices[0].Specs, 4)
+		})
+
+		t.Run("in the worked example with no spec, an answer that gives the outcome gap of ReservationCollected no spec is unusable with a reason that names that gap", func(t *testing.T) {
+			withoutTheCollection := replaced(t, firstSpecsOfBorrowACopy(t), ",\n  "+replaced(t, collectsAReservedCopy, `"gap": 3`, `"gap": 4`), "")
+			model := llm.NewFake(answer(withoutTheCollection))
+			borrowACopy := request(lendingWithNoSpec(t), 1)
+			borrowACopy.Slices = []string{"Borrow a Copy"}
+			var attempts []suggest.Attempt
+
+			result, err := suggest.Specs(context.Background(), model, llm.EffortMedium, borrowACopy,
+				suggest.WithProgress(func(attempt suggest.Attempt) { attempts = append(attempts, attempt) }))
+			require.NoError(t, err)
+
+			require.False(t, result.Slices[0].Converged)
+			require.Len(t, attempts, 1)
+			require.Regexp(t, `\bgap 4\b.*\bno spec\b`, attempts[0].UnusableReason)
+			require.NotRegexp(t, `\bgap [123]\b`, attempts[0].UnusableReason)
+		})
 	})
 
 	t.Run("checked answer", func(t *testing.T) {
@@ -2185,6 +2476,24 @@ func TestSpecs(t *testing.T) {
 			require.Equal(t, []string{
 				`generated.emod:49: [spec/given-outside-boundary] given event "DeskClaimed" states deskId "D-8" while command "ClaimDesk"'s when payload states deskId "D-7", so tag "desk" excludes it from the query`,
 			}, lines(model.Requests()[1].Messages[2].Content, "generated.emod:"))
+		})
+
+		t.Run("with the first specs of a command, a date that is not in the form YYYY-MM-DD does not converge, and its attempt adds only the diagnostic of that literal", func(t *testing.T) {
+			wrongDate := replaced(t, firstSpecsOfBorrowACopy(t), borrowsACopyNoOneHolds,
+				strings.Replace(borrowsACopyNoOneHolds, `"dueOn": "2026-12-04"}}]}`, `"dueOn": "04/12/2026"}}]}`, 1))
+			model := llm.NewFake(answer(wrongDate))
+			borrowACopy := request(lendingWithNoSpec(t), 1)
+			borrowACopy.Slices = []string{"Borrow a Copy"}
+			var attempts []suggest.Attempt
+
+			result, err := suggest.Specs(context.Background(), model, llm.EffortMedium, borrowACopy,
+				suggest.WithProgress(func(attempt suggest.Attempt) { attempts = append(attempts, attempt) }))
+			require.NoError(t, err)
+
+			require.False(t, result.Slices[0].Converged)
+			require.Len(t, attempts, 1)
+			require.Len(t, attempts[0].Added, 1)
+			require.Contains(t, attempts[0].Added[0].Message, "04/12/2026")
 		})
 	})
 

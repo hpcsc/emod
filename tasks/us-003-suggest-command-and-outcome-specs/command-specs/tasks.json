@@ -98,7 +98,7 @@
     },
     {
       "n": 5,
-      "done": false,
+      "done": true,
       "title": "Let a slice converge with the findings that the first specs of a command cause, and nothing else",
       "language": "Go",
       "testable": true,
