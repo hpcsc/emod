@@ -92,12 +92,13 @@ function hotelStore() {
   sourceInput.value = HOTEL_SOURCE;
 
   return {
-    dom: { sourceInput: sourceInput },
+    dom: { sourceInput: sourceInput, svg: document.createElementNS('http://www.w3.org/2000/svg', 'svg') },
     currentFile: { name: 'hotel.emod', path: '/models/hotel.emod', content: HOTEL_SOURCE },
     interaction: { selectedNodeId: null },
     nodeById: new Map(),
     addedItemsForContexts: [],
     addedDiagnostics: [],
+    addedMarks: [],
   };
 }
 
@@ -2192,6 +2193,8 @@ describe('Review Model', () => {
       direction: 'add a context for the holds of rooms',
       evidence: 'the model declares no element',
       element: { kind: 'model', name: 'Hotel', scope: '' },
+      node_line: 3,
+      node_column: 7,
     }],
     threshold: 0.7,
     below_threshold: 1,

@@ -208,14 +208,14 @@ precedents; no glyph is drawn over the canvas outside the render, on blocks and 
 with the findings: a review, a move, a finding that leaves, and another model.
 
 **Acceptance Criteria:**
-- [ ] After a review with findings on a command, on a spec and on an invariant of an aggregate, the command, the slice
+- [x] After a review with findings on a command, on a spec and on an invariant of an aggregate, the command, the slice
   of the spec and the aggregate each carry the mark `AI`.
-- [ ] Two findings on one node give it one mark.
-- [ ] A move of the text moves the marks with their findings; a finding that leaves takes its mark with it when no
+- [x] Two findings on one node give it one mark.
+- [x] A move of the text moves the marks with their findings; a finding that leaves takes its mark with it when no
   other finding is on its node.
-- [ ] A new review replaces the marks; a review with no findings, and another model, remove them.
-- [ ] `TestServiceWireKeys` passes with `node_line` and `node_column` read off a finding.
-- [ ] The hand-built stores of `ai-panel.test.js` and `platform.desktop.test.js` carry `addedMarks`, and both suites
+- [x] A new review replaces the marks; a review with no findings, and another model, remove them.
+- [x] `TestServiceWireKeys` passes with `node_line` and `node_column` read off a finding.
+- [x] The hand-built stores of `ai-panel.test.js` and `platform.desktop.test.js` carry `addedMarks`, and both suites
   pass.
 
 **Affected Files/Modules:**

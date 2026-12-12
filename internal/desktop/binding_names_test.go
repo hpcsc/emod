@@ -297,7 +297,7 @@ func TestServiceWireKeys(t *testing.T) {
 		read := fieldsReadBy(t, "../frontend/desktop/ai-findings.js", `\bfinding`)
 
 		require.NotEmpty(t, written, "ai_service.go must tag the fields of a finding it puts on the wire")
-		require.NotEmpty(t, read, "ai-findings.js must read the place, the severity, the rule, the message and the confidence off a finding")
+		require.Subset(t, read, []string{"node_line", "node_column"}, "ai-findings.js must read the place of the node of a finding, which the diagram marks")
 		require.Subset(t, written, read,
 			"ai-findings.js reads a field of a finding that ai_service.go does not write")
 	})

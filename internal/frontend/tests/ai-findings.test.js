@@ -2,6 +2,8 @@ import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import { AIFindings } from '../desktop/ai-findings.js';
 import { UI } from '../static/ui.js';
 import { createStore } from '../static/store.js';
+import { Layout } from '../static/layout.js';
+import { Renderer } from '../static/renderer.js';
 import { SourcePanel } from '../static/source-panel.js';
 import { bus } from '../static/bus.js';
 import { installSVGGeometry } from './svg-env.js';
@@ -23,6 +25,8 @@ function pageStore() {
   store.dom.diagnosticsBadge = document.getElementById('diagnostics-badge');
   store.dom.diagnosticsPanel = document.getElementById('diagnostics-panel');
   store.dom.diagnosticsList = document.getElementById('diagnostics-list');
+  store.dom.svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  document.body.appendChild(store.dom.svg);
   store.currentFile = { name: 'hotel.emod', path: '/models/hotel.emod', content: HOTEL_SOURCE };
   UI.initDiagnosticsDelegation(store);
 
@@ -39,7 +43,7 @@ function findingOnTheModel() {
     file: 'hotel.emod', line: 3, column: 7, severity: 'info',
     message: 'model "Hotel" has no slice', rule_name: 'ai/missing-slice', confidence: 0.9,
     direction: 'add a slice for the holds of rooms', evidence: 'the model declares no slice',
-    element: { kind: 'model', name: 'Hotel', scope: '' },
+    element: { kind: 'model', name: 'Hotel', scope: '' }, node_line: 3, node_column: 7,
   };
 }
 
@@ -48,7 +52,7 @@ function findingOnTheContext() {
     file: 'hotel.emod', line: 6, column: 9, severity: 'warning',
     message: 'context "Rooms" names no aggregate', rule_name: 'ai/hollow-context', confidence: 0.856,
     direction: 'add the aggregate Room', evidence: 'the context is empty',
-    element: { kind: 'context', name: 'Rooms', scope: '' },
+    element: { kind: 'context', name: 'Rooms', scope: '' }, node_line: 6, node_column: 9,
   };
 }
 
@@ -577,7 +581,6 @@ describe('AIFindings', () => {
 
     it('a click on a row of a review that answers after a Save As and moves under the new name highlights its node', async () => {
       installSVGGeometry();
-      store.dom.svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
       store.nodes = [{ id: 'ctx-rooms', type: 'context', label: 'Rooms', position: { filename: 'hotel.emod', line: 8, column: 9 } }];
       store.nodeById = new Map(store.nodes.map((node) => [node.id, node]));
       const sentMoves = [];
@@ -606,6 +609,186 @@ describe('AIFindings', () => {
       findings.show(reviewReportOf([findingOnTheModel()]));
 
       expect(rowTexts(store)).toEqual([]);
+    });
+  });
+  describe('marks', () => {
+    const CART_SOURCE = 'emod = 1\n\nmodel "Shop" {\n}\n\ncontext "Sales" {\n  aggregate "Cart" {\n    invariants {\n      OneOpenCart = "A customer holds one open cart"\n    }\n\n    slice "Add Item" {\n      command "AddItem" {\n      }\n\n      spec "adds an item" {\n        when = AddItem\n        then = rejected(OneOpenCart)\n      }\n    }\n  }\n}\n';
+    const TWO_LINES_ABOVE_SALES = CART_SOURCE.replace('context "Sales"', '# sales\n# of the shop\ncontext "Sales"');
+    const cartFile = { name: 'cart.emod', path: '/models/cart.emod', content: CART_SOURCE };
+
+    let store;
+    let moves;
+
+    function at(line, column) {
+      return { filename: 'cart.emod', line: line, column: column };
+    }
+
+    function finding(element, place, node, ruleName) {
+      return {
+        file: 'cart.emod', line: place[0], column: place[1], severity: 'info',
+        message: element.kind + ' "' + element.name + '" needs a look', rule_name: ruleName || 'ai/weak-naming', confidence: 0.8,
+        direction: 'rename it', evidence: 'the name is vague',
+        element: element, node_line: node[0], node_column: node[1],
+      };
+    }
+
+    const onTheCommand = () => finding({ kind: 'command', name: 'AddItem', scope: '' }, [13, 15], [13, 15]);
+    const secondOnTheCommand = () => finding({ kind: 'command', name: 'AddItem', scope: '' }, [13, 15], [13, 15], 'ai/missing-event');
+    const onTheSlice = () => finding({ kind: 'slice', name: 'Add Item', scope: '' }, [12, 11], [12, 11]);
+    const onTheSpec = () => finding({ kind: 'spec', name: 'adds an item', scope: 'Add Item' }, [16, 12], [12, 11], 'ai/spec-history-gap');
+    const onTheInvariant = () => finding({ kind: 'invariant', name: 'OneOpenCart', scope: 'Cart' }, [9, 7], [7, 13], 'ai/unstated-invariant');
+    const onTheContext = () => finding({ kind: 'context', name: 'Sales', scope: '' }, [6, 9], [6, 9], 'ai/boundary-smell');
+
+    function movedDown(found, lines) {
+      return Object.assign({}, found, { line: found.line + lines, node_line: found.node_line + lines });
+    }
+
+    function mark(line, column) {
+      return { line: line, column: column, text: 'AI' };
+    }
+
+    beforeEach(() => {
+      store = pageStore();
+      store.dom.sourceInput.value = CART_SOURCE;
+      store.currentFile = cartFile;
+      moves = { requests: [], releases: [] };
+      moves.moveFindings = function(request) {
+        moves.requests.push(request);
+        return new Promise((resolve) => { moves.releases.push(resolve); });
+      };
+    });
+
+    function answerMove(index, moved) {
+      moves.releases[index](moved);
+      return flush();
+    }
+
+    function reviewed(findings) {
+      const shown = AIFindings.mount(store, moves.moveFindings);
+      reviewAnswers(shown, store, reviewReportOf(findings));
+      return shown;
+    }
+
+    function type(text) {
+      store.dom.sourceInput.value = text;
+      store.dom.sourceInput.dispatchEvent(new Event('input', { bubbles: true }));
+    }
+
+    function drawCart() {
+      installSVGGeometry();
+      store.nodes = [
+        { id: 'ctx1', type: 'context', label: 'Sales', position: at(6, 9) },
+        { id: 'agg1', type: 'aggregate', label: 'Cart', parentId: 'ctx1', position: at(7, 13) },
+        { id: 'sl1', type: 'slice', label: 'Add Item', parentId: 'agg1', position: at(12, 11) },
+        { id: 'cmd1', type: 'command', label: 'AddItem', parentId: 'sl1', position: at(13, 15) },
+      ];
+      store.nodeById = new Map(store.nodes.map((node) => [node.id, node]));
+      store.layoutPositions = Layout.computeLayout(store).positions;
+      Renderer.inject(store.dom.svg, Renderer.buildSVG(store));
+    }
+
+    function rectBox(selector) {
+      const rect = store.dom.svg.querySelector(selector);
+      return { x: Number(rect.getAttribute('x')), y: Number(rect.getAttribute('y')) };
+    }
+
+    function marksInCornerOf(box) {
+      return [...store.dom.svg.querySelectorAll('text')].filter((el) => {
+        const x = Number(el.getAttribute('x'));
+        const y = Number(el.getAttribute('y'));
+        return el.textContent === 'AI' && x > box.x && x < box.x + 24 && y > box.y && y < box.y + 16;
+      });
+    }
+
+    it('after a review with findings on a command, on a spec and on an invariant of an aggregate, the command, the slice of the spec and the aggregate each carry the mark AI', () => {
+      drawCart();
+
+      reviewed([onTheCommand(), onTheSpec(), onTheInvariant()]);
+
+      expect(marksInCornerOf(rectBox('.diagram-node[data-node-id="cmd1"] > rect'))).toHaveLength(1);
+      expect(marksInCornerOf(rectBox('rect.slice-box[data-slice-id="sl1"]'))).toHaveLength(1);
+      expect(marksInCornerOf(rectBox('rect.agg-row[data-agg-id="agg1"]'))).toHaveLength(1);
+      expect(marksInCornerOf(rectBox('rect.ctx-header[data-ctx-id="ctx1"]'))).toEqual([]);
+      expect([...store.dom.svg.querySelectorAll('text')].filter((el) => el.textContent === 'AI')).toHaveLength(3);
+    });
+
+    it('gives a node one mark for two findings on it', () => {
+      reviewed([onTheCommand(), secondOnTheCommand(), onTheSlice(), onTheSpec()]);
+
+      expect(store.addedMarks).toEqual([mark(13, 15), mark(12, 11)]);
+    });
+
+    it('moves the marks with their findings after a move of the text', async () => {
+      reviewed([onTheCommand(), onTheInvariant()]);
+
+      type(TWO_LINES_ABOVE_SALES);
+      await answerMove(0, { findings: [movedDown(onTheInvariant(), 2), movedDown(onTheCommand(), 2)] });
+
+      expect(store.addedMarks).toEqual([mark(9, 13), mark(15, 15)]);
+    });
+
+    it('keeps the mark of a node while another finding is on it, after a move leaves a finding out', async () => {
+      reviewed([onTheCommand(), onTheSlice(), onTheSpec()]);
+
+      type(TWO_LINES_ABOVE_SALES);
+      await answerMove(0, { findings: [movedDown(onTheCommand(), 2), movedDown(onTheSlice(), 2)] });
+
+      expect(store.addedMarks).toEqual([mark(15, 15), mark(14, 11)]);
+    });
+
+    it('takes the mark of a node away with the last finding on it that a move leaves out', async () => {
+      reviewed([onTheCommand(), onTheSpec()]);
+
+      type(CART_SOURCE + '\n');
+      await answerMove(0, { findings: [onTheCommand()] });
+
+      expect(store.addedMarks).toEqual([mark(13, 15)]);
+    });
+
+    it('leaves the marks where they were for a move that answers an error', async () => {
+      reviewed([onTheCommand(), onTheSpec()]);
+
+      type(TWO_LINES_ABOVE_SALES + '}');
+      await answerMove(0, { error: 'cart.emod:24: unexpected }' });
+
+      expect(store.addedMarks).toEqual([mark(13, 15), mark(12, 11)]);
+    });
+
+    it('replaces the marks of the last review with the marks of a new review', () => {
+      const shown = reviewed([onTheCommand(), onTheSpec()]);
+
+      reviewAnswers(shown, store, reviewReportOf([onTheContext()]));
+
+      expect(store.addedMarks).toEqual([mark(6, 9)]);
+    });
+
+    it('removes the marks for a review with no finding', () => {
+      const shown = reviewed([onTheCommand(), onTheSpec()]);
+
+      reviewAnswers(shown, store, reviewReportOf([]));
+
+      expect(store.addedMarks).toEqual([]);
+    });
+
+    it('removes the marks when another model opens', () => {
+      drawCart();
+      reviewed([onTheCommand(), onTheSpec()]);
+      expect(store.addedMarks).toHaveLength(2);
+
+      store.dom.sourceInput.value = HOTEL_SOURCE;
+      store.currentFile = { name: 'hotel.emod', path: '/models/hotel.emod', content: HOTEL_SOURCE };
+      bus.emit('model:updated', { store: store });
+
+      expect(store.addedMarks).toEqual([]);
+      expect([...store.dom.svg.querySelectorAll('text')].filter((el) => el.textContent === 'AI')).toEqual([]);
+    });
+
+    it('keeps the marks for a redraw of the reviewed file', () => {
+      reviewed([onTheCommand(), onTheSpec()]);
+
+      bus.emit('model:updated', { store: store });
+
+      expect(store.addedMarks).toEqual([mark(13, 15), mark(12, 11)]);
     });
   });
 });

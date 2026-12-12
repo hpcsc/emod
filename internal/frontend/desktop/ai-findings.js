@@ -22,6 +22,7 @@ function mount(store, moveFindings) {
     }
     shown = { findings: reviewReport.findings, file: reviewed.file, placedIn: reviewed.source, refusedIn: null };
     UI.setAddedDiagnostics(store, shown.findings.map(addedDiagnosticOf));
+    UI.setAddedMarks(store, addedMarksOf(shown.findings));
     moveToPanelText();
   }
 
@@ -29,6 +30,7 @@ function mount(store, moveFindings) {
     if (shown && !samePath(shown.file, store.currentFile)) {
       shown = null;
       UI.setAddedDiagnostics(store, [], { reopen: false });
+      UI.setAddedMarks(store, []);
     }
   }
 
@@ -64,6 +66,7 @@ function mount(store, moveFindings) {
         shown.findings = moved.findings;
         shown.placedIn = call.source;
         UI.setAddedDiagnostics(store, shown.findings.map(addedDiagnosticOf), { reopen: false });
+        UI.setAddedMarks(store, addedMarksOf(shown.findings));
       }
     }
     moveToPanelText();
@@ -91,6 +94,20 @@ function addedDiagnosticOf(finding) {
     label: LABEL,
     detail: 'confidence ' + finding.confidence.toFixed(2),
   };
+}
+
+function addedMarksOf(findings) {
+  const marks = [];
+  findings.forEach(function(finding) {
+    const marked = marks.some(function(mark) {
+      return mark.line === finding.node_line && mark.column === finding.node_column;
+    });
+    if (!marked) {
+      marks.push({ line: finding.node_line, column: finding.node_column, text: LABEL });
+    }
+  });
+
+  return marks;
 }
 
 function samePath(a, b) {
