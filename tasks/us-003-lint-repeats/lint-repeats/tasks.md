@@ -149,33 +149,33 @@ rule on the same element stays, and a finding of these two rules on an element w
 rule stays.
 
 **Acceptance Criteria:**
-- [ ] `internal/ai/review/testdata/orders.emod` is the model that the Codebase Context describes. A leaf checks,
+- [x] `internal/ai/review/testdata/orders.emod` is the model that the Codebase Context describes. A leaf checks,
   with `oracle.Check`, that its lint findings are at the positions that the Codebase Context names, written out
   in the test from the text of the fixture, and that no diagnostic of the checks is at the name of
   `OrderProcessed`.
-- [ ] For each of the five name rules, an `ai/weak-naming` finding and an `ai/hollow-event` finding on the
+- [x] For each of the five name rules, an `ai/weak-naming` finding and an `ai/hollow-event` finding on the
   element that lint reports with that rule are both dropped, and a finding of another review rule in the same
   answer stays. Each of the ten pairs of a review rule and a lint rule drops one finding in the leaves, so no
   pair of the relation is untested. For example, with `state-obsession` on `OrderUpdated`, the review drops an
   `ai/hollow-event` finding on `OrderUpdated`.
-- [ ] An `ai/hollow-event` finding on `OrderProcessed` stays when lint reports `state-obsession` only on
+- [x] An `ai/hollow-event` finding on `OrderProcessed` stays when lint reports `state-obsession` only on
   `OrderUpdated`. The two names are at one column on two lines, so this leaf fails for a match on the column
   alone.
-- [ ] An `ai/missing-event` finding on the command `OrderCancelled` stays, while lint reports
+- [x] An `ai/missing-event` finding on the command `OrderCancelled` stays, while lint reports
   `spec/no-rejection-path` and `command-past-tense` on it: a lint rule that relates to another review rule does
   not drop it.
-- [ ] An answer whose every finding repeats a lint finding gives an empty list of findings, not a missing one,
+- [x] An answer whose every finding repeats a lint finding gives an empty list of findings, not a missing one,
   the tokens of the call, the threshold 0.7 and no finding below it: one `require.Equal` of the whole report.
-- [ ] Each other leaf asserts the findings of the report with `summaries` in one `require.Equal`. Each finding
+- [x] Each other leaf asserts the findings of the report with `summaries` in one `require.Equal`. Each finding
   of the leaves has the confidence 0.9, above the default confidence threshold of 0.7 of the proposal, so that
   no leaf depends on a finding of low confidence.
-- [ ] The leaves are in a new group "lint repeats" of `TestReview`, after the group "failures", the last group
+- [x] The leaves are in a new group "lint repeats" of `TestReview`, after the group "failures", the last group
   of the umbrella, and use the helpers of the file as they are.
-- [ ] `Report`, `Finding`, `findingsIn`, `findingIn` and the checks of each value keep their signatures and
+- [x] `Report`, `Finding`, `findingsIn`, `findingIn` and the checks of each value keep their signatures and
   their bodies, and `review.Review` keeps its signature. In `review.go`, only the last statement of `Review`
   changes: the findings of the report are the findings that `withoutLintRepeats` keeps. Its imports do not
   change.
-- [ ] A change that compares the line alone, with no column, survives the leaves: each related rule reports at
+- [x] A change that compares the line alone, with no column, survives the leaves: each related rule reports at
   the name of a declaration, and no two declarations of the language are on one line. Accept that mutant with
   this reason.
 

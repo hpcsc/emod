@@ -162,7 +162,7 @@ func Review(ctx context.Context, model llm.Model, source string, filename string
 		return Report{Usage: response.Usage}, fmt.Errorf("the answer of the model is not a list of findings: %w", err)
 	}
 	findings, belowThreshold := settings.dropBelowThreshold(output.findingsIn(parsed, filename))
-	return Report{Findings: findings, Usage: response.Usage, Threshold: settings.threshold, BelowThreshold: belowThreshold}, nil
+	return Report{Findings: withoutLintRepeats(findings, parsed), Usage: response.Usage, Threshold: settings.threshold, BelowThreshold: belowThreshold}, nil
 }
 
 func findingsSchema() json.RawMessage {

@@ -5,7 +5,7 @@
   "tasks": [
     {
       "n": 1,
-      "done": false,
+      "done": true,
       "title": "Drop a weak-naming or hollow-event finding on an element that a name rule of lint reports",
       "language": "Go",
       "testable": true,

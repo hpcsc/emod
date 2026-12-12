@@ -802,6 +802,122 @@ func TestReview(t *testing.T) {
 			})
 		})
 	})
+
+	t.Run("lint repeats", func(t *testing.T) {
+		const ordersFile = "orders.emod"
+		orders, err := os.ReadFile(filepath.Join("testdata", ordersFile))
+		require.NoError(t, err)
+		source := string(orders)
+
+		t.Run("the checks report each lint finding of orders.emod at the name of its element, and nothing at the name of OrderProcessed", func(t *testing.T) {
+			diagnostics := oracle.Check(source, ordersFile)
+
+			positions := make([]string, len(diagnostics))
+			for i, entry := range diagnostics {
+				positions[i] = fmt.Sprintf("%s %d:%d", entry.RuleName, entry.Line, entry.Column)
+			}
+			require.ElementsMatch(t, []string{
+				"left-chair 9:15",
+				"spec/command-without-spec 9:15",
+				"state-obsession 23:13",
+				"clickbait-event 37:13",
+				"command-past-tense 52:15",
+				"spec/no-rejection-path 52:15",
+				"property-sourcing 59:13",
+				"command-in-disguise 66:13",
+				"view-naming 85:12",
+			}, positions)
+		})
+
+		for _, related := range []struct{ lintRule, kind, name string }{
+			{lintRule: "state-obsession", kind: "event", name: "OrderUpdated"},
+			{lintRule: "property-sourcing", kind: "event", name: "OrderStatusChanged"},
+			{lintRule: "command-in-disguise", kind: "event", name: "RefundInitiated"},
+			{lintRule: "command-past-tense", kind: "command", name: "OrderCancelled"},
+			{lintRule: "view-naming", kind: "view", name: "Orders"},
+		} {
+			t.Run("an ai/weak-naming and an ai/hollow-event finding on the "+related.kind+" "+related.name+", where lint reports "+related.lintRule+", are dropped, and an ai/language-drift finding there stays", func(t *testing.T) {
+				model := llm.NewFake(answer(answerOf(
+					findingText("ai/weak-naming", related.kind, related.name, "info", "0.9"),
+					findingText("ai/hollow-event", related.kind, related.name, "warning", "0.9"),
+					findingText("ai/language-drift", related.kind, related.name, "info", "0.9"),
+				), 5200, 300))
+
+				got, err := review.Review(context.Background(), model, source, ordersFile)
+				require.NoError(t, err)
+
+				require.Equal(t, []string{"ai/language-drift " + related.kind + " " + related.name + " info 0.9"}, summaries(got.Findings))
+			})
+		}
+
+		t.Run("an ai/hollow-event finding on the event OrderProcessed stays, while lint reports state-obsession at the same column only on OrderUpdated", func(t *testing.T) {
+			model := llm.NewFake(answer(answerOf(
+				findingText("ai/hollow-event", "event", "OrderProcessed", "warning", "0.9"),
+			), 5200, 300))
+
+			got, err := review.Review(context.Background(), model, source, ordersFile)
+			require.NoError(t, err)
+
+			require.Equal(t, []string{"ai/hollow-event event OrderProcessed warning 0.9"}, summaries(got.Findings))
+		})
+
+		t.Run("an ai/hollow-event finding on the event OrderConfirmed stays, while lint reports clickbait-event on it", func(t *testing.T) {
+			model := llm.NewFake(answer(answerOf(
+				findingText("ai/hollow-event", "event", "OrderConfirmed", "warning", "0.9"),
+			), 5200, 300))
+
+			got, err := review.Review(context.Background(), model, source, ordersFile)
+			require.NoError(t, err)
+
+			require.Equal(t, []string{"ai/hollow-event event OrderConfirmed warning 0.9"}, summaries(got.Findings))
+		})
+
+		t.Run("an ai/missing-event finding on the command OrderCancelled stays, while lint reports command-past-tense and spec/no-rejection-path on it", func(t *testing.T) {
+			model := llm.NewFake(answer(answerOf(
+				findingText("ai/missing-event", "command", "OrderCancelled", "warning", "0.9"),
+			), 5200, 300))
+
+			got, err := review.Review(context.Background(), model, source, ordersFile)
+			require.NoError(t, err)
+
+			require.Equal(t, []string{"ai/missing-event command OrderCancelled warning 0.9"}, summaries(got.Findings))
+		})
+
+		t.Run("an answer whose every finding repeats a lint finding gives an empty list of findings, the threshold and the tokens of the call", func(t *testing.T) {
+			model := llm.NewFake(answer(answerOf(
+				findingText("ai/hollow-event", "event", "OrderUpdated", "warning", "0.9"),
+				findingText("ai/weak-naming", "view", "Orders", "info", "0.9"),
+			), 5200, 300))
+
+			got, err := review.Review(context.Background(), model, source, ordersFile)
+			require.NoError(t, err)
+
+			require.Equal(t, review.Report{Findings: []review.Finding{}, Usage: llm.Usage{InputTokens: 5200, OutputTokens: 300}, Threshold: 0.7, BelowThreshold: 0}, got)
+		})
+
+		t.Run("a finding below the threshold that repeats a lint finding counts below the threshold", func(t *testing.T) {
+			model := llm.NewFake(answer(answerOf(
+				findingText("ai/hollow-event", "event", "OrderUpdated", "warning", "0.5"),
+				findingText("ai/missing-event", "command", "PlaceOrder", "warning", "0.9"),
+			), 5200, 300))
+
+			got, err := review.Review(context.Background(), model, source, ordersFile)
+			require.NoError(t, err)
+
+			require.Equal(t, review.Report{
+				Findings: []review.Finding{{
+					Entry:      diagnostic.Entry{Filename: "orders.emod", Line: 9, Column: 15, Message: "a message", Severity: diagnostic.Warning, RuleName: "ai/missing-event"},
+					Element:    review.Element{Kind: "command", Name: "PlaceOrder"},
+					Confidence: 0.9,
+					Direction:  "a direction",
+					Evidence:   "an evidence",
+				}},
+				Usage:          llm.Usage{InputTokens: 5200, OutputTokens: 300},
+				Threshold:      0.7,
+				BelowThreshold: 1,
+			}, got)
+		})
+	})
 }
 
 func schemaOf(t *testing.T) *schema.Output {

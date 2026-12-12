@@ -1,0 +1,95 @@
+emod = 1
+
+model "Orders" {
+}
+
+context "Sales" {
+  aggregate "Order" {
+    slice "Place Order" {
+      command "PlaceOrder" {
+        fields {
+          orderId    = required(string)
+          customerId = required(string)
+        }
+      }
+
+      event "OrderPlaced" {
+        fields {
+          orderId    = required(string)
+          customerId = required(string)
+        }
+      }
+
+      event "OrderUpdated" {
+        fields {
+          orderId   = required(string)
+          updatedAt = required(timestamp)
+        }
+      }
+
+      event "OrderProcessed" {
+        fields {
+          orderId     = required(string)
+          processedAt = required(timestamp)
+        }
+      }
+
+      event "OrderConfirmed" {
+        fields {
+          orderId = required(string)
+        }
+      }
+
+      flow = <<-FLOW
+        command -> event:    PlaceOrder -> OrderPlaced
+        command -> event:    PlaceOrder -> OrderUpdated
+        command -> event:    PlaceOrder -> OrderProcessed
+        command -> event:    PlaceOrder -> OrderConfirmed
+      FLOW
+    }
+
+    slice "Change Status" {
+      command "OrderCancelled" {
+        fields {
+          orderId = required(string)
+          reason  = required(string)
+        }
+      }
+
+      event "OrderStatusChanged" {
+        fields {
+          orderId = required(string)
+          status  = required(string)
+        }
+      }
+
+      event "RefundInitiated" {
+        fields {
+          orderId = required(string)
+          amount  = required(int)
+        }
+      }
+
+      flow = <<-FLOW
+        command -> event:    OrderCancelled -> OrderStatusChanged
+        command -> event:    OrderCancelled -> RefundInitiated
+      FLOW
+
+      spec "cancels an order and refunds it" {
+        when = OrderCancelled
+        then = [OrderStatusChanged, RefundInitiated]
+      }
+    }
+
+    slice "List Orders" {
+      view "Orders" {
+        subscribes = [OrderPlaced, OrderStatusChanged]
+
+        fields {
+          orderId = required(string)
+          status  = required(string)
+        }
+      }
+    }
+  }
+}
