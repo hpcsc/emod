@@ -129,7 +129,12 @@ func (e *ParseError) Error() string {
 	return strings.Join(lines, "\n")
 }
 
-func Review(ctx context.Context, model llm.Model, source string, filename string) (Report, error) {
+func Review(ctx context.Context, model llm.Model, source string, filename string, opts ...Option) (Report, error) {
+	settings := options{threshold: defaultThreshold}
+	for _, opt := range opts {
+		opt(&settings)
+	}
+
 	parsed, diagnostics := oracle.Parse(source, filename)
 	if len(diagnostics) > 0 {
 		return Report{}, &ParseError{Diagnostics: diagnostics}
@@ -151,7 +156,7 @@ func Review(ctx context.Context, model llm.Model, source string, filename string
 	if err != nil {
 		return Report{Usage: response.Usage}, fmt.Errorf("the answer of the model is not a list of findings: %w", err)
 	}
-	return Report{Findings: output.findingsIn(parsed, filename), Usage: response.Usage}, nil
+	return Report{Findings: settings.dropBelowThreshold(output.findingsIn(parsed, filename)), Usage: response.Usage}, nil
 }
 
 func findingsSchema() json.RawMessage {

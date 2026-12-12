@@ -45,10 +45,10 @@ func answer(text string, input, output int) llm.Response {
 	return llm.Response{Text: text, Usage: llm.Usage{InputTokens: input, OutputTokens: output}}
 }
 
-func requestFor(t *testing.T, source, filename string) llm.GenerateRequest {
+func requestFor(t *testing.T, source, filename string, opts ...review.Option) llm.GenerateRequest {
 	t.Helper()
 	model := llm.NewFake(answer(`{"findings": []}`, 1, 1), answer(`{"findings": []}`, 1, 1))
-	_, err := review.Review(context.Background(), model, source, filename)
+	_, err := review.Review(context.Background(), model, source, filename, opts...)
 	require.NoError(t, err)
 	require.Len(t, model.Requests(), 1)
 	return model.Requests()[0]
@@ -317,7 +317,7 @@ func TestReview(t *testing.T) {
 			findings = append(findings, `{"rule_id": "ai/weak-naming", "message": "a message", "element": {"kind": "command", "name": "StartSubscription", "scope": ""}, "severity": "info", "confidence": 0.5, "direction": "a direction", "evidence": "an evidence"}`)
 			model := llm.NewFake(answer(`{"findings": [`+strings.Join(findings, ", ")+`]}`, 5200, 900))
 
-			got, err := review.Review(context.Background(), model, billing(t), billingFile)
+			got, err := review.Review(context.Background(), model, billing(t), billingFile, review.WithThreshold(0.0))
 			require.NoError(t, err)
 
 			positions := make([]string, len(got.Findings))
@@ -480,7 +480,7 @@ func TestReview(t *testing.T) {
 				findingText("ai/hollow-event", "event", "SubscriptionCharged", "warning", "1.0"),
 			), 5200, 300))
 
-			got, err := review.Review(context.Background(), model, billing(t), billingFile)
+			got, err := review.Review(context.Background(), model, billing(t), billingFile, review.WithThreshold(0.0))
 			require.NoError(t, err)
 
 			require.Equal(t, []string{
@@ -530,6 +530,104 @@ func TestReview(t *testing.T) {
 			require.NoError(t, err)
 
 			require.Equal(t, review.Report{Findings: []review.Finding{}, Usage: llm.Usage{InputTokens: 5200, OutputTokens: 300}}, got)
+		})
+	})
+
+	t.Run("threshold", func(t *testing.T) {
+		t.Run("with a threshold of 0.5, a finding at 0.5 stays and a finding at 0.49 is dropped", func(t *testing.T) {
+			model := llm.NewFake(answer(answerOf(
+				findingText("ai/missing-event", "command", "StartSubscription", "warning", "0.49"),
+				findingText("ai/missing-event", "command", "ChargeSubscription", "warning", "0.5"),
+			), 5200, 300))
+
+			got, err := review.Review(context.Background(), model, billing(t), billingFile, review.WithThreshold(0.5))
+			require.NoError(t, err)
+
+			require.Equal(t, []string{"ai/missing-event command ChargeSubscription warning 0.5"}, summaries(got.Findings))
+		})
+
+		t.Run("with a threshold of 0.0, each finding that passes the checks stays, one at 0.0 included", func(t *testing.T) {
+			model := llm.NewFake(answer(answerOf(
+				findingText("ai/missing-event", "command", "StartSubscription", "warning", "0.0"),
+				findingText("ai/missing-event", "command", "PauseSubscription", "warning", "0.3"),
+				findingText("ai/missing-event", "command", "ChargeSubscription", "warning", "0.69"),
+			), 5200, 300))
+
+			got, err := review.Review(context.Background(), model, billing(t), billingFile, review.WithThreshold(0.0))
+			require.NoError(t, err)
+
+			require.Equal(t, []string{
+				"ai/missing-event command StartSubscription warning 0",
+				"ai/missing-event command PauseSubscription warning 0.3",
+				"ai/missing-event command ChargeSubscription warning 0.69",
+			}, summaries(got.Findings))
+		})
+
+		t.Run("with a threshold of 1.0, only a finding at 1.0 stays", func(t *testing.T) {
+			model := llm.NewFake(answer(answerOf(
+				findingText("ai/missing-event", "command", "StartSubscription", "warning", "0.99"),
+				findingText("ai/missing-event", "command", "ChargeSubscription", "warning", "1.0"),
+			), 5200, 300))
+
+			got, err := review.Review(context.Background(), model, billing(t), billingFile, review.WithThreshold(1.0))
+			require.NoError(t, err)
+
+			require.Equal(t, []string{"ai/missing-event command ChargeSubscription warning 1"}, summaries(got.Findings))
+		})
+
+		t.Run("with two thresholds, the last one applies", func(t *testing.T) {
+			model := llm.NewFake(answer(answerOf(
+				findingText("ai/missing-event", "command", "StartSubscription", "warning", "0.6"),
+				findingText("ai/missing-event", "command", "ChargeSubscription", "warning", "0.9"),
+			), 5200, 300))
+
+			got, err := review.Review(context.Background(), model, billing(t), billingFile, review.WithThreshold(0.95), review.WithThreshold(0.5))
+			require.NoError(t, err)
+
+			require.Equal(t, []string{
+				"ai/missing-event command StartSubscription warning 0.6",
+				"ai/missing-event command ChargeSubscription warning 0.9",
+			}, summaries(got.Findings))
+		})
+
+		t.Run("the findings that stay keep the order of their position in the source, with the findings at one position in the order of the answer", func(t *testing.T) {
+			var findings []string
+			for _, confidence := range []string{"0.91", "0.62", "0.84", "0.69", "0.77", "0.70", "0.95", "0.55", "0.73", "0.88", "0.66", "0.79", "0.71", "0.99", "0.68", "0.82"} {
+				findings = append(findings, findingText("ai/missing-event", "command", "ChargeSubscription", "warning", confidence))
+			}
+			findings = append(findings,
+				findingText("ai/weak-naming", "command", "StartSubscription", "info", "0.6"),
+				findingText("ai/weak-naming", "command", "StartSubscription", "info", "0.8"),
+			)
+			model := llm.NewFake(answer(answerOf(findings...), 5200, 900))
+
+			got, err := review.Review(context.Background(), model, billing(t), billingFile)
+			require.NoError(t, err)
+
+			positions := make([]string, len(got.Findings))
+			for i, finding := range got.Findings {
+				positions[i] = fmt.Sprintf("%d:%d %v", finding.Line, finding.Column, finding.Confidence)
+			}
+			require.Equal(t, []string{
+				"15:15 0.8",
+				"83:15 0.91",
+				"83:15 0.84",
+				"83:15 0.77",
+				"83:15 0.7",
+				"83:15 0.95",
+				"83:15 0.73",
+				"83:15 0.88",
+				"83:15 0.79",
+				"83:15 0.71",
+				"83:15 0.99",
+				"83:15 0.82",
+			}, positions)
+		})
+
+		t.Run("the request with no option is the request with a threshold of 0.95", func(t *testing.T) {
+			source := billing(t)
+
+			require.Equal(t, requestFor(t, source, billingFile), requestFor(t, source, billingFile, review.WithThreshold(0.95)))
 		})
 	})
 

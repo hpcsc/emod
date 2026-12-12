@@ -117,23 +117,23 @@ How this change reads the criteria, where the story does not settle them:
 With `review.WithThreshold`, the caller sets another threshold. A finding at the threshold stays.
 
 **Acceptance Criteria:**
-- [ ] With no option, a finding at 0.70 stays and a finding at 0.69 drops.
-- [ ] With a threshold of 0.5 from `review.WithThreshold`, a finding at 0.5 stays and a finding at 0.49 drops.
-- [ ] With a threshold of 0.0, each finding that passes the checks of its values and of its element stays, one
+- [x] With no option, a finding at 0.70 stays and a finding at 0.69 drops.
+- [x] With a threshold of 0.5 from `review.WithThreshold`, a finding at 0.5 stays and a finding at 0.49 drops.
+- [x] With a threshold of 0.0, each finding that passes the checks of its values and of its element stays, one
   at 0.0 included. With a threshold of 1.0, only a finding at 1.0 stays.
-- [ ] The findings that stay keep the order of their position in the source, with findings at one position in
+- [x] The findings that stay keep the order of their position in the source, with findings at one position in
   the order of the answer.
-- [ ] The request of the review is the same for each threshold: the system prompt, the user turn, the schema
+- [x] The request of the review is the same for each threshold: the system prompt, the user turn, the schema
   and the effort of a review with no option equal those of a review with a threshold of 0.95.
-- [ ] Each existing call of `review.Review` compiles with no change.
-- [ ] The two leaves of `TestReview` whose findings below 0.7 stay give the threshold 0.0, so each keeps
+- [x] Each existing call of `review.Review` compiles with no change.
+- [x] The two leaves of `TestReview` whose findings below 0.7 stay give the threshold 0.0, so each keeps
   testing what its name says: the leaf of the sixteen findings on one element, and the leaf of the confidences
   outside 0.0 to 1.0.
-- [ ] The new leaves are in one new group `threshold` of `TestReview`, between the groups `values` and
+- [x] The new leaves are in one new group `threshold` of `TestReview`, between the groups `values` and
   `refusals`, and call the helpers of `review_test.go`. No other umbrella and no other test file holds them.
 
 **Affected Files/Modules:**
-- `internal/ai/review/threshold.go` — new: the option type, `WithThreshold`, the default of 0.7, and the drop of
+- `internal/ai/review/option.go` — new: the option type, `WithThreshold`, the default of 0.7, and the drop of
   the findings below the threshold.
 - `internal/ai/review/review.go` — `Review` takes the options, sets the default, and applies the threshold to
   the findings that `findingsIn` gives.
@@ -188,7 +188,7 @@ of findings that the threshold dropped.
 **Affected Files/Modules:**
 - `internal/ai/review/review.go` — `Report` gets the threshold and the number of findings below it; the report
   of a review that succeeds holds both.
-- `internal/ai/review/threshold.go` — the drop gives the number of findings that it dropped.
+- `internal/ai/review/option.go` — the drop gives the number of findings that it dropped.
 - `internal/ai/review/review_test.go` — the leaves of the report in the group `threshold` of `TestReview`, and
   the five leaves that compare a whole report.
 
@@ -226,7 +226,7 @@ and gives an empty report.
 - [ ] The leaves check the value that the error names, not the words of its text.
 
 **Affected Files/Modules:**
-- `internal/ai/review/threshold.go` — the check of the range.
+- `internal/ai/review/option.go` — the check of the range.
 - `internal/ai/review/review.go` — `Review` checks the threshold before it parses the source.
 - `internal/ai/review/review_test.go` — the leaves of the refusal in the group `threshold` of `TestReview`.
 
