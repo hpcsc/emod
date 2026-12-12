@@ -39,7 +39,7 @@
     },
     {
       "n": 2,
-      "done": false,
+      "done": true,
       "title": "Give each slice result of the document its gaps",
       "language": "Go",
       "testable": true,

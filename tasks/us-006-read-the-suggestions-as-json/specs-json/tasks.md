@@ -230,18 +230,18 @@ left out. A gap that no lint rule reports has `findings` as an empty list. The s
 key of a gap and the keys that each kind of gap holds.
 
 **Acceptance Criteria:**
-- [ ] For the run of the worked example, `gaps` of "Borrow a Copy" equals, in one comparison, the gap records of the
+- [x] For the run of the worked example, `gaps` of "Borrow a Copy" equals, in one comparison, the gap records of the
   gaps that the text output counts for it: the two of kind `rejection-without-spec` with the command `BorrowCopy`, the
   invariant of each and their findings, and the one of kind `outcome-without-spec` with the command, the event
   `ReservationCollected` and the outcome events; each with the slice, the context "Lending", the aggregate "Loan" and
   the boundary, and each finding with the path of the file, its line in that file, its rule, `info` and its message.
-- [ ] A gap that no lint rule reports, the view gap of a view slice with no spec, has `findings` as an empty list, the
+- [x] A gap that no lint rule reports, the view gap of a view slice with no spec, has `findings` as an empty list, the
   key `view`, and no key `command`; an automation gap has `automation` and `on_event`, and an automation on an `every`
   schedule has no key `on_event`.
-- [ ] A gap of kind `invariant-never-exercised` and a gap of kind `no-rejection-path` hold their `command` and the
+- [x] A gap of kind `invariant-never-exercised` and a gap of kind `no-rejection-path` hold their `command` and the
   `invariants` of their scope.
-- [ ] A gap of a slice of a DCB context (`deskUse`) has `aggregate` as an empty string.
-- [ ] A docs leaf finds each key of a gap record in the subsection.
+- [x] A gap of a slice of a DCB context (`deskUse`) has `aggregate` as an empty string.
+- [x] A docs leaf finds each key of a gap record in the subsection.
 
 **Affected Files/Modules:**
 - `internal/cli/ai_specs_json.go` — `gapRecord`, and `gaps` in `sliceResultRecord`

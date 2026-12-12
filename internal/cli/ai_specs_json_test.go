@@ -13,6 +13,7 @@ import (
 	"testing"
 
 	"github.com/hpcsc/emod/internal/cli"
+	"github.com/hpcsc/emod/internal/formatter"
 	"github.com/hpcsc/emod/internal/llm"
 	"github.com/hpcsc/emod/internal/llm/config"
 	"github.com/hpcsc/emod/internal/test"
@@ -107,6 +108,23 @@ func jsonSubsection(t *testing.T) string {
 	t.Helper()
 
 	return docSection(t, readFile(t, "../../site/content/docs/ai.md"), "### Read the suggestions as JSON", "## Set up AI in the desktop app")
+}
+
+func keyTable(t *testing.T, subsection, introduction string) string {
+	t.Helper()
+
+	table := regexp.MustCompile(`(?s)` + regexp.QuoteMeta(introduction) + `\n\n((?:\|[^\n]*\n)+)`).FindStringSubmatch(subsection)
+	require.Len(t, table, 2, "the subsection must have a table after %q", introduction)
+
+	return table[1]
+}
+
+func requireKeyRows(t *testing.T, table string, keys ...string) {
+	t.Helper()
+
+	for _, key := range keys {
+		require.Regexp(t, "(?m)^\\| `"+regexp.QuoteMeta(key)+"` \\| ", table, "the table must have a row for %s", key)
+	}
 }
 
 func testAISpecsJSON(t *testing.T) {
@@ -297,7 +315,7 @@ func testAISpecsJSON(t *testing.T) {
 
 			slices := sliceResultsOf(t, stdout)
 			require.Len(t, slices, 1)
-			require.Equal(t, []string{"name", "converged", "attempts", "usage"}, keysOf(t, slices[0]))
+			require.Equal(t, []string{"name", "gaps", "converged", "attempts", "usage"}, keysOf(t, slices[0]))
 		})
 
 		t.Run("a model of the openai provider puts the notice of the tested tier that emod ai prints into notice, after configured", func(t *testing.T) {
@@ -334,6 +352,168 @@ func testAISpecsJSON(t *testing.T) {
 		})
 	})
 
+	t.Run("gaps", func(t *testing.T) {
+		unusable := func(calls int) *llm.Fake {
+			var answers []llm.Response
+			for range calls {
+				answers = append(answers, usedAnswer("I cannot write these specs.", 10, 5))
+			}
+			return llm.NewFake(answers...)
+		}
+		gapsOfRun := func(t *testing.T, source string, slices []string, model *llm.Fake) []any {
+			t.Helper()
+
+			path := writeTemp(t, "library.emod", source)
+			stdout := captureStdout(t, func() {
+				require.Error(t, cli.RunAISpecs(context.Background(), path, slices, 1, configLoader(configured, nil), connectTo(model), asJSON))
+			})
+			var gaps []any
+			for _, slice := range listOf(t, requireOneDocument(t, stdout)["slices"]) {
+				gaps = append(gaps, listOf(t, only(t, slice, "gaps")["gaps"])...)
+			}
+
+			return gaps
+		}
+		ofKind := func(t *testing.T, gaps []any, kind string) []any {
+			t.Helper()
+
+			var kept []any
+			for _, gap := range gaps {
+				if only(t, gap, "kind")["kind"] == kind {
+					kept = append(kept, gap)
+				}
+			}
+
+			return kept
+		}
+
+		t.Run("the slice result of the worked example holds the gaps that the text output counts, each with its slice, its context, its aggregate, its elements, its boundary and its findings", func(t *testing.T) {
+			path := writeTemp(t, "library.emod", test.SpecGapLibraryLending)
+			model := llm.NewFake(usedAnswer(workedExampleAnswer, 500, 100))
+
+			stdout := captureStdout(t, func() {
+				require.NoError(t, cli.RunAISpecs(context.Background(), path, nil, 3, configLoader(configured, nil), connectTo(model), asJSON))
+			})
+
+			slices := listOf(t, requireOneDocument(t, stdout)["slices"])
+			require.Len(t, slices, 1)
+			boundary := []any{"CopyBorrowed", "ReservationCollected", "CopyReserved"}
+			noRejectionPath := map[string]any{"file": path, "line": float64(15), "rule": "spec/no-rejection-path", "severity": "info",
+				"message": `command "BorrowCopy" is exercised by specs but none states a rejection`}
+			require.Equal(t, []any{
+				map[string]any{
+					"kind": "rejection-without-spec", "slice": "Borrow a Copy", "context": "Lending", "aggregate": "Loan",
+					"command": "BorrowCopy", "invariants": []any{"OneLoanPerCopy"}, "boundary": boundary,
+					"findings": []any{
+						map[string]any{"file": path, "line": float64(42), "rule": "flow/rejection-without-spec", "severity": "info",
+							"message": `command "BorrowCopy" can be rejected by invariant "OneLoanPerCopy", but no spec on this slice exercises that rejection`},
+						noRejectionPath,
+					},
+				},
+				map[string]any{
+					"kind": "rejection-without-spec", "slice": "Borrow a Copy", "context": "Lending", "aggregate": "Loan",
+					"command": "BorrowCopy", "invariants": []any{"FiveLoansPerMember"}, "boundary": boundary,
+					"findings": []any{
+						map[string]any{"file": path, "line": float64(43), "rule": "flow/rejection-without-spec", "severity": "info",
+							"message": `command "BorrowCopy" can be rejected by invariant "FiveLoansPerMember", but no spec on this slice exercises that rejection`},
+						noRejectionPath,
+					},
+				},
+				map[string]any{
+					"kind": "outcome-without-spec", "slice": "Borrow a Copy", "context": "Lending", "aggregate": "Loan",
+					"command": "BorrowCopy", "event": "ReservationCollected", "outcome_events": []any{"CopyBorrowed", "ReservationCollected"}, "boundary": boundary,
+					"findings": []any{
+						map[string]any{"file": path, "line": float64(41), "rule": "spec/outcome-without-spec", "severity": "info",
+							"message": `command "BorrowCopy" can produce event "ReservationCollected", but no spec on this slice states that outcome`},
+					},
+				},
+			}, only(t, slices[0], "gaps")["gaps"])
+		})
+
+		t.Run("a gap holds its keys in the order of the fields of a gap, with only the elements that its kind names", func(t *testing.T) {
+			path := writeTemp(t, "library.emod", test.SpecGapLibraryLending)
+			model := llm.NewFake(usedAnswer(workedExampleAnswer, 500, 100))
+
+			stdout := captureStdout(t, func() {
+				require.NoError(t, cli.RunAISpecs(context.Background(), path, nil, 3, configLoader(configured, nil), connectTo(model), asJSON))
+			})
+
+			var sliceResult struct {
+				Gaps []json.RawMessage `json:"gaps"`
+			}
+			require.NoError(t, json.Unmarshal(sliceResultsOf(t, stdout)[0], &sliceResult))
+			require.Len(t, sliceResult.Gaps, 3)
+			require.Equal(t, []string{"kind", "slice", "context", "aggregate", "command", "invariants", "boundary", "findings"}, keysOf(t, sliceResult.Gaps[0]))
+			require.Equal(t, []string{"kind", "slice", "context", "aggregate", "command", "event", "outcome_events", "boundary", "findings"}, keysOf(t, sliceResult.Gaps[2]))
+		})
+
+		t.Run("the view gap of a view slice with no spec in a DCB context holds its view, an empty aggregate and an empty list of findings, and no command", func(t *testing.T) {
+			gaps := gapsOfRun(t, test.SlicePatternLibraryLending, []string{"Desk Occupancy"}, unusable(1))
+
+			require.Equal(t, []any{map[string]any{
+				"kind": "view-without-spec", "slice": "Desk Occupancy", "context": "Reading Room", "aggregate": "",
+				"view": "DeskOccupancyView", "boundary": []any{"DeskClaimed"}, "findings": []any{},
+			}}, gaps)
+		})
+
+		t.Run("an automation gap holds its automation and its on event, and an automation on an every schedule has no on event", func(t *testing.T) {
+			model := test.SlicePatternLibraryLendingModel(t)
+			loan := model.Contexts[0].Aggregates[0]
+			chaseOverdueCopy, sweepOverdueLoans := loan.Slices[2], loan.Slices[3]
+			require.Equal(t, []string{"Chase Overdue Copy", "Sweep Overdue Loans"}, []string{chaseOverdueCopy.Name, sweepOverdueLoans.Name})
+			chaseOverdueCopy.Specs = nil
+			sweepOverdueLoans.Specs = nil
+
+			gaps := gapsOfRun(t, formatter.Format(model), []string{"Chase Overdue Copy", "Sweep Overdue Loans"}, unusable(2))
+
+			require.Equal(t, []any{
+				map[string]any{
+					"kind": "automation-without-spec", "slice": "Chase Overdue Copy", "context": "Lending", "aggregate": "Loan",
+					"automation": "RemindOnDueDate", "on_event": "CopyBorrowed", "boundary": []any{"CopyBorrowed", "CopyReturned"}, "findings": []any{},
+				},
+				map[string]any{
+					"kind": "automation-without-spec", "slice": "Sweep Overdue Loans", "context": "Lending", "aggregate": "Loan",
+					"automation": "RecallOverdueCopy", "boundary": []any{"CopyBorrowed", "CopyReturned"}, "findings": []any{},
+				},
+			}, ofKind(t, gaps, "automation-without-spec"))
+		})
+
+		t.Run("an automation gap of an automation that reads no view has an empty list as its boundary", func(t *testing.T) {
+			model := test.SlicePatternLibraryLendingModel(t)
+			chaseOverdueCopy := model.Contexts[0].Aggregates[0].Slices[2]
+			require.Equal(t, "RemindOnDueDate", chaseOverdueCopy.Automations[0].Name)
+			chaseOverdueCopy.Specs = nil
+			chaseOverdueCopy.Automations[0].Reads = ""
+
+			gaps := gapsOfRun(t, formatter.Format(model), []string{"Chase Overdue Copy"}, unusable(1))
+
+			require.Equal(t, []any{map[string]any{
+				"kind": "automation-without-spec", "slice": "Chase Overdue Copy", "context": "Lending", "aggregate": "Loan",
+				"automation": "RemindOnDueDate", "on_event": "CopyBorrowed", "boundary": []any{}, "findings": []any{},
+			}}, ofKind(t, gaps, "automation-without-spec"))
+		})
+
+		t.Run("a gap of kind invariant-never-exercised and a gap of kind no-rejection-path hold their command and the invariants of their scope", func(t *testing.T) {
+			source := withGapInReserveACopy(t)
+			for _, entry := range []string{"BorrowCopy -> OneLoanPerCopy", "BorrowCopy -> FiveLoansPerMember", "ReserveCopy -> FiveLoansPerMember"} {
+				source = replaced(t, source, "        command -> rejected: "+entry+"\n", "")
+			}
+
+			gaps := gapsOfRun(t, source, nil, unusable(2))
+
+			var picked []map[string]any
+			for _, gap := range gaps {
+				picked = append(picked, only(t, gap, "kind", "slice", "command", "invariants"))
+			}
+			require.Equal(t, []map[string]any{
+				{"kind": "invariant-never-exercised", "slice": "Borrow a Copy", "command": "BorrowCopy", "invariants": []any{"OneLoanPerCopy"}},
+				{"kind": "invariant-never-exercised", "slice": "Borrow a Copy", "command": "BorrowCopy", "invariants": []any{"FiveLoansPerMember"}},
+				{"kind": "outcome-without-spec", "slice": "Borrow a Copy", "command": "BorrowCopy"},
+				{"kind": "no-rejection-path", "slice": "Reserve a Copy", "command": "ReserveCopy", "invariants": []any{"OneLoanPerCopy", "FiveLoansPerMember"}},
+			}, picked)
+		})
+	})
+
 	t.Run("help", func(t *testing.T) {
 		t.Run("emod ai specs --help lists --format with its default text", func(t *testing.T) {
 			var err error
@@ -355,15 +535,18 @@ func testAISpecsJSON(t *testing.T) {
 
 		t.Run("the subsection on JSON says that stdout holds the document and nothing else, and names each key of the document and of a slice result in a table of its own", func(t *testing.T) {
 			subsection := jsonSubsection(t)
-			documentKeys := docSection(t, subsection, "The document has these keys:", "Each slice result has these keys:")
-			sliceResultKeys := docSection(t, subsection, "Each slice result has these keys:", "With no AI configured")
 
 			require.Contains(t, words(subsection), "Stdout holds the document and nothing else.")
-			for _, key := range []string{"configured", "notice", "slices", "source", "diff", "usage"} {
-				require.Regexp(t, "(?m)^\\| `"+key+"` \\| ", documentKeys, "the table of the document must have a row for %s", key)
-			}
-			for _, key := range []string{"name", "converged", "attempts", "usage"} {
-				require.Regexp(t, "(?m)^\\| `"+key+"` \\| ", sliceResultKeys, "the table of a slice result must have a row for %s", key)
+			requireKeyRows(t, keyTable(t, subsection, "The document has these keys:"), "configured", "notice", "slices", "source", "diff", "usage")
+			requireKeyRows(t, keyTable(t, subsection, "Each slice result has these keys:"), "name", "gaps", "converged", "attempts", "usage")
+		})
+
+		t.Run("the subsection on JSON names each key of a gap in a table of its own, and the kinds of gap that hold each element", func(t *testing.T) {
+			gapKeys := keyTable(t, jsonSubsection(t), "Each gap has these keys:")
+
+			requireKeyRows(t, gapKeys, "kind", "slice", "context", "aggregate", "command", "invariants", "event", "outcome_events", "view", "automation", "on_event", "boundary", "findings")
+			for _, kind := range []string{"rejection-without-spec", "invariant-never-exercised", "no-rejection-path", "outcome-without-spec", "view-without-spec", "automation-without-spec"} {
+				require.Contains(t, gapKeys, "`"+kind+"`")
 			}
 		})
 

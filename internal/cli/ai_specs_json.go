@@ -5,7 +5,9 @@ import (
 	"os"
 
 	"github.com/hpcsc/emod/internal/ai/suggest"
+	"github.com/hpcsc/emod/internal/diagnostic"
 	"github.com/hpcsc/emod/internal/llm"
+	"github.com/hpcsc/emod/internal/specs"
 )
 
 type specsDocument struct {
@@ -35,18 +37,79 @@ func specsDocumentOf(result suggest.Result, notice string) specsDocument {
 
 type sliceResultRecord struct {
 	Name      string      `json:"name"`
+	Gaps      []gapRecord `json:"gaps"`
 	Converged bool        `json:"converged"`
 	Attempts  int         `json:"attempts"`
 	Usage     usageRecord `json:"usage"`
 }
 
 func sliceResultRecordOf(slice suggest.SliceResult) sliceResultRecord {
-	return sliceResultRecord{
+	record := sliceResultRecord{
 		Name:      slice.Name,
 		Converged: slice.Converged,
 		Attempts:  slice.Attempts,
 		Usage:     usageRecordOf(slice.Usage),
 	}
+	for _, gap := range slice.Gaps {
+		record.Gaps = append(record.Gaps, gapRecordOf(gap))
+	}
+
+	return record
+}
+
+type gapRecord struct {
+	Kind          specs.Kind          `json:"kind"`
+	Slice         string              `json:"slice"`
+	Context       string              `json:"context"`
+	Aggregate     string              `json:"aggregate"`
+	Command       string              `json:"command,omitempty"`
+	Invariants    []string            `json:"invariants,omitempty"`
+	Event         string              `json:"event,omitempty"`
+	OutcomeEvents []string            `json:"outcome_events,omitempty"`
+	View          string              `json:"view,omitempty"`
+	Automation    string              `json:"automation,omitempty"`
+	OnEvent       string              `json:"on_event,omitempty"`
+	Boundary      []string            `json:"boundary"`
+	Findings      []diagnostic.Record `json:"findings"`
+}
+
+func gapRecordOf(gap specs.Gap) gapRecord {
+	record := gapRecord{
+		Kind:     gap.Kind,
+		Slice:    gap.Slice.Name,
+		Context:  gap.Context.Name,
+		Boundary: make([]string, 0, len(gap.Boundary)),
+		Findings: diagnostic.Records(gap.Findings),
+	}
+	if gap.Aggregate != nil {
+		record.Aggregate = gap.Aggregate.Name
+	}
+	if gap.Command != nil {
+		record.Command = gap.Command.Name
+	}
+	for _, invariant := range gap.Invariants {
+		record.Invariants = append(record.Invariants, invariant.Name)
+	}
+	if gap.Event != nil {
+		record.Event = gap.Event.Name
+	}
+	for _, event := range gap.OutcomeEvents {
+		record.OutcomeEvents = append(record.OutcomeEvents, event.Name)
+	}
+	if gap.View != nil {
+		record.View = gap.View.Name
+	}
+	if gap.Automation != nil {
+		record.Automation = gap.Automation.Name
+	}
+	if gap.OnEvent != nil {
+		record.OnEvent = gap.OnEvent.Name
+	}
+	for _, event := range gap.Boundary {
+		record.Boundary = append(record.Boundary, event.Name)
+	}
+
+	return record
 }
 
 type usageRecord struct {

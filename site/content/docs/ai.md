@@ -388,9 +388,28 @@ Each slice result has these keys:
 | Key | Value |
 | --- | --- |
 | `name` | The name of the slice |
+| `gaps` | The gaps of the slice, in the order that the call numbers them |
 | `converged` | `true` when a suggestion closes each gap of the slice and adds no diagnostic |
 | `attempts` | The number of attempts for the slice |
 | `usage` | The tokens of the calls for the slice, in `input_tokens` and `output_tokens` |
+
+Each gap has these keys:
+
+| Key | Value |
+| --- | --- |
+| `kind` | `rejection-without-spec`, `invariant-never-exercised`, `no-rejection-path`, `outcome-without-spec`, `view-without-spec` or `automation-without-spec` |
+| `slice` | The name of the slice |
+| `context` | The name of the context of the slice |
+| `aggregate` | The name of the aggregate of the slice. Empty for a slice that a context declares directly. |
+| `command` | The command that the spec names in `when`. Only a gap of the kinds `rejection-without-spec`, `invariant-never-exercised`, `no-rejection-path` and `outcome-without-spec` has this key. |
+| `invariants` | The invariants that the spec can name in `rejected(...)`. Only a gap of the kinds `rejection-without-spec`, `invariant-never-exercised` and `no-rejection-path` has this key. |
+| `event` | The event that the `then` of the spec holds. Only a gap of the kind `outcome-without-spec` has this key. |
+| `outcome_events` | The events that the `then` of the spec can name. Only a gap of the kind `outcome-without-spec` has this key. |
+| `view` | The view that the spec names in `then`. Only a gap of the kind `view-without-spec` has this key. |
+| `automation` | The automation whose command the spec names in `then`. Only a gap of the kind `automation-without-spec` has this key. |
+| `on_event` | The `on` event of the automation, which the spec names in `when`. An automation on an `every` schedule has no `on` event, so its gap has no `on_event`. |
+| `boundary` | The events that the `given` of the spec can name |
+| `findings` | The findings that the gap closes, as the records of `emod lint --format json`. An empty list for a gap that no lint rule reports, such as a view gap or an automation gap. |
 
 With no AI configured, the document holds `configured` as `false` and `setup`, the setup steps that
 `emod ai` prints, and the exit code is 0:
