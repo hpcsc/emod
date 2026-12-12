@@ -46,7 +46,7 @@ func Gaps(model *ast.Model) []Gap {
 				continue
 			}
 			commandFindings[command] = finding
-			invariants := scopeInvariants(ref)
+			invariants := ref.ScopeInvariants()
 			if hasGapOfCommand(gapsOfSlices[i], command.Name) || len(invariants) == 0 {
 				continue
 			}
@@ -132,7 +132,7 @@ func rejectionEntryGaps(ref ast.SliceRef) []Gap {
 
 func invariantGaps(ref ast.SliceRef, command *ast.Command) []Gap {
 	var gaps []Gap
-	for _, invariant := range scopeInvariants(ref) {
+	for _, invariant := range ref.ScopeInvariants() {
 		finding := linter.InvariantNeverExercised(ref.Context, ref.Aggregate, invariant)
 		if finding == nil {
 			continue
@@ -221,19 +221,11 @@ func scopeInvariant(ref ast.SliceRef, name string) *ast.Invariant {
 	if name == "" {
 		return nil
 	}
-	for _, invariant := range scopeInvariants(ref) {
+	for _, invariant := range ref.ScopeInvariants() {
 		if invariant.Name == name {
 			return invariant
 		}
 	}
 
 	return nil
-}
-
-func scopeInvariants(ref ast.SliceRef) []*ast.Invariant {
-	if ref.Aggregate != nil {
-		return ref.Aggregate.Invariants
-	}
-
-	return ref.Context.Invariants
 }

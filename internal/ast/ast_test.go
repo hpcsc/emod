@@ -98,6 +98,48 @@ context "Lending" {
 			require.Empty(t, model.AllSlices())
 		})
 	})
+
+	t.Run("scope invariants", func(t *testing.T) {
+		t.Run("a slice of an aggregate has the invariants of the aggregate, and a slice of the context has the invariants of the context", func(t *testing.T) {
+			model := parseModel(t, `emod = 1
+
+model "Mixed" {
+}
+
+context "Reading Room" {
+  mode = mixed
+
+  invariants {
+    OneReaderPerDesk = "A desk seats at most one reader at any moment"
+  }
+
+  slice "Claim Desk" {
+  }
+
+  aggregate "Loan" {
+    invariants {
+      OneLoanPerCopy     = "A copy is on loan to at most one member at one time"
+      FiveLoansPerMember = "A member holds at most five copies at one time"
+    }
+
+    slice "Borrow a Copy" {
+    }
+  }
+}
+`)
+
+			var scopes [][]string
+			for _, ref := range model.SliceRefs() {
+				var names []string
+				for _, invariant := range ref.ScopeInvariants() {
+					names = append(names, invariant.Name)
+				}
+				scopes = append(scopes, names)
+			}
+
+			require.Equal(t, [][]string{{"OneReaderPerDesk"}, {"OneLoanPerCopy", "FiveLoansPerMember"}}, scopes)
+		})
+	})
 }
 
 func TestContext(t *testing.T) {

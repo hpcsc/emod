@@ -134,6 +134,14 @@ type SliceRef struct {
 	Aggregate *Aggregate
 }
 
+func (r SliceRef) ScopeInvariants() []*Invariant {
+	if r.Aggregate != nil {
+		return r.Aggregate.Invariants
+	}
+
+	return r.Context.Invariants
+}
+
 type Aggregate struct {
 	Comments       []*Comment
 	Name           string

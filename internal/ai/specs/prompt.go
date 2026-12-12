@@ -49,7 +49,7 @@ func userTurn(source string, gaps sliceGaps) string {
 	writeFenced(&builder, linesBetween(lines, gaps.Slice.NamePos, gaps.Slice.ClosePos))
 
 	fmt.Fprintf(&builder, "\nThe invariants of %s:\n\n", scope)
-	for _, invariant := range gaps.scopeInvariants() {
+	for _, invariant := range gaps.ScopeInvariants() {
 		fmt.Fprintf(&builder, "- %s: %s\n", invariant.Name, invariant.Statement)
 	}
 
