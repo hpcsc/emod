@@ -5,7 +5,7 @@
   "tasks": [
     {
       "n": 1,
-      "done": false,
+      "done": true,
       "title": "Show in the diagnostics panel the diagnostics that a module outside the viewer adds",
       "language": "JavaScript",
       "testable": true,

@@ -307,7 +307,10 @@ function updateDiagnosticsPanel(store, diagnostics, options) {
     store.interaction.diagnosticsClosed = false;
   }
 
-  if (!diagnostics || diagnostics.length === 0) {
+  const parsed = diagnostics || [];
+  const added = store.addedDiagnostics;
+  const listed = parsed.concat(added);
+  if (listed.length === 0) {
     badgeEl.style.display = "none";
     badgeEl.textContent = "";
     panelEl.classList.add("hidden");
@@ -319,28 +322,49 @@ function updateDiagnosticsPanel(store, diagnostics, options) {
   // is display:none — clearing the inline style just falls back to that and
   // the badge stays invisible.
   badgeEl.style.display = "inline-block";
-  badgeEl.textContent = Severity.buildCountText(diagnostics);
-  badgeEl.dataset.severity = Severity.mostSevere(diagnostics);
+  badgeEl.textContent = Severity.buildCountText(listed);
+  badgeEl.dataset.severity = Severity.mostSevere(listed);
 
-  let html = "";
-  diagnostics.forEach(function(d, idx) {
-    var sev = Severity.of(d);
-    html += '<div class="diag-item" data-diagnostics-idx="' + idx + '">';
-    html += '<span class="diag-severity ' + sev + '">' + Renderer.esc(sev) + '</span>';
-    html += '<span class="diag-location">' + Renderer.esc(buildLocationText(d)) + '</span>';
-    html += '<span class="diag-message">';
-    if (d.rule_name) {
-      html += '<span class="diag-rule">[' + Renderer.esc(d.rule_name) + ']</span> ';
-    }
-    html += Renderer.esc(d.message) + '</span>';
-    html += '</div>';
-  });
-  listEl.innerHTML = html;
+  listEl.innerHTML =
+    parsed.map(function(d, idx) { return buildDiagnosticRowHtml(d, "data-diagnostics-idx", idx); }).join("") +
+    added.map(function(d, idx) { return buildDiagnosticRowHtml(d, "data-added-diagnostics-idx", idx); }).join("");
 
   if (!store.interaction.diagnosticsClosed) {
     panelEl.classList.remove("hidden");
   }
   badgeEl.classList.toggle("active", !panelEl.classList.contains("hidden"));
+}
+
+function setAddedDiagnostics(store, diagnostics, options) {
+  store.addedDiagnostics = diagnostics;
+  updateDiagnosticsPanel(store, store.diagnostics, options);
+}
+
+function buildDiagnosticRowHtml(diagnostic, indexAttribute, idx) {
+  const sev = Severity.of(diagnostic);
+  let html = '<div class="diag-item" ' + indexAttribute + '="' + idx + '">';
+  html += '<span class="diag-severity ' + sev + '">' + Renderer.esc(sev) + '</span>';
+  html += '<span class="diag-location">' + Renderer.esc(buildLocationText(diagnostic)) + '</span>';
+  if (diagnostic.label) {
+    html += '<span class="diag-label">' + Renderer.esc(diagnostic.label) + '</span>';
+  }
+  html += '<span class="diag-message">';
+  if (diagnostic.rule_name) {
+    html += '<span class="diag-rule">[' + Renderer.esc(diagnostic.rule_name) + ']</span> ';
+  }
+  html += Renderer.esc(diagnostic.message) + '</span>';
+  if (diagnostic.detail) {
+    html += '<span class="diag-detail">' + Renderer.esc(diagnostic.detail) + '</span>';
+  }
+  return html + '</div>';
+}
+
+function diagnosticOfRow(store, item) {
+  const added = item.hasAttribute('data-added-diagnostics-idx');
+  const list = added ? store.addedDiagnostics : store.diagnostics;
+  const idx = parseInt(item.getAttribute(added ? 'data-added-diagnostics-idx' : 'data-diagnostics-idx'));
+  if (isNaN(idx) || !list || idx >= list.length) return null;
+  return list[idx];
 }
 
 function buildLocationText(diagnostic) {
@@ -360,13 +384,9 @@ function handleDiagnosticClick(store, evt) {
     el.classList.remove('not-rendered');
   });
 
-  const idx = parseInt(item.getAttribute('data-diagnostics-idx'));
-  if (isNaN(idx)) return;
+  const d = diagnosticOfRow(store, item);
+  if (!d) return;
 
-  const diagnostics = store.diagnostics;
-  if (!diagnostics || idx >= diagnostics.length) return;
-
-  const d = diagnostics[idx];
   bus.emit('diagnostic:clicked', { store, diagnostic: d });
   const file = d.file;
   const line = d.line;
@@ -383,11 +403,11 @@ function handleDiagnosticClick(store, evt) {
     return;
   }
 
-  // Find matching nodes by position.filename and position.line
+  const addedRow = item.hasAttribute('data-added-diagnostics-idx');
   const matchingIds = [];
   for (var i = 0; i < store.nodes.length; i++) {
     var node = store.nodes[i];
-    if (node.position && node.position.filename === file && node.position.line === line) {
+    if (node.position && (addedRow || node.position.filename === file) && node.position.line === line) {
       matchingIds.push(node.id);
     }
   }
@@ -1320,6 +1340,7 @@ export const UI = {
   updateVisibilityTree,
   toggleVisibilityPanel,
   updateDiagnosticsPanel,
+  setAddedDiagnostics,
   handleDiagnosticClick,
   initDiagnosticsDelegation,
   toggleDiagnosticsPanel,

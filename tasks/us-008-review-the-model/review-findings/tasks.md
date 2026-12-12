@@ -109,17 +109,17 @@ How this change reads the criteria, where the story does not settle them:
 with its label and its detail.
 
 **Acceptance Criteria:**
-- [ ] `createStore` answers `addedDiagnostics` as an empty list.
-- [ ] The panel lists the added diagnostics after the diagnostics of the parse. Each shows its severity, its location,
+- [x] `createStore` answers `addedDiagnostics` as an empty list.
+- [x] The panel lists the added diagnostics after the diagnostics of the parse. Each shows its severity, its location,
   its label, its rule in brackets, its message and its detail; a diagnostic of the parse shows no label and no detail.
-- [ ] A label, a detail and a message that hold markup show as text.
-- [ ] The badge counts the diagnostics of the parse and the added ones by severity, and the panel shows while either
+- [x] A label, a detail and a message that hold markup show as text.
+- [x] The badge counts the diagnostics of the parse and the added ones by severity, and the panel shows while either
   list has an entry; with both lists empty, the badge and the panel hide.
-- [ ] A redraw of the panel after a parse keeps the added diagnostics.
-- [ ] Setting a list opens a panel that the user closed; with `reopen: false`, it leaves the panel closed.
-- [ ] A click on an added diagnostic emits `diagnostic:clicked` with it, and highlights the node declared at its file
+- [x] A redraw of the panel after a parse keeps the added diagnostics.
+- [x] Setting a list opens a panel that the user closed; with `reopen: false`, it leaves the panel closed.
+- [x] A click on an added diagnostic emits `diagnostic:clicked` with it, and highlights the node declared at its file
   and its line; with no such node, the row is marked as not rendered, as for a diagnostic of the parse.
-- [ ] No file of `internal/frontend/static` names AI, a review or a finding.
+- [x] No file of `internal/frontend/static` names AI, a review or a finding.
 
 **Affected Files/Modules:**
 - `internal/frontend/static/ui.js` — `setAddedDiagnostics`, and the list, the badge and the click of the panel
