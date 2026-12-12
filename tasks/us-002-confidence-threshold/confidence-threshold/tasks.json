@@ -55,7 +55,7 @@
     },
     {
       "n": 3,
-      "done": false,
+      "done": true,
       "title": "Refuse a confidence threshold outside 0.0 to 1.0 before any call",
       "language": "Go",
       "testable": true,

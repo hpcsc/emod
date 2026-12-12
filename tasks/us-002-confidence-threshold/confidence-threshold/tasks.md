@@ -217,13 +217,13 @@ nothing.
 and gives an empty report.
 
 **Acceptance Criteria:**
-- [ ] A threshold of 1.01, -0.01, NaN, positive infinity or negative infinity gives an error whose text names
+- [x] A threshold of 1.01, -0.01, NaN, positive infinity or negative infinity gives an error whose text names
   the threshold that the caller gave, an empty report (no findings, no tokens, no threshold) and no request to
   the model.
-- [ ] The thresholds 0.0 and 1.0 are inside the range: the review makes its call and gives its findings.
-- [ ] A threshold outside the range with a source that does not parse gives the error of the threshold, which
+- [x] The thresholds 0.0 and 1.0 are inside the range: the review makes its call and gives its findings.
+- [x] A threshold outside the range with a source that does not parse gives the error of the threshold, which
   is not a `*review.ParseError`.
-- [ ] The leaves check the value that the error names, not the words of its text.
+- [x] The leaves check the value that the error names, not the words of its text.
 
 **Affected Files/Modules:**
 - `internal/ai/review/option.go` — the check of the range.

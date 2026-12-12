@@ -6,6 +6,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"math"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -688,6 +689,36 @@ func TestReview(t *testing.T) {
 			require.NoError(t, err)
 
 			require.Equal(t, review.Report{Findings: []review.Finding{}, Usage: llm.Usage{InputTokens: 5200, OutputTokens: 300}, Threshold: 0.7, BelowThreshold: 2}, got)
+		})
+
+		for name, threshold := range map[string]float64{
+			"1.01":              1.01,
+			"-0.01":             -0.01,
+			"NaN":               math.NaN(),
+			"positive infinity": math.Inf(1),
+			"negative infinity": math.Inf(-1),
+		} {
+			t.Run("a threshold of "+name+" gives an error that names it, an empty report and no request", func(t *testing.T) {
+				model := llm.NewFake(answer(`{"findings": []}`, 1, 1))
+
+				got, err := review.Review(context.Background(), model, billing(t), billingFile, review.WithThreshold(threshold))
+
+				require.ErrorContains(t, err, strconv.FormatFloat(threshold, 'g', -1, 64))
+				require.Equal(t, review.Report{}, got)
+				require.Empty(t, model.Requests())
+			})
+		}
+
+		t.Run("a threshold outside 0.0 to 1.0 with a source that does not parse gives the error of the threshold, which is not a parse error", func(t *testing.T) {
+			source := strings.Replace(test.BillingPayments, `command "TakePayment" {`, `command {`, 1)
+			_, parseDiagnostics := oracle.Parse(source, "payments.emod")
+			require.NotEmpty(t, parseDiagnostics)
+
+			_, err := review.Review(context.Background(), llm.NewFake(), source, "payments.emod", review.WithThreshold(1.5))
+
+			var parseError *review.ParseError
+			require.False(t, errors.As(err, &parseError))
+			require.ErrorContains(t, err, "1.5")
 		})
 	})
 

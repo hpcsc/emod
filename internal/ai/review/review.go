@@ -136,6 +136,9 @@ func Review(ctx context.Context, model llm.Model, source string, filename string
 	for _, opt := range opts {
 		opt(&settings)
 	}
+	if err := settings.checkThreshold(); err != nil {
+		return Report{}, err
+	}
 
 	parsed, diagnostics := oracle.Parse(source, filename)
 	if len(diagnostics) > 0 {
