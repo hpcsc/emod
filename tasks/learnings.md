@@ -2529,3 +2529,31 @@ in this repo; append only learnings that generalise beyond the task that surface
 - Observed: task 5 — us-008-review-run
 - Learning: The vitest project in internal/frontend has no @vitest/coverage-v8 or @vitest/coverage-istanbul, so clerk mutants exits 2 as soon as a JS file of internal/frontend is in the change, and clerk finish and clerk audit accept then pass with mutants 'not checked' for the Go files of the same change too. In us-008-review-run task 5 (cmd/emod-desktop/ai_menu.go with ai-panel.js) and the final --since-last-run (pipeline.ReportedFilename) got no mutant; each Go gate there was proved only by a hand mutation.
 - Apply when: building a desktop task or an audit fix that changes a Go file and a JS file of internal/frontend together, or reading a clerk finish or clerk audit accept reply that says mutants not checked; run clerk mutants while only the Go change is in the tree, or prove each Go gate by hand
+
+## The lane SVG of emod diagram names no slice
+- Type: constraint
+- Recorded: 2026-12-12
+- Observed: task 5 — us-009-draft-service
+- Learning: diagram.ExportSVG writes text for the four lanes, each context and the name of each command, view and event, and no slice name: only the Mermaid and ASCII exporters write slice names. The draft-service breakdown of US-009 planned two criteria on slice names in the SVG of a draft; the audit raised them, and the orchestrator chose to reword them to the element names and to the x of a moved view against the event that it subscribes to.
+- Apply when: writing an acceptance criterion or a test that the SVG of emod diagram, or an AI answer or a desktop view that carries it, names a slice or orders boxes by the name of a slice
+
+## Draft.Rules keeps the order of the draft as the model wrote it, which arrange.Model can change
+- Type: constraint
+- Recorded: 2026-12-12
+- Observed: task 4 — us-009-draft-service
+- Learning: generate.DraftModel reads the rule comments from the parse of the raw draft, in the order of its slices. arrange.Model can move a view slice and the rule comment above it later in the text, so after the arrange the rules list and the arranged source can disagree on order; another order needs the rule pattern, which is private to internal/ai/generate.
+- Apply when: building a surface that arranges or formats a generated draft and also shows Draft.Rules or Draft.Assumptions, such as emod ai generate or the draft view of the desktop AI panel, or writing a criterion on the order of the rules of a draft
+
+## oracle.Parse gives a blank source no diagnostic, and diagram.ExportSVG draws its empty lanes
+- Type: constraint
+- Recorded: 2026-12-12
+- Observed: task 5 — us-009-draft-service
+- Learning: A parse of an empty or blank source reports nothing, and diagram.ExportSVG of that model returns an SVG of the empty lanes, so code that draws the source of an AI answer must check for a blank source itself. In US-009 draft-service the mutant that removed that check in svgOf failed the leaf for a draft whose last answer holds no source. Compare oracle.Check, which also calls an empty source clean.
+- Apply when: drawing, exporting or formatting a source that an AI answer holds and that can be empty, such as the svg of a draft or a preview of an edit
+
+## Two stories that add AIService methods conflict at each anchor, and git cuts the hunks through the function bodies
+- Type: pattern
+- Recorded: 2026-12-12
+- Observed: us-009-draft-service
+- Learning: When two deliverables each add a bound method, its request decoder, its helpers, its wire types and a test group to internal/desktop/ai_service.go and ai_service_test.go, both insert after the same anchors (after Ask, askRequestIn, answerPartsOf, the type answer). git then reports a both-added conflict at each anchor, and moves the shared closing lines (return string(b) and the brace) out of the hunk. The right resolution is the side of main, then those shared closing lines, then the side of the branch; taking one side drops a method of the other story, and a union leaves a function with no closing brace. In US-009 draft-service after US-008 review-run, this covered every hunk but the import line and the const block.
+- Apply when: rebasing a deliverable onto another story that added a method, its types or its test group to internal/desktop/ai_service.go or ai_service_test.go, or reading a conflict hunk there that starts inside one function and ends inside another
