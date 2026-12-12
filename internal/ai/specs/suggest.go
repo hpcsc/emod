@@ -128,7 +128,7 @@ func suggestFor(ctx context.Context, model llm.Model, effort llm.Effort, request
 		}
 		if attempt.UnusableReason == "" {
 			reported.Closed = gaps.closed(attempt.Diagnostics)
-			reported.Added = relabeled(diagnostic.Added(gaps.findings(), attempt.Diagnostics), request.Filename)
+			reported.Added = diagnostic.WithFilename(diagnostic.Added(gaps.findings(), attempt.Diagnostics), request.Filename)
 		}
 		progress(reported)
 	}
@@ -156,7 +156,7 @@ func suggestFor(ctx context.Context, model llm.Model, effort llm.Effort, request
 	if outcome.Converged {
 		result.Specs = suggested
 	} else {
-		result.Diagnostics = relabeled(outcome.Diagnostics, request.Filename)
+		result.Diagnostics = diagnostic.WithFilename(outcome.Diagnostics, request.Filename)
 	}
 	return result, nil
 }
@@ -190,14 +190,4 @@ func withSpecs(request Request, suggested map[ast.Position][]*ast.Spec) string {
 		slice.Specs = append(slice.Specs, suggested[slice.NamePos]...)
 	}
 	return formatter.Format(model)
-}
-
-func relabeled(entries []*diagnostic.Entry, filename string) []*diagnostic.Entry {
-	var named []*diagnostic.Entry
-	for _, entry := range entries {
-		copied := *entry
-		copied.Filename = filename
-		named = append(named, &copied)
-	}
-	return named
 }

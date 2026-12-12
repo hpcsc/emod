@@ -36,3 +36,13 @@ func (d Entry) String() string {
 	}
 	return fmt.Sprintf("%s:%d: %s", d.Filename, d.Line, d.Message)
 }
+
+func WithFilename(entries []*Entry, filename string) []*Entry {
+	var named []*Entry
+	for _, entry := range entries {
+		copied := *entry
+		copied.Filename = filename
+		named = append(named, &copied)
+	}
+	return named
+}

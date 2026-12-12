@@ -55,4 +55,22 @@ func TestEntry(t *testing.T) {
 			require.Equal(t, "file.emod:3: message", d.String())
 		})
 	})
+
+	t.Run("with filename", func(t *testing.T) {
+		t.Run("copies each entry with the filename and leaves the entries it was given as they were", func(t *testing.T) {
+			given := []*diagnostic.Entry{
+				{Filename: "generated.emod", Line: 42, Column: 9, Message: `event "InvoiceSent" does not exist`, Severity: diagnostic.Error},
+				{Filename: "generated.emod", Line: 7, Column: 3, Message: `event "OrderUpdated" uses a generic state-change suffix`, Severity: diagnostic.Warning, RuleName: "state-obsession"},
+			}
+
+			named := diagnostic.WithFilename(given, "billing.emod")
+
+			require.Equal(t, []*diagnostic.Entry{
+				{Filename: "billing.emod", Line: 42, Column: 9, Message: `event "InvoiceSent" does not exist`, Severity: diagnostic.Error},
+				{Filename: "billing.emod", Line: 7, Column: 3, Message: `event "OrderUpdated" uses a generic state-change suffix`, Severity: diagnostic.Warning, RuleName: "state-obsession"},
+			}, named)
+			require.Equal(t, "generated.emod", given[0].Filename)
+			require.Equal(t, "generated.emod", given[1].Filename)
+		})
+	})
 }

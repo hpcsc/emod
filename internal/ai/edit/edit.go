@@ -72,7 +72,7 @@ func Propose(ctx context.Context, model llm.Model, effort llm.Effort, request Re
 		Messages: []llm.Message{{Role: "user", Content: userTurn(request)}},
 		Effort:   effort,
 	}, maxAttempts, repair.WithBaseline(baseline), repair.WithProgress(func(attempt repair.Attempt) {
-		settings.progress(Attempt{Number: attempt.Number, MaxAttempts: attempt.MaxAttempts, Added: relabeled(attempt.Diagnostics, request.Filename)})
+		settings.progress(Attempt{Number: attempt.Number, MaxAttempts: attempt.MaxAttempts, Added: diagnostic.WithFilename(attempt.Diagnostics, request.Filename)})
 	}))
 	if err != nil {
 		return Proposal{Usage: outcome.Usage}, err
@@ -88,7 +88,7 @@ func Propose(ctx context.Context, model llm.Model, effort llm.Effort, request Re
 		Source:    outcome.Source,
 		Diff:      textdiff.Unified(request.Source, outcome.Source),
 		Changes:   Changes(sent, proposed, request.Focus),
-		Added:     relabeled(outcome.Diagnostics, request.Filename),
+		Added:     diagnostic.WithFilename(outcome.Diagnostics, request.Filename),
 		Removed:   removed,
 		Converged: outcome.Converged,
 		Attempts:  outcome.Attempts,
@@ -116,14 +116,4 @@ func userTurn(request Request) string {
 		fmt.Fprintf(&builder, "\nThe user selected the %s %s in the diagram. The instruction is about that element.\n", request.Focus.Kind, request.Focus.Name)
 	}
 	return builder.String()
-}
-
-func relabeled(entries []*diagnostic.Entry, filename string) []*diagnostic.Entry {
-	var named []*diagnostic.Entry
-	for _, entry := range entries {
-		copied := *entry
-		copied.Filename = filename
-		named = append(named, &copied)
-	}
-	return named
 }
