@@ -2481,3 +2481,10 @@ in this repo; append only learnings that generalise beyond the task that surface
 - Observed: task 3 — us-002-confidence-threshold
 - Learning: internal/ai/review/option.go checkThreshold returns nil when 'threshold >= 0 && threshold <= 1' and an error otherwise, which refuses NaN and both infinities. A check that gives the error when 'threshold < 0 || threshold > 1' lets NaN through, because each comparison with NaN is false; no mutant operator makes that form, so a proposed mutant (clerk mutants --proposals) showed that the NaN leaf kills it. Task 3 of us-002-confidence-threshold was rated medium for want of this precedent and went green on the first try.
 - Apply when: refusing a float64 option, setting or input outside a range, or rating the certainty of a task that does
+
+## The DSL reference calls each then shape of a spec an outcome, so text about event outcomes must not say a rejection spec has none
+- Type: convention
+- Recorded: 2026-12-12
+- Observed: task 2 — us-001-outcome-rule
+- Learning: docs/dsl-reference.md uses 'outcome' for each then shape of a spec: the event list is the success outcome, rejected(...) is the failure outcome, and view(...) and command(...) are a view outcome and a command outcome. The first description of spec/outcome-without-spec said that a rejection, view or command spec 'states no outcome'. The final audit pass raised it, because emod lint --explain then disagreed with the reference that sends the reader to it. The description now says that such a spec 'names no event, so it does not stop the finding'.
+- Apply when: writing a rule description, a prompt text, a gap kind, a message or a test name about the outcome of a command or of an event entry, such as the outcome gap of spec-suggestions US-003 in internal/specs
