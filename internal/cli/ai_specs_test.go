@@ -1494,33 +1494,60 @@ func TestAISpecs(t *testing.T) {
 		const readme = "../../README.md"
 		const aiPage = "../../site/content/docs/ai.md"
 
-		t.Run("the README lists emod ai specs in its table of commands, with no word that limits it to rejection specs", func(t *testing.T) {
+		t.Run("the README lists emod ai specs in its table of commands with --apply, and says neither that it never changes the file nor a word that limits it to rejection specs", func(t *testing.T) {
 			row := regexp.MustCompile("(?m)^\\| `emod ai specs` \\| (\\S.*) \\|$").FindStringSubmatch(readFile(t, readme))
 
 			require.Len(t, row, 2)
+			require.Contains(t, row[1], "`--apply`")
+			require.NotContains(t, row[1], "never changes")
 			require.NotContains(t, strings.ToLower(row[1]), "rejection")
 		})
 
-		t.Run("the AI page lists emod ai specs among the commands that use AI, and its introduction counts no two commands", func(t *testing.T) {
+		t.Run("the AI page lists emod ai specs with --apply among the commands that use AI, does not say that it never changes the file, and its introduction counts no two commands", func(t *testing.T) {
 			introduction := docSection(t, readFile(t, aiPage), "emod can call a language model.", "## Choose a provider")
 
 			row := regexp.MustCompile("(?m)^\\| `emod ai specs` \\| (\\S.*) \\|$").FindStringSubmatch(introduction)
 			require.Len(t, row, 2)
+			require.Contains(t, row[1], "`--apply`")
+			require.NotContains(t, row[1], "never changes")
 			require.NotContains(t, strings.ToLower(row[1]), "rejection")
 			require.NotContains(t, words(introduction), "Two commands")
 		})
 
-		t.Run("the section of emod ai specs names each flag that the command declares, says that it never changes the file, and gives its exit codes", func(t *testing.T) {
+		t.Run("the flag table of the section of emod ai specs has a row for each flag that the command declares, and the section gives its exit codes with --apply on a file that is not formatted or that changed", func(t *testing.T) {
 			section := docSection(t, readFile(t, aiPage), "## Suggest specs", "## Set up AI in the desktop app")
 
 			flags := aiSpecsFlags(t)
 			require.ElementsMatch(t, []string{"slice", "attempts", "effort", "apply"}, flags)
 			for _, flag := range flags {
-				require.Contains(t, section, "`--"+flag, "the section must name the flag --%s", flag)
+				require.Regexp(t, "(?m)^\\| `--"+regexp.QuoteMeta(flag)+"(?: [^`]*)?` \\| ", section, "the flag table of the section must have a row for --%s", flag)
 			}
-			require.Contains(t, words(section), "never changes the file")
-			require.Regexp(t, `(?m)^\| 0 \| .*converges.*the model has no gap.*AI is not configured.* \|$`, section)
+			require.Regexp(t, `(?m)^\| 0 \| Each slice with a gap converges, the model has no gap, or AI is not configured \|$`, section)
 			require.Regexp(t, `(?m)^\| 1 \| .*does not converge.*does not parse.*`+"`--slice`"+`.* \|$`, section)
+			require.Regexp(t, `(?m)^\| 1 \| .*`+"`--apply`"+` gets a file that is not formatted, that changed after emod read it.* \|$`, section)
+		})
+
+		t.Run("the paragraph of --apply in the section of emod ai specs says once each that it needs a formatted file, makes its own calls, adds only spec blocks, writes nothing on a changed file, and which findings the first specs of a model cause", func(t *testing.T) {
+			section := docSection(t, readFile(t, aiPage), "## Suggest specs", "## Set up AI in the desktop app")
+			paragraph := regexp.MustCompile("(?s)\n\n(With `--apply`, the command writes .*?)\n\n").FindStringSubmatch(section)
+			require.Len(t, paragraph, 2, "the section must have a paragraph that starts with: With `--apply`, the command writes")
+			text := words(paragraph[1])
+
+			for _, token := range []string{"emod fmt", "changed after emod read it", "its own calls", "spec/command-without-spec", "spec/no-rejection-path"} {
+				require.Equal(t, 1, strings.Count(text, token), "the paragraph of --apply must name %s once", token)
+			}
+			for _, sentence := range []string{
+				"When it is not, the command makes no call and asks you to run `emod fmt` first.",
+				"The command makes its own calls, so the specs that it writes can differ from the diff of an earlier run with no `--apply`.",
+				"The write adds only the new `spec` blocks.",
+				"The command writes nothing when the file changed after emod read it",
+				"`emod validate` reports no diagnostic that the file did not have before, and no finding of a gap that a suggestion closed.",
+				"The lint can then report `spec/command-without-spec` for each command of the other slices.",
+				"It can also report `spec/no-rejection-path` for a command whose first specs state no rejection.",
+			} {
+				require.Contains(t, text, sentence)
+			}
+			require.NotContains(t, words(section), "never changes the file")
 		})
 
 		t.Run("the section of emod ai specs names each rule whose finding makes a gap once, at the start of an item of its list", func(t *testing.T) {
@@ -1564,7 +1591,7 @@ func TestAISpecs(t *testing.T) {
 			require.Regexp(t, `(?m)^\| 1 \| .*a model call fails.* \|$`, section)
 		})
 
-		t.Run("the example of the section of emod ai specs shows each line that the worked example prints through the Anthropic Messages API, in order", func(t *testing.T) {
+		t.Run("the example of the section of emod ai specs shows each line that the worked example prints through the Anthropic Messages API, in order with the token line, and ends with the next step", func(t *testing.T) {
 			withAnthropicGateway(t, workedExampleAnswer)
 			path := writeTemp(t, "library.emod", test.SpecGapLibraryLending)
 			output := captureStdout(t, func() {
@@ -1575,19 +1602,21 @@ func TestAISpecs(t *testing.T) {
 			require.Len(t, example, 2, "the section must show an example in a text block")
 			exampleLines := strings.Split(example[1], "\n")
 
+			tokenLine := regexp.MustCompile(`^Tokens: \d+ input, \d+ output$`)
 			next := 0
 			for _, line := range strings.Split(strings.TrimSuffix(output, "\n"), "\n") {
-				if strings.HasPrefix(line, "Tokens: ") {
-					continue
-				}
-				found := slices.IndexFunc(exampleLines[next:], func(shown string) bool {
+				matches := func(shown string) bool {
 					return strings.TrimRight(shown, " ") == strings.TrimRight(line, " ")
-				})
+				}
+				if strings.HasPrefix(line, "Tokens: ") {
+					matches = tokenLine.MatchString
+				}
+				found := slices.IndexFunc(exampleLines[next:], matches)
 				require.GreaterOrEqual(t, found, 0, "the example must show the line %q after the lines before it", line)
 				next += found + 1
 			}
 			require.Contains(t, exampleLines, `slice "Borrow a Copy": 3 gaps`)
-			require.Contains(t, exampleLines, "3 suggestions.")
+			require.Equal(t, []string{"3 suggestions.", "Run again with --apply to write them."}, exampleLines[len(exampleLines)-2:])
 		})
 
 		t.Run("the paragraph of emod ai specs on the data that leaves the machine names each item that a call sends", func(t *testing.T) {
@@ -1656,7 +1685,7 @@ func TestAISpecs(t *testing.T) {
 
 			require.NoError(t, err)
 			require.Regexp(t, `(?m)^[ \t]+emod ai specs \[options\] <file>$`, stdout)
-			require.Contains(t, stdout, "Suggest the specs that each slice lacks and print them as a diff; the file does not change")
+			require.Contains(t, stdout, "Suggest the specs that each slice lacks and print them as a diff; --apply writes them into the file")
 			require.Regexp(t, `(?m)^[ \t]+--slice string \[ --slice string \][ \t]+Suggest specs only for this slice`, stdout)
 			require.Regexp(t, `(?m)^[ \t]+--attempts int[ \t]+The most attempts for each slice \(default: 3\)$`, stdout)
 			require.Regexp(t, `(?m)^[ \t]+--effort string[ \t]+Effort level of the calls: .*wins over --ai-effort`, stdout)

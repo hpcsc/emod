@@ -365,17 +365,17 @@ that the first specs of a model cause. The example ends with the lines that the 
 row of exit code 1 names `--apply` on a file that is not formatted and a file that changed after emod read it.
 
 **Acceptance Criteria:**
-- [ ] `emod ai specs --help` shows the usage
+- [x] `emod ai specs --help` shows the usage
   `Suggest the specs that each slice lacks and print them as a diff; --apply writes them into the file`, and
   `emod ai --help` lists `specs` with the start of it.
-- [ ] The rows of `emod ai specs` in `README.md` and in the introduction of the AI page name `--apply`, do not say
+- [x] The rows of `emod ai specs` in `README.md` and in the introduction of the AI page name `--apply`, do not say
   that the command never changes the file, and do not say "rejection".
-- [ ] A docs leaf reads the paragraph of `--apply` in the section `## Suggest specs` and finds in it, once each:
+- [x] A docs leaf reads the paragraph of `--apply` in the section `## Suggest specs` and finds in it, once each:
   `emod fmt`, `changed after emod read it`, `its own calls`, `spec/command-without-spec` and
   `spec/no-rejection-path`. The leaf that read "never changes the file" reads this paragraph instead.
-- [ ] The example of the section shows each line that the worked example prints through the Anthropic Messages
+- [x] The example of the section shows each line that the worked example prints through the Anthropic Messages
   API with no `--apply`, in order, the token line included, and ends with `Run again with --apply to write them.`
-- [ ] The row of exit code 1 names `--apply` on a file that is not formatted and a file that changed after emod
+- [x] The row of exit code 1 names `--apply` on a file that is not formatted and a file that changed after emod
   read it; the row of exit code 0 does not change.
 
 **Affected Files/Modules:**

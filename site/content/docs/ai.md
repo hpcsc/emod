@@ -16,7 +16,7 @@ These commands use AI:
 | --- | --- |
 | `emod ai status` | Shows the AI settings and the source of the API key, but not the key. It calls no model. |
 | `emod ai` | Checks the setup with one round of model calls: the model writes a small model, and the check of emod repairs it. |
-| `emod ai specs` | Asks the model for the specs that the slices of a model lack, and prints them as a diff. It never changes the file. |
+| `emod ai specs` | Asks the model for the specs that the slices of a model lack, and prints them as a diff. With `--apply`, it writes them into the file. |
 
 ## Choose a provider
 
@@ -289,13 +289,14 @@ The command also takes the `--ai-*` flags of `emod ai`. These cases stop the com
 - With no AI configured, the command prints the setup steps of `emod ai`.
 - A file that does not exist or does not parse stops the command with the error or the diagnostics of the
   parse.
+- With `--apply`, a file that is not formatted stops the command.
 - A `--slice` that names no slice of the model stops the command, and the error names the slice.
 - A model with no gap gets no call. The command says so in one line.
 
 While the calls run, the command prints a line for each slice with its gaps, and a line for each attempt:
 the gaps that the attempt closes and the diagnostics that it adds, or the reason why emod cannot use the
-answer. Then it prints the diff of the specs of each slice that converges, the number of suggestions and
-the tokens of the calls. For example:
+answer. Then it prints the diff of the specs of each slice that converges, the tokens of the calls, the
+number of suggestions and the next step. For example:
 
 ```text
 slice "Borrow a Copy": 3 gaps
@@ -332,8 +333,19 @@ Tokens: 3120 input, 840 output
 Run again with --apply to write them.
 ```
 
-The command never changes the file. Copy the specs that you want from the diff into the file. The diff
-holds the file as `emod fmt` writes it, so on a formatted file the diff holds only the new `spec` blocks.
+With no `--apply`, the command does not change the file. Copy the specs that you want from the diff into
+the file, or run the command again with `--apply`. The diff holds the file as `emod fmt` writes it, so on a
+formatted file the diff holds only the new `spec` blocks.
+
+With `--apply`, the command writes the specs of each slice that converges into the file. The file must be
+formatted. When it is not, the command makes no call and asks you to run `emod fmt` first. The command
+makes its own calls, so the specs that it writes can differ from the diff of an earlier run with no
+`--apply`. The write adds only the new `spec` blocks. The command writes nothing when the file changed
+after emod read it, for example when you save the file in an editor during the calls. Then run the command
+again. After the write, `emod validate` reports no diagnostic that the file did not have before, and no
+finding of a gap that a suggestion closed. The first specs of a model are the exception. The lint can then
+report `spec/command-without-spec` for each command of the other slices. It can also report
+`spec/no-rejection-path` for a command whose first specs state no rejection.
 
 A slice that does not converge gets no suggestion. The command prints the diagnostics of its last attempt,
 and the other slices still get their suggestions. The line numbers of these diagnostics count the lines of
@@ -344,13 +356,13 @@ does not print that file, so a line number can point at other text in your file 
 
 When a model call fails, the command still prints the suggestions of the slices that end before that call:
 the diagnostics of each slice that does not converge, the diff of the specs of each slice that converges,
-and the number of suggestions. Then it prints the tokens of each call, the failed call included, and stops
-with the error.
+the tokens of each call and the number of suggestions. The tokens include the failed call. With `--apply`,
+the command writes the specs of the slices that converge before the call. Then it stops with the error.
 
 | Exit code | When |
 | --- | --- |
 | 0 | Each slice with a gap converges, the model has no gap, or AI is not configured |
-| 1 | A slice does not converge, the file does not exist or does not parse, a `--slice` names no slice of the model, `--attempts` is below 1, a setting is not valid, or a model call fails |
+| 1 | A slice does not converge, the file does not exist or does not parse, a `--slice` names no slice of the model, `--attempts` is below 1, `--apply` gets a file that is not formatted, that changed after emod read it or that emod cannot write, a setting is not valid, or a model call fails |
 
 ## Set up AI in the desktop app
 
