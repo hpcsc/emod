@@ -665,6 +665,95 @@ func TestGenerate(t *testing.T) {
 		})
 	})
 
+	t.Run("baseline for a source", func(t *testing.T) {
+		stateObsessionOf := func(source string) []*diagnostic.Entry {
+			return withRule(oracle.Check(source, "baseline.emod"), "state-obsession")
+		}
+
+		t.Run("an answer that adds a warning that the baseline of its source holds converges at attempt 1 and reports no diagnostic", func(t *testing.T) {
+			require.Len(t, stateObsessionOf(warnedSource), 1)
+			model := llm.NewFake(answer(warnedSource))
+
+			outcome, err := repair.Generate(context.Background(), model, newRequest(), 3, repair.WithBaselineFor(stateObsessionOf))
+			require.NoError(t, err)
+
+			require.True(t, outcome.Converged)
+			require.Equal(t, 1, outcome.Attempts)
+			require.Empty(t, outcome.Diagnostics)
+		})
+
+		t.Run("the same answer fails its attempt with the warning when the baseline of its source holds nothing", func(t *testing.T) {
+			model := llm.NewFake(answer(warnedSource))
+
+			outcome, err := repair.Generate(context.Background(), model, newRequest(), 1,
+				repair.WithBaselineFor(func(string) []*diagnostic.Entry { return nil }))
+			require.NoError(t, err)
+
+			require.False(t, outcome.Converged)
+			require.Equal(t, oracle.Check(warnedSource, "generated.emod"), outcome.Diagnostics)
+		})
+
+		t.Run("reads the baseline of the source in the fenced block of each answer", func(t *testing.T) {
+			var sources []string
+			model := llm.NewFake(answer("Here it is.\n```hcl\n"+twiceWarnedSource+"```\n"), answer(cleanSource))
+
+			_, err := repair.Generate(context.Background(), model, newRequest(), 3,
+				repair.WithBaselineFor(func(source string) []*diagnostic.Entry {
+					sources = append(sources, source)
+					return nil
+				}))
+			require.NoError(t, err)
+
+			require.Equal(t, []string{twiceWarnedSource, cleanSource}, sources)
+		})
+
+		t.Run("reads the baseline of each assembled source, and of no unusable answer", func(t *testing.T) {
+			var sources []string
+			model := llm.NewFake(answer(`{"try": 1}`), answer(`{"try": 2}`), answer(`{"try": 3}`))
+
+			outcome, err := repair.Generate(context.Background(), model, newRequest(), 3,
+				repair.WithBaselineFor(func(source string) []*diagnostic.Entry {
+					sources = append(sources, source)
+					return nil
+				}),
+				repair.WithAssemble(func(text string) (string, error) {
+					if text == `{"try": 1}` {
+						return "", errors.New("spec 1 names a gap that the slice does not have")
+					}
+					return map[string]string{`{"try": 2}`: twiceWarnedSource, `{"try": 3}`: cleanSource}[text], nil
+				}))
+			require.NoError(t, err)
+
+			require.True(t, outcome.Converged)
+			require.Equal(t, 3, outcome.Attempts)
+			require.Equal(t, []string{twiceWarnedSource, cleanSource}, sources)
+		})
+
+		t.Run("reports for each attempt, and for the last one when no answer converges, the diagnostics that its source adds to its baseline", func(t *testing.T) {
+			added := withRule(oracle.Check(twiceWarnedSource, "generated.emod"), "command-past-tense")
+			model := llm.NewFake(answer(twiceWarnedSource), answer(warnedSource))
+			var attempts []repair.Attempt
+
+			outcome, err := repair.Generate(context.Background(), model, newRequest(), 2,
+				repair.WithBaselineFor(func(source string) []*diagnostic.Entry {
+					if source == twiceWarnedSource {
+						return stateObsessionOf(source)
+					}
+					return nil
+				}),
+				repair.WithProgress(func(attempt repair.Attempt) { attempts = append(attempts, attempt) }))
+			require.NoError(t, err)
+
+			stated := oracle.Check(warnedSource, "generated.emod")
+			require.Equal(t, []repair.Attempt{
+				{Number: 1, MaxAttempts: 2, Diagnostics: added, Usage: llm.Usage{InputTokens: 1, OutputTokens: 1}},
+				{Number: 2, MaxAttempts: 2, Diagnostics: stated, Usage: llm.Usage{InputTokens: 1, OutputTokens: 1}},
+			}, attempts)
+			require.False(t, outcome.Converged)
+			require.Equal(t, stated, outcome.Diagnostics)
+		})
+	})
+
 	t.Run("notes", func(t *testing.T) {
 		t.Run("the text before the fenced block of the answer is the notes, without the spaces around it", func(t *testing.T) {
 			require.Equal(t, "I assumed that the currency is an ISO code.",

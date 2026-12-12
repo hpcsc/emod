@@ -41,7 +41,7 @@ type Option func(*options)
 
 type options struct {
 	progress func(Attempt)
-	failing  func(checked []*diagnostic.Entry) []*diagnostic.Entry
+	failing  func(source string, checked []*diagnostic.Entry) []*diagnostic.Entry
 	feedback func(failing []*diagnostic.Entry) string
 	assemble func(answer string) (string, error)
 }
@@ -53,9 +53,13 @@ func WithProgress(report func(Attempt)) Option {
 }
 
 func WithBaseline(baseline []*diagnostic.Entry) Option {
+	return WithBaselineFor(func(string) []*diagnostic.Entry { return baseline })
+}
+
+func WithBaselineFor(baseline func(source string) []*diagnostic.Entry) Option {
 	return func(o *options) {
-		o.failing = func(checked []*diagnostic.Entry) []*diagnostic.Entry {
-			return diagnostic.Added(baseline, checked)
+		o.failing = func(source string, checked []*diagnostic.Entry) []*diagnostic.Entry {
+			return diagnostic.Added(baseline(source), checked)
 		}
 		o.feedback = baselineFeedback
 	}
@@ -75,7 +79,7 @@ func Generate(ctx context.Context, model llm.Model, request llm.GenerateRequest,
 
 	settings := options{
 		progress: func(Attempt) {},
-		failing:  func(checked []*diagnostic.Entry) []*diagnostic.Entry { return checked },
+		failing:  func(_ string, checked []*diagnostic.Entry) []*diagnostic.Entry { return checked },
 		feedback: checkFeedback,
 	}
 	for _, opt := range opts {
@@ -106,7 +110,7 @@ func Generate(ctx context.Context, model llm.Model, request llm.GenerateRequest,
 			attempt.UnusableReason = unusableErr.Error()
 			outcome.Source, outcome.Diagnostics = "", unusable(attempt.UnusableReason)
 		} else {
-			outcome.Diagnostics = settings.failing(check(outcome.Source))
+			outcome.Diagnostics = settings.failing(outcome.Source, check(outcome.Source))
 		}
 		attempt.Diagnostics = outcome.Diagnostics
 		settings.progress(attempt)

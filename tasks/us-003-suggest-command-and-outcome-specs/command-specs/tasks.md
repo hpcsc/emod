@@ -292,15 +292,15 @@ feedback is the feedback of `repair.WithBaseline`. An unusable attempt calls no 
 behaves as before.
 
 **Acceptance Criteria:**
-- [ ] With a function that answers the warning that a checked source holds, an answer that adds that warning
+- [x] With a function that answers the warning that a checked source holds, an answer that adds that warning
   converges at attempt 1; with a function that answers nothing, the same answer fails its attempt with the warning.
-- [ ] The function receives the source of each checked attempt, the assembled source under `repair.WithAssemble`, and
+- [x] The function receives the source of each checked attempt, the assembled source under `repair.WithAssemble`, and
   is not called for an unusable attempt.
-- [ ] The feedback of a failed attempt names each diagnostic that the source adds to its baseline and no diagnostic of
+- [x] The feedback of a failed attempt names each diagnostic that the source adds to its baseline and no diagnostic of
   that baseline.
-- [ ] The progress of each attempt and the outcome of the last one report the diagnostics that the source adds to its
+- [x] The progress of each attempt and the outcome of the last one report the diagnostics that the source adds to its
   baseline.
-- [ ] Each leaf of the groups "baseline" and "assemble" of `TestGenerate` passes with no change.
+- [x] Each leaf of the groups "baseline" and "assemble" of `TestGenerate` passes with no change.
 
 **Affected Files/Modules:**
 - `internal/llm/repair/repair.go` — `WithBaselineFor`, and the loop that reads the baseline of each checked source
