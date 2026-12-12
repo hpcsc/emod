@@ -1714,7 +1714,7 @@ context "Archive" {
 	})
 
 	t.Run("agreement with the lint rules", func(t *testing.T) {
-		t.Run("each finding of the rejection rules belongs to a gap, and each finding of a gap is one that the rules report, on each model of the repository", func(t *testing.T) {
+		t.Run("each finding of the rules of the gaps belongs to a gap, and each finding of a gap is one that the rules report, on each model of the repository", func(t *testing.T) {
 			checked := make(map[string]int)
 			for _, model := range repositoryModels(t) {
 				t.Run(model.name, func(t *testing.T) {
@@ -1725,7 +1725,7 @@ context "Archive" {
 				}
 			}
 
-			for _, rule := range rejectionRules {
+			for _, rule := range gapRules {
 				require.Positive(t, checked[rule], "no model reports %s", rule)
 			}
 		})
@@ -1807,6 +1807,26 @@ context "Lending" {
 			}, disagreements(model, gaps[1:]))
 		})
 
+		t.Run("the check names the finding of an outcome gap that the gap list lacks", func(t *testing.T) {
+			model := test.SpecGapLibraryLendingModel(t)
+			gaps := specs.Gaps(model)
+
+			require.Equal(t, []string{
+				`no gap holds the finding spec-gaps.emod:41: [spec/outcome-without-spec] command "BorrowCopy" can produce event "ReservationCollected", but no spec on this slice states that outcome`,
+			}, disagreements(model, gaps[:2]))
+		})
+
+		t.Run("the check names an outcome finding that only a gap of another slice holds", func(t *testing.T) {
+			model := test.SpecGapLibraryLendingModel(t)
+			gaps := specs.Gaps(model)
+			moved := gaps[2]
+			moved.SliceRef = ast.SliceRef{Slice: model.Contexts[0].Aggregates[0].Slices[1], Context: moved.Context, Aggregate: moved.Aggregate}
+
+			require.Equal(t, []string{
+				`no gap holds the finding spec-gaps.emod:41: [spec/outcome-without-spec] command "BorrowCopy" can produce event "ReservationCollected", but no spec on this slice states that outcome`,
+			}, disagreements(model, []specs.Gap{gaps[0], gaps[1], moved}))
+		})
+
 		t.Run("the check names the finding of a gap that the gap list lacks", func(t *testing.T) {
 			model := test.SpecGapLibraryLendingModel(t)
 			gaps := specs.Gaps(model)
@@ -1818,7 +1838,7 @@ context "Lending" {
 	})
 }
 
-var rejectionRules = []string{"flow/rejection-without-spec", "spec/invariant-never-exercised", "spec/no-rejection-path"}
+var gapRules = []string{"flow/rejection-without-spec", "spec/invariant-never-exercised", "spec/no-rejection-path", "spec/outcome-without-spec"}
 
 var rejectionKinds = []specs.Kind{specs.RejectionWithoutSpec, specs.InvariantNeverExercised, specs.NoRejectionPath}
 
@@ -1834,7 +1854,7 @@ type namedModel struct {
 }
 
 // The checked-in models validate clean, so only their twins with fewer specs
-// report the rejection rules.
+// report the rules of the gaps.
 func repositoryModels(t *testing.T) []namedModel {
 	t.Helper()
 
@@ -1855,6 +1875,7 @@ func repositoryModels(t *testing.T) []namedModel {
 			namedModel{name + " as it is", read()},
 			namedModel{name + " with no spec", test.WithoutSpecs(read())},
 			namedModel{name + " with no rejection spec", withoutRejectionSpecs(read())},
+			namedModel{name + " with only its rejection specs", withOnlyRejectionSpecs(read())},
 		)
 	}
 
@@ -1863,10 +1884,14 @@ func repositoryModels(t *testing.T) []namedModel {
 		{"invariants.emod", test.InvariantLibraryLending},
 		{"spec-gaps.emod", test.SpecGapLibraryLending},
 	} {
-		model, _ := oracle.Parse(fixture.source, fixture.name)
+		read := func() *ast.Model {
+			model, _ := oracle.Parse(fixture.source, fixture.name)
+			return model
+		}
 		models = append(models,
-			namedModel{fixture.name + " as it is", model},
-			namedModel{fixture.name + " with no spec", test.WithoutSpecs(model)},
+			namedModel{fixture.name + " as it is", read()},
+			namedModel{fixture.name + " with no spec", test.WithoutSpecs(read())},
+			namedModel{fixture.name + " with only its rejection specs", withOnlyRejectionSpecs(read())},
 		)
 	}
 
@@ -1884,12 +1909,23 @@ func withoutRejectionSpecs(model *ast.Model) *ast.Model {
 	return model
 }
 
+func withOnlyRejectionSpecs(model *ast.Model) *ast.Model {
+	for _, slice := range model.AllSlices() {
+		slice.Specs = slices.DeleteFunc(slice.Specs, func(spec *ast.Spec) bool {
+			_, events := spec.Then.(*ast.ThenEvents)
+			return events
+		})
+	}
+
+	return model
+}
+
 func disagreements(model *ast.Model, gaps []specs.Gap) []string {
 	reported := linter.Lint(model)
 
 	var found []string
 	for _, finding := range reported {
-		if !slices.Contains(rejectionRules, finding.RuleName) || heldInPlace(model, gaps, finding) || closedByNoSpec(model, finding) {
+		if !slices.Contains(gapRules, finding.RuleName) || heldInPlace(model, gaps, finding) || closedByNoSpec(model, finding) {
 			continue
 		}
 		found = append(found, "no gap holds the finding "+finding.String())
@@ -1911,7 +1947,7 @@ func heldInPlace(model *ast.Model, gaps []specs.Gap, finding *diagnostic.Entry) 
 			continue
 		}
 		switch finding.RuleName {
-		case "flow/rejection-without-spec", "spec/no-rejection-path":
+		case "flow/rejection-without-spec", "spec/no-rejection-path", "spec/outcome-without-spec":
 			if ref, ok := sliceAt(model, finding); ok && gap.Slice == ref.Slice {
 				return true
 			}

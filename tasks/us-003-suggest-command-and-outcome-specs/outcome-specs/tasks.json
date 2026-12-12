@@ -34,7 +34,7 @@
     },
     {
       "n": 2,
-      "done": false,
+      "done": true,
       "title": "Hold the gap list to the findings of spec/outcome-without-spec on every model of the repository",
       "language": "Go",
       "testable": true,

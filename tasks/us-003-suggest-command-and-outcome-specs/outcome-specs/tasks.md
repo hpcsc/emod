@@ -180,13 +180,13 @@ finding of a gap is a finding that `linter.Lint` reports. The leaf reads each ex
 rejection specs, so the examples report the rule.
 
 **Acceptance Criteria:**
-- [ ] The rules of the leaf are the three rejection rules and `spec/outcome-without-spec`, and each reports at
+- [x] The rules of the leaf are the three rejection rules and `spec/outcome-without-spec`, and each reports at
   least one finding that the leaf checks across the models.
-- [ ] The leaf reads each `.emod` file of `examples/` also with only its rejection specs (each spec whose `then`
+- [x] The leaf reads each `.emod` file of `examples/` also with only its rejection specs (each spec whose `then`
   is a list of events removed), and in that form each example with an event entry of a command that a rejection
   spec exercises reports `spec/outcome-without-spec`.
-- [ ] A finding of `spec/outcome-without-spec` counts as held only by a gap of the slice that holds its line.
-- [ ] Given the gaps of `test.SpecGapLibraryLending` without its outcome gap, the check of the leaf names the
+- [x] A finding of `spec/outcome-without-spec` counts as held only by a gap of the slice that holds its line.
+- [x] Given the gaps of `test.SpecGapLibraryLending` without its outcome gap, the check of the leaf names the
   finding of `ReservationCollected`.
 
 **Affected Files/Modules:**
