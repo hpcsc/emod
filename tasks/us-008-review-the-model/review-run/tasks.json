@@ -32,7 +32,7 @@
     },
     {
       "n": 2,
-      "done": false,
+      "done": true,
       "title": "Add the Review button to the chat, which shows the count of the findings",
       "language": "JavaScript",
       "testable": true,

@@ -56,6 +56,9 @@ const STYLE = `
   margin: 0;
   color: #555;
 }
+.ai-chat-review {
+  margin: 0;
+}
 .ai-chat-notice {
   margin: 0;
   color: #7d5a00;
@@ -182,7 +185,7 @@ const ASK_MODE = {
   placeholder: 'Ask a question about the model. Cmd-Enter or Ctrl-Enter sends it.',
 };
 
-function mount(container, store, edit, setUndoAvailable, ask) {
+function mount(container, store, edit, setUndoAvailable, ask, review) {
   const chat = element('div', { className: 'ai-chat' });
   chat.appendChild(element('style', { textContent: STYLE }));
 
@@ -206,6 +209,8 @@ function mount(container, store, edit, setUndoAvailable, ask) {
   const actions = element('div', { className: 'ai-chat-actions' });
   const sendButton = element('button', { type: 'button', textContent: 'Send', disabled: true });
   actions.appendChild(sendButton);
+  const reviewButton = element('button', { type: 'button', textContent: 'Review' });
+  actions.appendChild(reviewButton);
   chat.appendChild(actions);
   const cancelButton = element('button', { type: 'button', textContent: 'Cancel' });
 
@@ -232,6 +237,7 @@ function mount(container, store, edit, setUndoAvailable, ask) {
   let shownAttempts = null;
   let shownProposal = null;
   let shownAnswer = null;
+  let shownReviewReport = null;
   const acceptedProposals = acceptedProposalsOf(store);
 
   inputField.addEventListener('input', showWhichButtonsAreOn);
@@ -242,6 +248,7 @@ function mount(container, store, edit, setUndoAvailable, ask) {
     }
   });
   sendButton.addEventListener('click', focusCancelAfter(sendTyped));
+  reviewButton.addEventListener('click', startReview);
   cancelButton.addEventListener('click', stopRunningCall);
   container.addEventListener('keydown', function(event) {
     if (event.key === 'Escape' && runningCall) {
@@ -273,12 +280,17 @@ function mount(container, store, edit, setUndoAvailable, ask) {
     return !runningCall && !diagramEditUnresolved() && inputField.value.trim() !== '';
   }
 
+  function canReview() {
+    return !runningCall && !diagramEditUnresolved() && store.dom.sourceInput.value.trim() !== '';
+  }
+
   function diagramEditUnresolved() {
     return Boolean(store.unappliedDiagramEdit || store.conflict);
   }
 
   function showWhichButtonsAreOn() {
     sendButton.disabled = !canSend();
+    reviewButton.disabled = !canReview();
     if (shownProposal) {
       showWhichDecisionsAreOn();
     }
@@ -405,6 +417,27 @@ function mount(container, store, edit, setUndoAvailable, ask) {
     }, showAnswer);
   }
 
+  function startReview() {
+    if (!canReview()) {
+      return undefined;
+    }
+    const started = sendReview();
+    cancelButton.focus();
+
+    return started;
+  }
+
+  function sendReview() {
+    removeResult();
+    removeAttempts();
+    const call = { source: store.dom.sourceInput.value, file: store.currentFile };
+    latestCall = call;
+
+    return runCall(call, 'The model is working on the review…', function(signal) {
+      return review(reviewRequestOf(call), signal);
+    }, showReviewReport);
+  }
+
   function runCall(call, workingLine, start, showResult) {
     notConvertibleNotice.remove();
     call.controller = new AbortController();
@@ -477,6 +510,13 @@ function mount(container, store, edit, setUndoAvailable, ask) {
     };
   }
 
+  function reviewRequestOf(call) {
+    return {
+      source: call.source,
+      filename: call.file ? call.file.name : undefined,
+    };
+  }
+
   function selectedFocus() {
     const node = store.nodeById.get(store.interaction.selectedNodeId);
 
@@ -511,6 +551,11 @@ function mount(container, store, edit, setUndoAvailable, ask) {
   function showAnswer(answer) {
     shownAnswer = answerView(answer, selectElement);
     chat.appendChild(shownAnswer);
+  }
+
+  function showReviewReport(reviewReport) {
+    shownReviewReport = element('p', { className: 'ai-chat-review', textContent: reviewReportText(reviewReport) });
+    chat.appendChild(shownReviewReport);
   }
 
   function selectElement(part) {
@@ -582,6 +627,10 @@ function mount(container, store, edit, setUndoAvailable, ask) {
       shownAnswer.remove();
       shownAnswer = null;
     }
+    if (shownReviewReport) {
+      shownReviewReport.remove();
+      shownReviewReport = null;
+    }
   }
 
   function removeProposal() {
@@ -613,9 +662,10 @@ function mount(container, store, edit, setUndoAvailable, ask) {
     }
   }
 
+  showWhichButtonsAreOn();
   tellUndoAvailable();
 
-  return { showAttempt: showAttempt, undo: undo, convertToDCB: convertToDCB };
+  return { showAttempt: showAttempt, undo: undo, convertToDCB: convertToDCB, review: startReview };
 }
 
 function canConvertToDCB(context) {
@@ -668,6 +718,12 @@ function attemptSummary(report) {
   }
 
   return attempt + 'adds ' + findings + (findings === 1 ? ' finding' : ' findings');
+}
+
+function reviewReportText(reviewReport) {
+  const findings = reviewReport.findings.length;
+
+  return findings + (findings === 1 ? ' finding' : ' findings') + ' (' + reviewReport.below_threshold + ' below the confidence threshold ' + reviewReport.threshold.toFixed(2) + ')';
 }
 
 function proposalView(proposal, focus, decisions) {

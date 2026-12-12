@@ -171,22 +171,22 @@ open file as a review through the path of each call, and shows one line with the
 the confidence threshold, and the threshold.
 
 **Acceptance Criteria:**
-- [ ] `AIChat.mount` takes a review function after the ask function, and its answer has a `review` function that does
+- [x] `AIChat.mount` takes a review function after the ask function, and its answer has a `review` function that does
   what a click on Review does.
-- [ ] Review shows in the change mode and in the ask mode. It is off while a call runs, while the diagram holds an edit
+- [x] Review shows in the change mode and in the ask mode. It is off while a call runs, while the diagram holds an edit
   that the source panel does not hold, and while the source panel holds no text; it turns on again when each of these
   ends.
-- [ ] A click sends `source` and `filename`, and no other key; a model with no open file sends no file name.
-- [ ] While the review runs, the chat shows `The model is working on the review…`, Send and Review are off, and Cancel
+- [x] A click sends `source` and `filename`, and no other key; a model with no open file sends no file name.
+- [x] While the review runs, the chat shows `The model is working on the review…`, Send and Review are off, and Cancel
   shows; the focus moves to Cancel.
-- [ ] An answer with three findings, 0 below and the threshold 0.7 shows `3 findings (0 below the confidence threshold
+- [x] An answer with three findings, 0 below and the threshold 0.7 shows `3 findings (0 below the confidence threshold
   0.70)`; an answer with one finding, two below and the threshold 0.75 shows `1 finding (2 below the confidence
   threshold 0.75)`.
-- [ ] Cancel and Escape stop the review and show `The call stopped. The model did not change.`; a late answer of a
+- [x] Cancel and Escape stop the review and show `The call stopped. The model did not change.`; a late answer of a
   stopped review shows nothing.
-- [ ] An answer with an error shows the error line.
-- [ ] A review removes the proposal or the answer that the chat shows, and the attempts of the last change.
-- [ ] `TestServiceWireKeys` pairs the keys of the review request that the chat sends with the tags of `reviewRequest`,
+- [x] An answer with an error shows the error line.
+- [x] A review removes the proposal or the answer that the chat shows, and the attempts of the last change.
+- [x] `TestServiceWireKeys` pairs the keys of the review request that the chat sends with the tags of `reviewRequest`,
   and requires each field that the chat reads off the answer of a review to be a key that `reviewReport` writes.
 
 **Affected Files/Modules:**

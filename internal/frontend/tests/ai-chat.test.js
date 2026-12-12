@@ -57,7 +57,7 @@ function heldCalls() {
     calls.push({ request: request, signal: signal, resolve: resolve, reject: reject });
   });
 
-  return { calls: calls, edit: start, ask: start };
+  return { calls: calls, edit: start, ask: start, review: start };
 }
 
 function cancelButton() {
@@ -93,6 +93,14 @@ function pressInInstruction(key, modifiers) {
 
 function chatLines() {
   return [...chatIn().querySelectorAll('p')].map((line) => line.textContent);
+}
+
+function headings() {
+  return [...chatIn().querySelectorAll('h3')].map((heading) => heading.textContent);
+}
+
+function buttonNames() {
+  return [...chatIn().querySelectorAll('button')].map((shown) => shown.textContent);
 }
 
 function modeOption(name) {
@@ -1188,7 +1196,7 @@ describe('the chat of the AI panel', () => {
     const UNREAD_EVENT = { file: '', line: 7, rule: 'event-without-reader', severity: 'warning', message: 'the event HoldExtended has no reader' };
     const NO_DESCRIPTION = { file: '', line: 3, rule: 'context-description', severity: 'info', message: 'the context Stays has no description' };
     function shownButtons() {
-      return [...chatIn().querySelectorAll('button')].map((button) => button.textContent).filter((name) => name !== 'Send');
+      return [...chatIn().querySelectorAll('button')].map((button) => button.textContent).filter((name) => name !== 'Send' && name !== 'Review');
     }
 
     it('a proposal with no new finding passes the check and has Accept', async () => {
@@ -2138,7 +2146,7 @@ describe('the chat of the AI panel', () => {
           'Diff',
           ...HOTEL_DIFF.split('\n').slice(0, -1),
         ],
-        buttons: ['Send', 'Accept with 1 new finding', 'Reject'],
+        buttons: ['Send', 'Review', 'Accept with 1 new finding', 'Reject'],
         applied: [HOTEL_GROUP_SOURCE, HOTEL_SOURCE],
       });
     });
@@ -2376,14 +2384,6 @@ describe('the chat of the AI panel', () => {
       typeInstruction(text);
     }
 
-    function headings() {
-      return [...chatIn().querySelectorAll('h3')].map((heading) => heading.textContent);
-    }
-
-    function buttonNames() {
-      return [...chatIn().querySelectorAll('button')].map((shown) => shown.textContent);
-    }
-
     function mountInAskMode(store, ask, edit, setUndoAvailable) {
       const chat = AIChat.mount(chatIn(), store, edit || recordingEdit(hotelProposal()).edit, setUndoAvailable, ask);
       switchTo('Ask');
@@ -2574,7 +2574,7 @@ describe('the chat of the AI panel', () => {
         expect({ headings: headings(), lines: chatLines(), buttons: buttonNames() }).toEqual({
           headings: ['Answer'],
           lines: [ROOM_HELD_ANSWER_TEXT],
-          buttons: ['Send', 'HoldRoom', 'RoomHeld'],
+          buttons: ['Send', 'Review', 'HoldRoom', 'RoomHeld'],
         });
       });
 
@@ -2677,7 +2677,7 @@ describe('the chat of the AI panel', () => {
         expect({ beforeQuestion: beforeQuestion, shown: shownText(), buttons: buttonNames() }).toEqual({
           beforeQuestion: ['Notes', 'Changes', 'Check', 'Diff'],
           shown: [expect.stringMatching(/model is working on the question/i)],
-          buttons: ['Send', 'Cancel'],
+          buttons: ['Send', 'Review', 'Cancel'],
         });
       });
 
@@ -3061,6 +3061,373 @@ describe('the chat of the AI panel', () => {
           questions: [],
           notice: true,
         });
+      });
+    });
+  });
+
+  describe('a review', () => {
+    const WORKING_ON_THE_REVIEW = 'The model is working on the review…';
+
+    function reviewFinding(line, kind, name, message) {
+      return {
+        file: 'hotel.emod',
+        line: line,
+        column: 11,
+        severity: 'warning',
+        message: message,
+        rule_name: 'ai/missing-event',
+        confidence: 0.9,
+        direction: 'add an event for a hold that fails',
+        evidence: 'a hold can fail, and no event records it',
+        element: { kind: kind, name: name, scope: '' },
+      };
+    }
+
+    function reviewReportOf(findings, belowThreshold, threshold) {
+      return { findings: findings, threshold: threshold, below_threshold: belowThreshold, usage: { input_tokens: 6100, output_tokens: 820 } };
+    }
+
+    const HOLD_ROOM_FINDING = reviewFinding(6, 'command', 'HoldRoom', 'command HoldRoom has only the success event RoomHeld');
+    const ROOM_HELD_FINDING = reviewFinding(9, 'event', 'RoomHeld', 'event RoomHeld names a step of the code');
+    const HOLDS_FINDING = reviewFinding(12, 'aggregate', 'Hold', 'aggregate Hold holds the rules of two contexts');
+    const THREE_FINDINGS = reviewReportOf([HOLD_ROOM_FINDING, ROOM_HELD_FINDING, HOLDS_FINDING], 0, 0.7);
+
+    function recordingCalls(answer) {
+      const requests = [];
+      const signals = [];
+      const start = (request, signal) => {
+        requests.push(request);
+        signals.push(signal);
+
+        return answer instanceof Error ? Promise.reject(answer) : Promise.resolve(answer);
+      };
+
+      return { requests: requests, signals: signals, edit: start, ask: start, review: start };
+    }
+
+    function mountForReview(store, calls) {
+      return AIChat.mount(chatIn(), store, calls.edit, undefined, calls.ask, calls.review);
+    }
+
+    function reviewButton() {
+      return [...chatIn().querySelectorAll('button')].find((shown) => shown.textContent === 'Review');
+    }
+
+    async function reviewFor(answer, store) {
+      const recorded = recordingCalls(answer);
+      mountForReview(store || hotelStore(), recorded);
+      reviewButton().click();
+      await flush();
+
+      return recorded;
+    }
+
+    async function reviewHeld(store) {
+      const held = heldCalls();
+      const chat = mountForReview(store || hotelStore(), held);
+      reviewButton().click();
+      await flush();
+
+      return { held: held, chat: chat };
+    }
+
+    describe('send', () => {
+      it.each([
+        ['the change mode', () => {}],
+        ['the ask mode', () => switchTo('Ask')],
+      ])('in %s Review follows Send, and a click on it sends only the text that the source panel holds and the name of the open file, with the signal of the call', async (_, enterMode) => {
+        const store = hotelStore();
+        const recorded = recordingCalls(THREE_FINDINGS);
+        mountForReview(store, recorded);
+        enterMode();
+        typeInstruction('Rename the model to Hotel Group');
+        store.dom.sourceInput.value = TYPED_SOURCE;
+        const shownButtons = buttonNames();
+
+        reviewButton().click();
+        await flush();
+
+        expect({
+          buttons: shownButtons,
+          requests: recorded.requests,
+          signals: recorded.signals.map((signal) => signal instanceof AbortSignal && !signal.aborted),
+        }).toStrictEqual({
+          buttons: ['Send', 'Review'],
+          requests: [{ source: TYPED_SOURCE, filename: 'hotel.emod' }],
+          signals: [true],
+        });
+      });
+
+      it('a review of a model with no open file sends no file name', async () => {
+        const recorded = await reviewFor(THREE_FINDINGS, pageStore(HOTEL_SOURCE, null));
+
+        expect(recorded.requests.map((request) => ({ source: request.source, namesAFile: Boolean(request.filename) }))).toEqual([
+          { source: HOTEL_SOURCE, namesAFile: false },
+        ]);
+      });
+
+      it('the review function of the chat starts the review as a click on Review does, with the focus on Cancel, so that Escape on it stops the review', async () => {
+        const held = heldCalls();
+        const chat = mountForReview(hotelStore(), held);
+
+        chat.review();
+        await flush();
+        const focusOnCancel = document.activeElement === cancelButton();
+        pressEscapeIn(document.activeElement);
+
+        expect({ requests: held.calls.map((call) => call.request), focusOnCancel: focusOnCancel, aborted: held.calls[0].signal.aborted, lines: chatLines() }).toEqual({
+          requests: [{ source: HOTEL_SOURCE, filename: 'hotel.emod' }],
+          focusOnCancel: true,
+          aborted: true,
+          lines: ['The call stopped. The model did not change.'],
+        });
+      });
+    });
+
+    describe('a review that runs', () => {
+      it('while a review runs the chat says that the model works on the review, Send and Review are off, and Cancel shows with the focus', async () => {
+        const held = heldCalls();
+        mountForReview(hotelStore(), held);
+        typeInstruction('Rename the model to Hotel Group');
+
+        reviewButton().click();
+        await flush();
+
+        expect({
+          lines: chatLines(),
+          sendOff: sendButton().disabled,
+          reviewOff: reviewButton().disabled,
+          focusOnCancel: document.activeElement === cancelButton(),
+        }).toEqual({ lines: [WORKING_ON_THE_REVIEW], sendOff: true, reviewOff: true, focusOnCancel: true });
+      });
+
+      it.each([
+        ['Cancel', () => cancelButton().click()],
+        ['Escape in the panel', () => pressEscapeIn(instructionField())],
+      ])('%s stops a review: its signal aborts, the chat says that the call stopped, and Review is on again', async (_, stop) => {
+        const { held } = await reviewHeld();
+
+        stop();
+
+        expect({ aborted: held.calls[0].signal.aborted, lines: chatLines(), cancelShown: Boolean(cancelButton()), reviewOff: reviewButton().disabled }).toEqual({
+          aborted: true,
+          lines: ['The call stopped. The model did not change.'],
+          cancelShown: false,
+          reviewOff: false,
+        });
+      });
+
+      it.each([
+        ['a review report', (call) => call.resolve(THREE_FINDINGS)],
+        ['an error', (call) => call.resolve({ error: 'the provider did not answer in 5m0s' })],
+        ['a rejection', (call) => call.reject(new Error('the shell did not answer the review'))],
+      ])('%s that arrives after the review stopped shows nothing', async (_, answerLate) => {
+        const { held } = await reviewHeld();
+        cancelButton().click();
+
+        answerLate(held.calls[0]);
+        await flush();
+
+        expect(chatLines()).toEqual(['The call stopped. The model did not change.']);
+      });
+    });
+
+    describe('the review report', () => {
+      it.each([
+        ['three findings, none below the threshold 0.7', THREE_FINDINGS, '3 findings (0 below the confidence threshold 0.70)'],
+        ['one finding, two below the threshold 0.75', reviewReportOf([ROOM_HELD_FINDING], 2, 0.75), '1 finding (2 below the confidence threshold 0.75)'],
+        ['no finding, one below the threshold 0.7', reviewReportOf([], 1, 0.7), '0 findings (1 below the confidence threshold 0.70)'],
+      ])('a review report with %s shows one line with the count', async (_, reviewReport, line) => {
+        await reviewFor(reviewReport);
+
+        expect({ lines: chatLines(), headings: headings(), cancelShown: Boolean(cancelButton()), reviewOff: reviewButton().disabled }).toEqual({
+          lines: [line],
+          headings: [],
+          cancelShown: false,
+          reviewOff: false,
+        });
+      });
+
+      it.each([
+        ['an error envelope', { error: 'billing.emod:9: command takes 1 name(s), not 0\nbilling.emod:15: event takes 1 name(s), not 0' }, 'billing.emod:9: command takes 1 name(s), not 0\nbilling.emod:15: event takes 1 name(s), not 0'],
+        ['a rejected call', new Error('the shell did not answer the review'), 'the shell did not answer the review'],
+      ])('%s shows its error and no count, and Review is on again', async (_, failure, error) => {
+        await reviewFor(failure);
+
+        expect({ lines: chatLines(), reviewOff: reviewButton().disabled }).toEqual({ lines: [error], reviewOff: false });
+      });
+    });
+
+    describe('Review off', () => {
+      it.each([
+        ['a change', () => {
+          typeInstruction('Rename the model to Hotel Group');
+          sendButton().click();
+        }, (call) => call.resolve(hotelProposal())],
+        ['a question', () => {
+          switchTo('Ask');
+          typeInstruction('Which command holds a room?');
+          sendButton().click();
+        }, (call) => call.resolve({ parts: [], usage: { input_tokens: 1, output_tokens: 1 } })],
+        ['a review', (chat) => chat.review(), (call) => call.resolve(THREE_FINDINGS)],
+      ])('Review is off while %s runs, a review then sends nothing, and Review is on again after the answer', async (_, start, answer) => {
+        const held = heldCalls();
+        const chat = mountForReview(hotelStore(), held);
+        start(chat);
+        await flush();
+        const offWhileRunning = reviewButton().disabled;
+
+        chat.review();
+        await flush();
+        const calls = held.calls.length;
+        answer(held.calls[0]);
+        await flush();
+
+        expect({ offWhileRunning: offWhileRunning, calls: calls, offAfterAnswer: reviewButton().disabled }).toEqual({ offWhileRunning: true, calls: 1, offAfterAnswer: false });
+      });
+
+      it.each([
+        ['an unapplied diagram edit', { unappliedDiagramEdit: true, conflict: false }],
+        ['a conflict', { unappliedDiagramEdit: false, conflict: true }],
+      ])('with %s Review is off and a review sends nothing, and Review is on again once it clears', async (_, state) => {
+        const recorded = recordingCalls(THREE_FINDINGS);
+        const store = hotelStore();
+        const chat = mountForReview(store, recorded);
+        showDiagramEdit(store, state);
+        const offWithTheEdit = reviewButton().disabled;
+
+        chat.review();
+        await flush();
+        const requestsWithTheEdit = recorded.requests.length;
+        showDiagramEdit(store, { unappliedDiagramEdit: false, conflict: false });
+
+        expect({ offWithTheEdit: offWithTheEdit, requestsWithTheEdit: requestsWithTheEdit, offAfterTheEdit: reviewButton().disabled }).toEqual({
+          offWithTheEdit: true,
+          requestsWithTheEdit: 0,
+          offAfterTheEdit: false,
+        });
+      });
+
+      it.each([
+        ['at the mount, with an empty source panel', '', () => {}],
+        ['after the text of the source panel is removed', HOTEL_SOURCE, (store) => writeSourcePanel(store, '')],
+        ['after the source panel holds only spaces and new lines', HOTEL_SOURCE, (store) => writeSourcePanel(store, '  \n\t\n')],
+      ])('Review is off %s, a review sends nothing, and Review is on again when the source panel holds text', async (_, sourceAtMount, emptySourcePanel) => {
+        const recorded = recordingCalls(THREE_FINDINGS);
+        const store = pageStore(sourceAtMount, null);
+        const chat = mountForReview(store, recorded);
+        emptySourcePanel(store);
+        const offWithNoText = reviewButton().disabled;
+
+        chat.review();
+        await flush();
+        const requestsWithNoText = recorded.requests.length;
+        writeSourcePanel(store, TYPED_SOURCE);
+
+        expect({ offWithNoText: offWithNoText, requestsWithNoText: requestsWithNoText, offWithText: reviewButton().disabled }).toEqual({
+          offWithNoText: true,
+          requestsWithNoText: 0,
+          offWithText: false,
+        });
+      });
+
+      it('Review is on at the mount when the source panel holds text, with no instruction typed', () => {
+        mountForReview(hotelStore(), heldCalls());
+
+        expect({ reviewOff: reviewButton().disabled, sendOff: sendButton().disabled }).toEqual({ reviewOff: false, sendOff: true });
+      });
+    });
+
+    describe('one result at a time', () => {
+      it('a review removes the proposal that the chat shows and the attempt lines of its change', async () => {
+        const held = heldCalls();
+        const chat = mountForReview(hotelStore(), held);
+        typeInstruction('A guest can extend a hold once, by one more day');
+        sendButton().click();
+        await flush();
+        chat.showAttempt({ call_number: 1, attempt: 1, max_attempts: 4, added: [] });
+        held.calls[0].resolve(hotelProposal());
+        await flush();
+        const beforeReview = headings();
+
+        reviewButton().click();
+        await flush();
+
+        expect({ beforeReview: beforeReview, shown: shownText(), buttons: buttonNames() }).toEqual({
+          beforeReview: ['Notes', 'Changes', 'Check', 'Diff'],
+          shown: [WORKING_ON_THE_REVIEW],
+          buttons: ['Send', 'Review', 'Cancel'],
+        });
+      });
+
+      it('a review removes the answer that the chat shows', async () => {
+        const held = heldCalls();
+        mountForReview(hotelStore(), held);
+        switchTo('Ask');
+        typeInstruction('Which command holds a room?');
+        sendButton().click();
+        await flush();
+        held.calls[0].resolve({ parts: [{ text: 'HoldRoom holds a room.', kind: '', name: '', in_model: false }], usage: { input_tokens: 1, output_tokens: 1 } });
+        await flush();
+        const beforeReview = headings();
+
+        reviewButton().click();
+        await flush();
+
+        expect({ beforeReview: beforeReview, headings: headings(), lines: chatLines() }).toEqual({ beforeReview: ['Answer'], headings: [], lines: [WORKING_ON_THE_REVIEW] });
+      });
+
+      it.each([
+        ['a change', /model is working on the instruction/i, () => {}],
+        ['a question', /model is working on the question/i, () => switchTo('Ask')],
+      ])('%s removes the count line of a review', async (_, workingLine, enterMode) => {
+        const held = heldCalls();
+        mountForReview(hotelStore(), held);
+        reviewButton().click();
+        await flush();
+        held.calls[0].resolve(THREE_FINDINGS);
+        await flush();
+        const beforeSend = chatLines();
+
+        enterMode();
+        typeInstruction('Rename the model to Hotel Group');
+        sendButton().click();
+        await flush();
+
+        expect({ beforeSend: beforeSend, lines: chatLines() }).toEqual({
+          beforeSend: ['3 findings (0 below the confidence threshold 0.70)'],
+          lines: [expect.stringMatching(workingLine)],
+        });
+      });
+
+      it('a second review removes the count line of the first', async () => {
+        const held = heldCalls();
+        mountForReview(hotelStore(), held);
+        reviewButton().click();
+        await flush();
+        held.calls[0].resolve(THREE_FINDINGS);
+        await flush();
+
+        reviewButton().click();
+        await flush();
+
+        expect(chatLines()).toEqual([WORKING_ON_THE_REVIEW]);
+      });
+
+      it('a report of an earlier change that arrives while a review runs shows no attempt line', async () => {
+        const held = heldCalls();
+        const chat = mountForReview(hotelStore(), held);
+        typeInstruction('A guest can extend a hold once, by one more day');
+        sendButton().click();
+        await flush();
+        held.calls[0].resolve(hotelProposal());
+        await flush();
+        reviewButton().click();
+        await flush();
+
+        chat.showAttempt({ call_number: 1, attempt: 2, max_attempts: 4, added: [] });
+
+        expect(chatLines()).toEqual([WORKING_ON_THE_REVIEW]);
       });
     });
   });

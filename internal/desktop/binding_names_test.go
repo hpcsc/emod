@@ -266,11 +266,30 @@ func TestServiceWireKeys(t *testing.T) {
 
 	t.Run("the chat sends each key of an edit request that the service reads, and no other", func(t *testing.T) {
 		read := jsonKeysWrittenFor(t, "ai_service.go", "editRequest")
-		sent := editRequestKeysSentBy(t, "../frontend/desktop/ai-chat.js")
+		sent := requestKeysSentBy(t, "../frontend/desktop/ai-chat.js", "editRequestOf")
 
 		require.NotEmpty(t, sent, "ai-chat.js must send the instruction, the source and the conversion of an edit request")
 		require.ElementsMatch(t, read, sent,
 			"ai-chat.js sends a key of an edit request that ai_service.go does not read, or ai_service.go reads a key that the chat does not send")
+	})
+
+	t.Run("the chat sends each key of a review request that the service reads, and no other", func(t *testing.T) {
+		read := jsonKeysWrittenFor(t, "ai_service.go", "reviewRequest")
+		sent := requestKeysSentBy(t, "../frontend/desktop/ai-chat.js", "reviewRequestOf")
+
+		require.NotEmpty(t, sent, "ai-chat.js must send the source and the file name of a review request")
+		require.ElementsMatch(t, read, sent,
+			"ai-chat.js sends a key of a review request that ai_service.go does not read, or ai_service.go reads a key that the chat does not send")
+	})
+
+	t.Run("every field the chat reads off a review report is a key the service writes", func(t *testing.T) {
+		written := jsonKeysWrittenFor(t, "ai_service.go", "reviewReport")
+		read := fieldsReadBy(t, "../frontend/desktop/ai-chat.js", `\breviewReport`)
+
+		require.NotEmpty(t, written, "ai_service.go must tag the fields of the review report it puts on the wire")
+		require.NotEmpty(t, read, "ai-chat.js must read the findings, the count below the threshold and the threshold off a review report")
+		require.Subset(t, written, read,
+			"ai-chat.js reads a field of a review report that ai_service.go does not write")
 	})
 
 	t.Run("every field the chat reads off a change is a key the service writes", func(t *testing.T) {
@@ -388,14 +407,14 @@ func focusKeysSentBy(t *testing.T, path string) []string {
 	return uniqueMatchesIn(body[1], regexp.MustCompile(`(\w+): node\.`))
 }
 
-func editRequestKeysSentBy(t *testing.T, path string) []string {
+func requestKeysSentBy(t *testing.T, path, function string) []string {
 	t.Helper()
 
 	raw, err := os.ReadFile(path)
 	require.NoError(t, err)
 
-	body := regexp.MustCompile(`function editRequestOf\(call\) \{([\s\S]*?)\n  \}`).FindStringSubmatch(string(raw))
-	require.Len(t, body, 2, path+" must declare editRequestOf")
+	body := regexp.MustCompile(`function ` + function + `\(call\) \{([\s\S]*?)\n  \}`).FindStringSubmatch(string(raw))
+	require.Len(t, body, 2, path+" must declare "+function)
 
 	literalKeys := uniqueMatchesIn(body[1], regexp.MustCompile(`(?m)^\s+(\w+):`))
 	addedKeys := uniqueMatchesIn(body[1], regexp.MustCompile(`request\.(\w+) =`))
