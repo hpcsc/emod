@@ -1156,9 +1156,9 @@ in this repo; append only learnings that generalise beyond the task that surface
 ## A prose guard's tokens must be unique to the paragraph it guards
 - Type: recurring-finding
 - Recorded: 2026-12-12
-- Observed: task 5 — us-002-ai-specs-command
-- Learning: Asserting README tokens over the whole file is not enough once a second paragraph uses the same words: a guard requiring Save, Discard and Cancel passed with the double-click paragraph deleted, because the drop paragraph already named all three, and 'double-click' matched inside 'double-clickable'. Extract the paragraph first — captureIn over a regexp anchored on its opening — and assert the tokens inside that. Check uniqueness with grep -c before choosing a token, and prefer one read out of the code it describes (the button labels come from UNSAVED_EDIT_OUTCOMES) so a rename on either side reddens. Inside the paragraph, a token can still name two items: the data paragraph of emod ai specs says 'its description' for the slice and for each declaration of another slice, so require.Contains passed with either one deleted. Choose a token for each item that occurs once, and assert strings.Count equal to 1.
-- Apply when: writing or reviewing a guard over README or docs prose, especially in a section that already documents a similar behaviour, or a paragraph that lists items of the same kind
+- Observed: task 6 — us-004-view-automation-specs
+- Learning: Asserting README tokens over the whole file is not enough once a second paragraph uses the same words: a guard requiring Save, Discard and Cancel passed with the double-click paragraph deleted, because the drop paragraph already named all three, and 'double-click' matched inside 'double-clickable'. Extract the paragraph first — captureIn over a regexp anchored on its opening — and assert the tokens inside that. Check uniqueness with grep -c before choosing a token, and prefer one read out of the code it describes (the button labels come from UNSAVED_EDIT_OUTCOMES) so a rename on either side reddens. Inside the paragraph, a token can still name two items: the data paragraph of emod ai specs says 'its description' for the slice and for each declaration of another slice, so require.Contains passed with either one deleted. Choose a token for each item that occurs once, and assert strings.Count equal to 1. A token also cannot see the polarity of its sentence: in us-004-view-automation-specs the token 'the view that an automation reads' came from a sentence that says what a call does not send, and the guard passed with the sentence turned to say that the call sends it. Assert such a sentence with its negation in the token, for example 'it holds no declaration of the view'.
+- Apply when: writing or reviewing a guard over README or docs prose, especially in a section that already documents a similar behaviour, a paragraph that lists items of the same kind, or a sentence that says what a call does not send
 ## openNamedBy calls its namer before attaching the catch, so a synchronous throw escapes
 - Type: constraint
 - Recorded: 2026-09-09
@@ -2568,10 +2568,9 @@ in this repo; append only learnings that generalise beyond the task that surface
 ## Each gap kind maps to a form of then through specs.Kind.ThenForm, and four readers in internal/ai/suggest switch on the form
 - Type: pattern
 - Recorded: 2026-12-12
-- Observed: task 3 — us-003-outcome-specs
-- Learning: Kind.ThenForm answers RejectedForm or EventsForm, and an empty form for a kind that it does not map; answerSpec.thenFor and thenOf switch on it, and systemPrompt and thenSchema check it with sliceGaps.asksFor. A new form needs a constant, a case in Kind.ThenForm and a case or check in each of the four readers. A bool method was replaced in a design check, because each kind that it did not name fell into the rejection branch of every reader.
-- Apply when: adding a gap kind to internal/specs, or a then form to the spec suggestions of internal/ai/suggest, such as the view and automation gaps of spec-suggestions US-004
-
+- Observed: task 4 — us-004-view-automation-specs
+- Learning: Kind.ThenForm answers RejectedForm, EventsForm, ViewForm or CommandForm, and an empty form for a kind that it does not map; answerSpec.thenFor and thenOf switch on it, and systemPrompt and thenSchema check it with sliceGaps.asksFor. The when of a spec has its own owner, specs.Gap.When (the Command of the gap, else its OnEvent, else no when), and whenSchema, answerSpec.whenFor and whenOf read it. A new form needs a constant, a case in Kind.ThenForm and a case or check in each of the four readers; a new source of the when changes only Gap.When. A bool method was replaced in a design check of us-003-outcome-specs, because each kind that it did not name fell into the rejection branch of every reader; the design check of us-004-view-automation-specs found schemaOf still building the when choices from Gap.Command and Gap.OnEvent after the rule moved to Gap.When.
+- Apply when: adding a gap kind to internal/specs, a then form or a source of the when to the spec suggestions of internal/ai/suggest, or moving a rule about the shape of a spec onto specs.Gap
 ## A list of model variants in a test needs one parse for each variant when a helper edits the model in place
 - Type: recurring-finding
 - Recorded: 2026-12-12
