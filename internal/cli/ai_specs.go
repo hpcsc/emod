@@ -6,12 +6,30 @@ import (
 	"fmt"
 
 	"github.com/hpcsc/emod/internal/ai/suggest"
+	"github.com/hpcsc/emod/internal/formatter"
 	"github.com/hpcsc/emod/internal/llm"
 	"github.com/hpcsc/emod/internal/llm/config"
 	"github.com/hpcsc/emod/internal/oracle"
 )
 
-func RunAISpecs(ctx context.Context, path string, slices []string, attempts int, loadConfig func() (config.Config, error), connect func(context.Context, config.Config) (llm.Model, error)) error {
+type AISpecsOption func(*aiSpecsOptions)
+
+type aiSpecsOptions struct {
+	apply bool
+}
+
+func WithApply(apply bool) AISpecsOption {
+	return func(o *aiSpecsOptions) {
+		o.apply = apply
+	}
+}
+
+func RunAISpecs(ctx context.Context, path string, slices []string, attempts int, loadConfig func() (config.Config, error), connect func(context.Context, config.Config) (llm.Model, error), opts ...AISpecsOption) error {
+	var settings aiSpecsOptions
+	for _, opt := range opts {
+		opt(&settings)
+	}
+
 	cfg, err := loadConfig()
 	if errors.Is(err, config.ErrNotConfigured) {
 		fmt.Println(aiSetup)
@@ -25,11 +43,15 @@ func RunAISpecs(ctx context.Context, path string, slices []string, attempts int,
 	if err != nil {
 		return err
 	}
-	if _, diagnostics := oracle.Parse(source, path); len(diagnostics) > 0 {
+	parsed, diagnostics := oracle.Parse(source, path)
+	if len(diagnostics) > 0 {
 		return formatText(diagnostics)
 	}
 	if attempts < 1 {
 		return &LintError{Message: fmt.Sprintf("--attempts must be at least 1, got %d", attempts), ExitCode: 1}
+	}
+	if settings.apply && formatter.Format(parsed) != source {
+		return &LintError{Message: fmt.Sprintf("%s is not formatted, so --apply writes nothing. Run emod fmt %s first.", path, path), ExitCode: 1}
 	}
 
 	if notice := cfg.TestedTierNotice(); notice != "" {

@@ -142,21 +142,21 @@ formatted file, the command sends its requests as with no flag. The flag reaches
 `cli.WithApply`, so no existing call of `RunAISpecs` changes.
 
 **Acceptance Criteria:**
-- [ ] `emod ai specs <file> --apply` on the worked example with its `emod = 1` header line removed returns a
+- [x] `emod ai specs <file> --apply` on the worked example with its `emod = 1` header line removed returns a
   `LintError` with exit code 1 and exactly the message
   `<path> is not formatted, so --apply writes nothing. Run emod fmt <path> first.`; the model receives no request,
   and the file keeps its bytes. (Story criterion 2)
-- [ ] The same unformatted file with no `--apply` sends its request to the model.
-- [ ] With no AI configured, `--apply` on the same unformatted file prints the setup steps of `emod ai`, returns
+- [x] The same unformatted file with no `--apply` sends its request to the model.
+- [x] With no AI configured, `--apply` on the same unformatted file prints the setup steps of `emod ai`, returns
   no error, and connects to no model.
-- [ ] With `--apply` on the formatted worked example, the model receives the request of the slice "Borrow a Copy".
-- [ ] Through the command line, `emod ai specs <file> --apply` on the unformatted file exits 1 with the message on
+- [x] With `--apply` on the formatted worked example, the model receives the request of the slice "Borrow a Copy".
+- [x] Through the command line, `emod ai specs <file> --apply` on the unformatted file exits 1 with the message on
   stderr, and the stand-in gateway receives no request.
-- [ ] `emod ai specs --help` lists `--apply` with the usage
+- [x] `emod ai specs --help` lists `--apply` with the usage
   `Write the suggestions of each slice that converges into the file; the file must be formatted`.
-- [ ] The flag table of the section `## Suggest specs` has a row for `--apply`, so the docs leaf that matches each
+- [x] The flag table of the section `## Suggest specs` has a row for `--apply`, so the docs leaf that matches each
   declared flag to the section lists `apply` with `slice`, `attempts` and `effort`.
-- [ ] Each existing call of `cli.RunAISpecs` in the tests compiles and passes unchanged.
+- [x] Each existing call of `cli.RunAISpecs` in the tests compiles and passes unchanged.
 
 **Affected Files/Modules:**
 - `internal/cli/ai_specs.go` — `RunAISpecs` takes options; the type `AISpecsOption`, its private settings and

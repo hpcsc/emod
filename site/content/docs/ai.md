@@ -282,6 +282,7 @@ stops it.
 | `--slice <name>` | Each slice with a gap | Asks only for this slice. Give the flag again for each other slice. |
 | `--attempts <n>` | `3` | The most attempts for each slice |
 | `--effort <level>` | `EMOD_AI_EFFORT`, then `medium` | `low`, `medium`, `high` or `xhigh`. It wins over `--ai-effort` and `EMOD_AI_EFFORT`. |
+| `--apply` | Off | Writes the suggestions of each slice that converges into the file. The file must be formatted. |
 
 The command also takes the `--ai-*` flags of `emod ai`. These cases stop the command before any call:
 

@@ -983,6 +983,89 @@ func TestAISpecs(t *testing.T) {
 		})
 	})
 
+	t.Run("apply", func(t *testing.T) {
+		unformatted := func(t *testing.T) string {
+			t.Helper()
+
+			source, found := strings.CutPrefix(test.SpecGapLibraryLending, "emod = 1\n\n")
+			require.True(t, found, "the worked example must start with its emod = 1 header")
+			return source
+		}
+
+		t.Run("--apply on a file that emod fmt would change exits 1, says to run emod fmt first, sends no request and leaves the file as it was", func(t *testing.T) {
+			source := unformatted(t)
+			path := writeTemp(t, "library.emod", source)
+			model := llm.NewFake(usedAnswer(workedExampleAnswer, 10, 5))
+
+			var err error
+			output := captureStdout(t, func() {
+				err = cli.RunAISpecs(context.Background(), path, nil, 3, configLoader(configured, nil), connectTo(model), cli.WithApply(true))
+			})
+
+			var lintErr *cli.LintError
+			require.ErrorAs(t, err, &lintErr)
+			require.Equal(t, 1, lintErr.ExitCode)
+			require.Equal(t, path+" is not formatted, so --apply writes nothing. Run emod fmt "+path+" first.", lintErr.Message)
+			require.Empty(t, model.Requests())
+			require.Empty(t, output)
+			require.Equal(t, source, readFile(t, path))
+		})
+
+		t.Run("a file that emod fmt would change gets its request with no --apply", func(t *testing.T) {
+			path := writeTemp(t, "library.emod", unformatted(t))
+			model := llm.NewFake(usedAnswer(workedExampleAnswer, 10, 5))
+
+			captureStdout(t, func() {
+				require.NoError(t, cli.RunAISpecs(context.Background(), path, nil, 3, configLoader(configured, nil), connectTo(model)))
+			})
+
+			require.Len(t, model.Requests(), 1)
+		})
+
+		t.Run("with no AI configured, --apply on a file that emod fmt would change prints the setup steps of emod ai, succeeds and connects to no model", func(t *testing.T) {
+			path := writeTemp(t, "library.emod", unformatted(t))
+			connected := false
+			connect := func(context.Context, config.Config) (llm.Model, error) {
+				connected = true
+				return llm.NewFake(), nil
+			}
+
+			output := captureStdout(t, func() {
+				require.NoError(t, cli.RunAISpecs(context.Background(), path, nil, 3, configLoader(config.Config{}, config.ErrNotConfigured), connect, cli.WithApply(true)))
+			})
+
+			require.Contains(t, output, "AI is not configured, so emod runs without it.\n")
+			require.False(t, connected)
+		})
+
+		t.Run("--apply on the formatted worked example asks the model for the slice Borrow a Copy", func(t *testing.T) {
+			path := writeTemp(t, "library.emod", test.SpecGapLibraryLending)
+			model := llm.NewFake(usedAnswer(workedExampleAnswer, 10, 5))
+
+			output := captureStdout(t, func() {
+				require.NoError(t, cli.RunAISpecs(context.Background(), path, nil, 3, configLoader(configured, nil), connectTo(model), cli.WithApply(true)))
+			})
+
+			require.Len(t, model.Requests(), 1)
+			require.Contains(t, model.Requests()[0].Messages[0].Content, `slice "Borrow a Copy" {`)
+			require.Equal(t, []string{`slice "Borrow a Copy": 3 gaps`, `  attempt 1: closes 3 gaps, adds no diagnostic`}, progressLines(output))
+		})
+
+		t.Run("emod ai specs --apply on a file that emod fmt would change exits 1 with the message on stderr and sends no request", func(t *testing.T) {
+			gateway := withAnthropicGateway(t, workedExampleAnswer)
+			path := writeTemp(t, "library.emod", unformatted(t))
+
+			var err error
+			stderr := captureStderr(t, func() {
+				err = runCommandLine(t, "emod", "ai", "specs", path, "--apply")
+			})
+
+			requireExitCode(t, 1, err)
+			require.Contains(t, stderr, path+" is not formatted, so --apply writes nothing. Run emod fmt "+path+" first.")
+			require.Empty(t, gateway.bodies)
+		})
+	})
+
 	t.Run("request", func(t *testing.T) {
 		t.Run("emod ai specs through the Anthropic Messages API sends one request with the schema of the slice and the effort, and prints the diff of the three specs", func(t *testing.T) {
 			gateway := withAnthropicGateway(t, workedExampleAnswer)
@@ -1099,7 +1182,7 @@ func TestAISpecs(t *testing.T) {
 			section := docSection(t, readFile(t, aiPage), "## Suggest specs", "## Set up AI in the desktop app")
 
 			flags := aiSpecsFlags(t)
-			require.ElementsMatch(t, []string{"slice", "attempts", "effort"}, flags)
+			require.ElementsMatch(t, []string{"slice", "attempts", "effort", "apply"}, flags)
 			for _, flag := range flags {
 				require.Contains(t, section, "`--"+flag, "the section must name the flag --%s", flag)
 			}
@@ -1233,7 +1316,7 @@ func TestAISpecs(t *testing.T) {
 	})
 
 	t.Run("help", func(t *testing.T) {
-		t.Run("emod ai specs --help lists --slice, --attempts with its default and --effort", func(t *testing.T) {
+		t.Run("emod ai specs --help lists --slice, --attempts with its default, --effort and --apply", func(t *testing.T) {
 			var err error
 			stdout := captureStdout(t, func() {
 				err = runCommandLine(t, "emod", "ai", "specs", "--help")
@@ -1245,6 +1328,7 @@ func TestAISpecs(t *testing.T) {
 			require.Regexp(t, `(?m)^[ \t]+--slice string \[ --slice string \][ \t]+Suggest specs only for this slice`, stdout)
 			require.Regexp(t, `(?m)^[ \t]+--attempts int[ \t]+The most attempts for each slice \(default: 3\)$`, stdout)
 			require.Regexp(t, `(?m)^[ \t]+--effort string[ \t]+Effort level of the calls: .*wins over --ai-effort`, stdout)
+			require.Regexp(t, `(?m)^[ \t]+--apply[ \t]+Write the suggestions of each slice that converges into the file; the file must be formatted`, stdout)
 		})
 
 		t.Run("emod ai --help lists specs as a command of ai", func(t *testing.T) {
