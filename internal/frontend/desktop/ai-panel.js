@@ -84,7 +84,7 @@ function mount(store, service) {
   panel.appendChild(header);
   const whereModelSourceGoes = element('p', { className: 'ai-panel-model-source' });
   panel.appendChild(whereModelSourceGoes);
-  const findings = AIFindings.mount(store);
+  const findings = AIFindings.mount(store, service.moveFindings);
   const chat = AIChat.mount(panel, store, function(request, signal) {
     return callAfterStatus(service, signal, 'AI is not configured, so the instruction was not sent.', function() {
       return service.edit(request, signal);

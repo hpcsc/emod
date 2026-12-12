@@ -203,7 +203,7 @@ each review that answers.
 - [x] A second review replaces the findings of the first; a review with no findings clears them.
 - [x] A review that answers an error, a review that is stopped, and a review that is refused for AI not configured
   leave the findings as they are.
-- [ ] `AIFindings` remembers the text and the file that each review was sent for.
+- [x] `AIFindings` remembers the text and the file that each review was sent for.
 - [x] `build:desktop` copies `ai-findings.js`, and `TestFrontendAssembly` passes.
 - [x] `TestServiceWireKeys` requires each field that `ai-findings.js` reads off a finding to be a key that `finding`
   writes.
@@ -250,19 +250,19 @@ findings to `AIService.MoveFindings`, one request at a time, and shows the findi
 places.
 
 **Acceptance Criteria:**
-- [ ] After a review that gives a finding on the event `PaymentTaken`, two lines typed above `PaymentTaken` show the
+- [x] After a review that gives a finding on the event `PaymentTaken`, two lines typed above `PaymentTaken` show the
   finding two lines further down.
-- [ ] After `PaymentTaken` is renamed in the source panel, the finding leaves the panel.
-- [ ] A change that an accepted change, an Undo or a reload of the same file from disk writes moves the findings as a
+- [x] After `PaymentTaken` is renamed in the source panel, the finding leaves the panel.
+- [x] A change that an accepted change, an Undo or a reload of the same file from disk writes moves the findings as a
   typed change does.
-- [ ] A change of the text while a move is out sends one more move with the newest text when the first answers; an
+- [x] A change of the text while a move is out sends one more move with the newest text when the first answers; an
   answer for a text that the source panel no longer holds moves nothing.
-- [ ] An answer with an error, as for a text that does not parse, leaves the findings where they were.
-- [ ] A review that answers for a text that changed while it ran moves its findings to the current text at once.
-- [ ] A move that is out when a new review answers does not replace the findings of the new review.
-- [ ] With no findings, a change of the text sends no move.
-- [ ] A move leaves the diagnostics panel open or closed as it was.
-- [ ] `TestServiceWireKeys` pairs the keys of the move request that `ai-findings.js` sends with the tags of
+- [x] An answer with an error, as for a text that does not parse, leaves the findings where they were.
+- [x] A review that answers for a text that changed while it ran moves its findings to the current text at once.
+- [x] A move that is out when a new review answers does not replace the findings of the new review.
+- [x] With no findings, a change of the text sends no move.
+- [x] A move leaves the diagnostics panel open or closed as it was.
+- [x] `TestServiceWireKeys` pairs the keys of the move request that `ai-findings.js` sends with the tags of
   `findingsToMove`, and requires each field that it reads off the answer of a move to be a key that `movedFindings`
   writes.
 

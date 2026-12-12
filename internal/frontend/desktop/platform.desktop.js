@@ -575,6 +575,9 @@ const aiPanelService = {
   review: function(request, signal) {
     return answerOf(cancelOnAbort(AIService.Review(JSON.stringify(request)), signal));
   },
+  moveFindings: function(request) {
+    return answerOf(AIService.MoveFindings(JSON.stringify(request)));
+  },
   setUndoAvailable: function(available) {
     return undoAvailableInShell.tell(available);
   },

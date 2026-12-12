@@ -2311,6 +2311,31 @@ describe('Review Model', () => {
       ['info', 'hotel.emod:3:7', 'AI', '[ai/missing-slice]', 'model "Hotel" has no context', 'confidence 0.82'].forEach((part) => expect(rows[0]).toContain(part));
     });
 
+    it('after a review, a typed change sends the text, the file name and the findings to AIService.MoveFindings, and shows the findings that it answers', async () => {
+      const store = hotelStore();
+      await mountOpenPage(store);
+      document.body.insertAdjacentHTML('beforeend',
+        '<div id="diagnostics-badge" style="display:none"></div><div id="diagnostics-panel" class="hidden"><div id="diagnostics-list"></div></div>');
+      store.dom.diagnosticsBadge = document.getElementById('diagnostics-badge');
+      store.dom.diagnosticsPanel = document.getElementById('diagnostics-panel');
+      store.dom.diagnosticsList = document.getElementById('diagnostics-list');
+      clickInPanel('Review');
+      await flush();
+      const movedFinding = Object.assign({}, REVIEW_REPORT.findings[0], { line: 5 });
+      freshStub.answers.MoveFindings = JSON.stringify({ findings: [movedFinding] });
+      freshStub.calls.length = 0;
+
+      store.dom.sourceInput.value = '# hotels\n# of the group\n' + HOTEL_SOURCE;
+      freshBus.emit('source:changed', { store: store });
+      await flush();
+
+      const moves = freshStub.calls.filter((call) => call[0] === 'MoveFindings').map((call) => JSON.parse(call[1]));
+      expect(moves).toEqual([{ source: '# hotels\n# of the group\n' + HOTEL_SOURCE, filename: 'hotel.emod', findings: REVIEW_REPORT.findings }]);
+      const rows = [...store.dom.diagnosticsList.querySelectorAll('.diag-item')].map((row) => row.textContent);
+      expect(rows).toHaveLength(1);
+      expect(rows[0]).toContain('hotel.emod:5:7');
+    });
+
     it('adds the tokens of the review report to the session, and ends the statement about the host', async () => {
       await mountOpenPage(hotelStore());
 

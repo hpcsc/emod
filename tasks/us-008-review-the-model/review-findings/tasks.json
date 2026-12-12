@@ -86,7 +86,7 @@
     },
     {
       "n": 4,
-      "done": false,
+      "done": true,
       "title": "Move the findings after each change of the text of the source panel",
       "language": "JavaScript",
       "testable": true,

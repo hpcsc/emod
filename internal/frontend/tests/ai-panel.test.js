@@ -121,6 +121,12 @@ function recordingService(editAnswer, statusAnswer) {
 
       return service.reviewAnswer instanceof Promise ? service.reviewAnswer : Promise.resolve(service.reviewAnswer);
     },
+    moves: [],
+    moveFindings: (request) => {
+      service.moves.push(request);
+
+      return Promise.resolve({ findings: request.findings });
+    },
   };
 
   return service;

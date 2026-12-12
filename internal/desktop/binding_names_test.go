@@ -311,6 +311,24 @@ func TestServiceWireKeys(t *testing.T) {
 			"ai-findings.js reads a field of a review report that ai_service.go does not write")
 	})
 
+	t.Run("the findings of a review send each key of a move request that the service reads, and no other", func(t *testing.T) {
+		read := jsonKeysWrittenFor(t, "ai_service.go", "moveRequest")
+		sent := requestKeysSentBy(t, "../frontend/desktop/ai-findings.js", "moveRequestOf")
+
+		require.NotEmpty(t, sent, "ai-findings.js must send the source, the file name and the findings of a move")
+		require.ElementsMatch(t, read, sent,
+			"ai-findings.js sends a key of a move request that ai_service.go does not read, or ai_service.go reads a key that ai-findings.js does not send")
+	})
+
+	t.Run("every field the findings of a review read off the answer of a move is a key the service writes", func(t *testing.T) {
+		written := jsonKeysWrittenFor(t, "ai_service.go", "movedFindings")
+		read := fieldsReadBy(t, "../frontend/desktop/ai-findings.js", `\bmoved`)
+
+		require.NotEmpty(t, read, "ai-findings.js must read the findings off the answer of a move")
+		require.Subset(t, written, read,
+			"ai-findings.js reads a field of the answer of a move that ai_service.go does not write")
+	})
+
 	t.Run("every field the chat reads off a change is a key the service writes", func(t *testing.T) {
 		written := jsonKeysWrittenFor(t, "ai_service.go", "change")
 		read := fieldsReadBy(t, "../frontend/desktop/ai-chat.js", `\bchange`)
