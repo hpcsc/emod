@@ -255,28 +255,28 @@ with its view and its boundary, and says that no lint rule reports it. A slice w
 invariant gets the schema and the user turn that it gets today.
 
 **Acceptance Criteria:**
-- [ ] For `test.SlicePatternLibraryLending`, `suggest.Specs` sends one request, for "Desk Occupancy". An answer whose
+- [x] For `test.SlicePatternLibraryLending`, `suggest.Specs` sends one request, for "Desk Occupancy". An answer whose
   one spec gives gap 1 a `given` of `DeskClaimed` with a payload, no `when`, and the view `DeskOccupancyView`
   converges at attempt 1: the `SliceResult` holds that spec, `WithProgress` reports 1 gap and 1 closed with no added
   diagnostic, `Result.Source` is the fixture with that spec block at the end of "Desk Occupancy", written out in the
   test, and `Result.Diff` holds only added lines.
-- [ ] With the specs of "Review Member Loans" removed from that source, a spec whose `given` names `CopyBorrowed`
+- [x] With the specs of "Review Member Loans" removed from that source, a spec whose `given` names `CopyBorrowed`
   and `CopyReturned` with payloads converges at attempt 1.
-- [ ] Each of these answers is unusable, with a reason that names the spec or the gap and the element; the next
+- [x] Each of these answers is unusable, with a reason that names the spec or the gap and the element; the next
   request holds the reason, and a valid next answer converges at attempt 2: a spec of a view gap that states a
   `when`; a `given` event that the view does not subscribe to; an answer that gives the view gap no spec.
-- [ ] In a slice with a rejection entry gap and a view gap, an answer that gives only the rejection entry gap its
+- [x] In a slice with a rejection entry gap and a view gap, an answer that gives only the rejection entry gap its
   spec is unusable with the reason of the view gap, and an answer that gives each gap its spec converges. The model
   of the leaf has a spec for each command that it declares.
-- [ ] A payload field that a `given` event does not declare, and a literal that its declared type does not allow,
+- [x] A payload field that a `given` event does not declare, and a literal that its declared type does not allow,
   are not refused: the validator's diagnostic is added, and the next request holds it.
-- [ ] The schema of "Desk Occupancy", read by `schema.Parse`, passes the valid answer and fails a spec whose `then`
+- [x] The schema of "Desk Occupancy", read by `schema.Parse`, passes the valid answer and fails a spec whose `then`
   names `rejected` or a view of no gap, or whose `when` names an element; each object of the schema sets
   `additionalProperties` to false and lists each of its properties as required, and no enum or required list is null.
-- [ ] For `test.SpecGapLibraryLending`, the `when` of the schema takes only the command `BorrowCopy`, and its `then`
-  is one object with the one key `rejected`; each existing leaf of `TestSpecs` passes with no change to its expected
-  values.
-- [ ] The user turn of "Desk Occupancy" holds gap 1 with its view and its boundary `DeskClaimed`, holds no finding
+- [x] For `test.SpecGapLibraryLending`, the `when` of the schema takes only the command `BorrowCopy`, and its `then`
+  is the `anyOf` of the `rejected` object and the `events` object that main sends; each existing leaf of `TestSpecs`
+  passes with no change to its expected values.
+- [x] The user turn of "Desk Occupancy" holds gap 1 with its view and its boundary `DeskClaimed`, holds no finding
   for it, and holds each line of the declaration of `DeskClaimed`, which the slice "Claim Desk" declares.
 
 **Affected Files/Modules:**

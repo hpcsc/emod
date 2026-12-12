@@ -36,7 +36,7 @@
     },
     {
       "n": 2,
-      "done": false,
+      "done": true,
       "title": "Suggest the spec of a view gap",
       "language": "Go",
       "testable": true,

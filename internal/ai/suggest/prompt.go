@@ -90,15 +90,24 @@ func userTurn(source string, gaps sliceGaps) string {
 }
 
 func writeGap(builder *strings.Builder, gap numberedGap) {
-	fmt.Fprintf(builder, "\nGap %d (%s): when %s, then %s\n", gap.Number, gap.Kind, gap.Command.Name, thenOf(gap))
+	fmt.Fprintf(builder, "\nGap %d (%s): %s, then %s\n", gap.Number, gap.Kind, whenOf(gap), thenOf(gap))
 	fmt.Fprintf(builder, "  boundary: %s\n", strings.Join(namesOf(gap.Boundary), ", "))
 	if len(gap.Findings) == 0 {
+		builder.WriteString("  no lint rule reports this gap, so the answer must give it a spec\n")
 		return
 	}
 	builder.WriteString("  findings that the spec closes:\n")
 	for _, finding := range gap.Findings {
 		fmt.Fprintf(builder, "    %s\n", finding.String())
 	}
+}
+
+func whenOf(gap numberedGap) string {
+	if gap.Command == nil {
+		return "no when"
+	}
+
+	return "when " + gap.Command.Name
 }
 
 func thenOf(gap numberedGap) string {
@@ -111,6 +120,8 @@ func thenOf(gap numberedGap) string {
 		return "rejected by one of " + strings.Join(invariants, ", ")
 	case specs.EventsForm:
 		return fmt.Sprintf("a list of events that holds %s, from the outcome events %s", gap.Event.Name, strings.Join(namesOf(gap.OutcomeEvents), ", "))
+	case specs.ViewForm:
+		return "the view " + gap.View.Name
 	}
 
 	return "of no form that emod can write"

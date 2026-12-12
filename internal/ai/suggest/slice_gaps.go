@@ -57,13 +57,30 @@ func (s sliceGaps) plain() []specs.Gap {
 	return plain
 }
 
+func (s sliceGaps) asksForNoWhen() bool {
+	return slices.ContainsFunc(s.numbered, func(gap numberedGap) bool { return gap.Command == nil })
+}
+
 func (s sliceGaps) commands() []*ast.Command {
 	var commands []*ast.Command
 	for _, gap := range s.numbered {
-		commands = append(commands, gap.Command)
+		if gap.Command != nil {
+			commands = append(commands, gap.Command)
+		}
 	}
 
 	return uniqueByName(commands, func(command *ast.Command) string { return command.Name })
+}
+
+func (s sliceGaps) views() []*ast.View {
+	var views []*ast.View
+	for _, gap := range s.numbered {
+		if gap.View != nil {
+			views = append(views, gap.View)
+		}
+	}
+
+	return uniqueByName(views, func(view *ast.View) string { return view.Name })
 }
 
 func (s sliceGaps) boundary() []*ast.Event {

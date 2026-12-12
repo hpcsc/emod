@@ -15,10 +15,14 @@ func schemaOf(gaps sliceGaps) json.RawMessage {
 	for _, gap := range gaps.numbered {
 		numbers = append(numbers, gap.Number)
 	}
-	var commands, events []any
+	whens := make([]any, 0, len(gaps.numbered))
 	for _, command := range gaps.commands() {
-		commands = append(commands, elementSchema(command.Name, command.Fields))
+		whens = append(whens, elementSchema(command.Name, command.Fields))
 	}
+	if gaps.asksForNoWhen() {
+		whens = append(whens, map[string]any{"type": "null"})
+	}
+	var events []any
 	for _, event := range gaps.boundary() {
 		events = append(events, elementSchema(event.Name, event.Fields))
 	}
@@ -31,7 +35,7 @@ func schemaOf(gaps sliceGaps) json.RawMessage {
 		"gap":   map[string]any{"type": "integer", "enum": numbers},
 		"name":  map[string]any{"type": "string"},
 		"given": map[string]any{"type": "array", "items": givenItems},
-		"when":  map[string]any{"anyOf": commands},
+		"when":  map[string]any{"anyOf": whens},
 		"then":  thenSchema(gaps),
 	})
 	encoded, err := json.Marshal(objectSchema(map[string]any{"specs": map[string]any{"type": "array", "items": spec}}))
@@ -57,6 +61,13 @@ func thenSchema(gaps sliceGaps) map[string]any {
 			elements = append(elements, elementSchema(event.Name, event.Fields))
 		}
 		forms = append(forms, objectSchema(map[string]any{"events": map[string]any{"type": "array", "items": map[string]any{"anyOf": elements}}}))
+	}
+	if gaps.asksFor(specs.ViewForm) {
+		names := make([]string, 0, len(gaps.numbered))
+		for _, view := range gaps.views() {
+			names = append(names, view.Name)
+		}
+		forms = append(forms, objectSchema(map[string]any{"view": map[string]any{"type": "string", "enum": names}}))
 	}
 	if len(forms) == 1 {
 		return forms[0].(map[string]any)

@@ -6,6 +6,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -315,6 +316,58 @@ context "Rooms" {
 }
 `
 
+const deskOccupancyAnswer = `{"specs": [{"gap": 1, "name": "shows the desk that a reader claims",
+  "given": [{"name": "DeskClaimed", "payload": {"sessionId": "S-1", "deskId": "D-7", "memberId": "M-1042", "claimedAt": null}}],
+  "when": null,
+  "then": {"view": "DeskOccupancyView"}}]}`
+
+const deskOccupancyBlock = `
+    spec "shows the desk that a reader claims" {
+      given = [DeskClaimed({ sessionId = "S-1", deskId = "D-7", memberId = "M-1042" })]
+      then  = view(DeskOccupancyView)
+    }
+`
+
+const reviewMemberLoansAnswer = `{"specs": [{"gap": 1, "name": "lists the copies that a member holds",
+  "given": [
+    {"name": "CopyBorrowed", "payload": {"loanId": "L-1", "memberId": "M-1042", "copyId": "C-93204", "dueOn": "2026-12-04"}},
+    {"name": "CopyReturned", "payload": {"loanId": "L-1", "copyId": "C-93204", "returnedAt": "2026-12-01T10:00:00Z"}}
+  ],
+  "when": null,
+  "then": {"view": "MemberLoansView"}}]}`
+
+const releaseDesk = `
+  slice "Release Desk" {
+    command "ReleaseDesk" {
+      fields {
+        deskId = required(string)
+      }
+    }
+
+    view "ReleasedDesksView" {
+      subscribes = [DeskClaimed]
+
+      fields {
+        deskId = required(string)
+      }
+    }
+
+    flow = <<-FLOW
+      command -> rejected: ReleaseDesk -> OneReaderPerDesk
+    FLOW
+  }
+`
+
+const releaseDeskRejection = `{"gap": 1, "name": "refuses to release a desk that a reader holds",
+    "given": [{"name": "DeskClaimed", "payload": {"sessionId": "S-1", "deskId": "D-7", "memberId": "M-1042", "claimedAt": null}}],
+    "when": {"name": "ReleaseDesk", "payload": {"deskId": "D-7"}},
+    "then": {"rejected": "OneReaderPerDesk"}}`
+
+const releaseDeskView = `{"gap": 2, "name": "lists a desk that a reader claims",
+    "given": [{"name": "DeskClaimed", "payload": {"sessionId": "S-1", "deskId": "D-7", "memberId": "M-1042", "claimedAt": null}}],
+    "when": null,
+    "then": {"view": "ReleasedDesksView"}}`
+
 func answer(text string) llm.Response {
 	return llm.Response{Text: text, Usage: llm.Usage{InputTokens: 10, OutputTokens: 5}}
 }
@@ -550,11 +603,13 @@ func userTurns(t *testing.T, source string, slices int) []string {
 	return turns
 }
 
-func schemaSent(t *testing.T, source string) *schema.Output {
+func schemaSent(t *testing.T, source string, sliceNames ...string) *schema.Output {
 	t.Helper()
 	model := llm.NewFake(answer(workedExample))
+	sent := request(source, 1)
+	sent.Slices = sliceNames
 
-	_, err := suggest.Specs(context.Background(), model, llm.EffortMedium, request(source, 1))
+	_, err := suggest.Specs(context.Background(), model, llm.EffortMedium, sent)
 	require.NoError(t, err)
 
 	require.Len(t, model.Requests(), 1)
@@ -630,6 +685,56 @@ func elementsOf(items map[string]any) []string {
 
 func stringField(name, value string) *ast.PayloadField {
 	return &ast.PayloadField{Name: name, Value: value, Kind: ast.StringLiteral}
+}
+
+func withoutTheSpecOfReviewMemberLoans(t *testing.T) string {
+	t.Helper()
+	return replaced(t, test.SlicePatternLibraryLending, `
+
+      spec "lists the loans a member holds" {
+        then = view(MemberLoansView)
+      }`, "")
+}
+
+func withReleaseDesk() string {
+	return strings.TrimSuffix(test.SlicePatternLibraryLending, "}\n") + releaseDesk + "}\n"
+}
+
+func whenSchemaOf(output *schema.Output) map[string]any {
+	specs := output.Document()["properties"].(map[string]any)["specs"].(map[string]any)
+	spec := specs["items"].(map[string]any)
+
+	return spec["properties"].(map[string]any)["when"].(map[string]any)
+}
+
+func whenArms(when map[string]any) []string {
+	var arms []string
+	for _, arm := range when["anyOf"].([]any) {
+		if arm.(map[string]any)["type"] == "null" {
+			arms = append(arms, "null")
+			continue
+		}
+		arms = append(arms, elementsOf(map[string]any{"anyOf": []any{arm}})...)
+	}
+
+	return arms
+}
+
+func schemaObjects(node any) []map[string]any {
+	var objects []map[string]any
+	switch value := node.(type) {
+	case map[string]any:
+		objects = append(objects, value)
+		for _, child := range value {
+			objects = append(objects, schemaObjects(child)...)
+		}
+	case []any:
+		for _, child := range value {
+			objects = append(objects, schemaObjects(child)...)
+		}
+	}
+
+	return objects
 }
 
 func TestSpecs(t *testing.T) {
@@ -863,6 +968,63 @@ func TestSpecs(t *testing.T) {
 			require.Contains(t, result.Source, `spec "refuses a reservation to a member who holds five copies"`)
 			require.Equal(t, llm.Usage{InputTokens: 20, OutputTokens: 10}, result.Usage)
 		})
+		t.Run("the answer for the view gap of the slice pattern model converges at attempt 1 with one request, closes its gap, and the source holds its spec block at the end of the slice", func(t *testing.T) {
+			model := llm.NewFake(answer(deskOccupancyAnswer))
+			var attempts []suggest.Attempt
+
+			result, err := suggest.Specs(context.Background(), model, llm.EffortMedium, request(test.SlicePatternLibraryLending, 3),
+				suggest.WithProgress(func(attempt suggest.Attempt) { attempts = append(attempts, attempt) }))
+			require.NoError(t, err)
+
+			require.Len(t, model.Requests(), 1)
+			require.Len(t, result.Slices, 1)
+			slice := result.Slices[0]
+			require.Equal(t, "Desk Occupancy", slice.Name)
+			require.True(t, slice.Converged)
+			require.Equal(t, 1, slice.Attempts)
+			require.Equal(t, []*ast.Spec{{
+				Name: "shows the desk that a reader claims",
+				Given: []*ast.SpecElement{{Name: "DeskClaimed", Payload: []*ast.PayloadField{
+					stringField("sessionId", "S-1"), stringField("deskId", "D-7"), stringField("memberId", "M-1042"),
+				}}},
+				Then: &ast.ThenView{ViewName: "DeskOccupancyView"},
+			}}, slice.Specs)
+			require.Equal(t, []suggest.Attempt{{Slice: "Desk Occupancy", GapCount: 1, Number: 1, MaxAttempts: 3, Closed: 1}}, attempts)
+			require.Equal(t, replaced(t, test.SlicePatternLibraryLending, "      }\n    }\n  }\n\n  slice \"Claim Desk\" {",
+				"      }\n    }\n"+deskOccupancyBlock+"  }\n\n  slice \"Claim Desk\" {"), result.Source)
+			require.Empty(t, lines(result.Diff, "-"))
+			var added []string
+			for _, line := range strings.Split(strings.TrimSuffix(deskOccupancyBlock, "\n"), "\n") {
+				added = append(added, "+"+line)
+			}
+			require.Equal(t, added, lines(result.Diff, "+"))
+		})
+
+		t.Run("the answer for the view gap of a slice in an aggregate names each event of its boundary in given and converges at attempt 1", func(t *testing.T) {
+			model := llm.NewFake(answer(reviewMemberLoansAnswer), answer(deskOccupancyAnswer))
+
+			result, err := suggest.Specs(context.Background(), model, llm.EffortMedium, request(withoutTheSpecOfReviewMemberLoans(t), 3))
+			require.NoError(t, err)
+
+			require.Len(t, result.Slices, 2)
+			slice := result.Slices[0]
+			require.Equal(t, "Review Member Loans", slice.Name)
+			require.True(t, slice.Converged)
+			require.Equal(t, 1, slice.Attempts)
+			require.Equal(t, []*ast.Spec{{
+				Name: "lists the copies that a member holds",
+				Given: []*ast.SpecElement{
+					{Name: "CopyBorrowed", Payload: []*ast.PayloadField{
+						stringField("loanId", "L-1"), stringField("memberId", "M-1042"), stringField("copyId", "C-93204"), stringField("dueOn", "2026-12-04"),
+					}},
+					{Name: "CopyReturned", Payload: []*ast.PayloadField{
+						stringField("loanId", "L-1"), stringField("copyId", "C-93204"), stringField("returnedAt", "2026-12-01T10:00:00Z"),
+					}},
+				},
+				Then: &ast.ThenView{ViewName: "MemberLoansView"},
+			}}, slice.Specs)
+		})
+
 	})
 
 	t.Run("request", func(t *testing.T) {
@@ -1322,6 +1484,35 @@ func TestSpecs(t *testing.T) {
 			}
 		})
 
+		t.Run("the user turn writes the view gap with its number, its kind and its view, then its boundary, says that no lint rule reports it, and holds no finding for it", func(t *testing.T) {
+			turn := userTurnOf(t, test.SlicePatternLibraryLending)
+
+			block := gapBlock(t, turn, 1)
+			require.Regexp(t, `^Gap 1\b.*\bview-without-spec\b.*\bDeskOccupancyView\b`, block[0])
+			require.Regexp(t, `\bno when\b`, block[0])
+			require.True(t, slices.ContainsFunc(block[1:], func(line string) bool {
+				return regexp.MustCompile(`\bboundary\b.*\bDeskClaimed\b`).MatchString(line)
+			}))
+			require.Regexp(t, `(?i)\bno lint rule\b`, strings.Join(block, "\n"))
+			require.False(t, slices.ContainsFunc(block, func(line string) bool { return strings.Contains(line, ".emod:") }))
+			require.NotContains(t, turn, "Gap 2 ")
+		})
+
+		t.Run("the user turn of a view gap holds each line of the declaration of an event of its boundary that another slice declares", func(t *testing.T) {
+			turnLines := strings.Split(userTurnOf(t, test.SlicePatternLibraryLending), "\n")
+
+			for _, line := range []string{
+				`    event "DeskClaimed" {`,
+				`      tags {`,
+				`        desk   = deskId`,
+				`        reader = memberId`,
+				`        sessionId = required(string)`,
+				`        claimedAt = required(timestamp)`,
+			} {
+				require.Contains(t, turnLines, line)
+			}
+		})
+
 		t.Run("the system prompt holds the description of each rule that a gap carries and of spec/given-outside-boundary, and of no other rule", func(t *testing.T) {
 			model := llm.NewFake(answer(workedExample))
 
@@ -1447,6 +1638,58 @@ func TestSpecs(t *testing.T) {
 				new:    `"memberId": ["M-2207"]`,
 				reason: `"refuses a copy already on loan".*\bmemberId\b.*\bCopyBorrowed\b`,
 			},
+			{
+				name:   "no when in the spec of a rejection gap",
+				old:    `"when": {"name": "BorrowCopy", "payload": {"memberId": "M-1042", "copyId": "C-93204", "dueOn": "2026-12-04"}}`,
+				new:    `"when": null`,
+				reason: `"refuses a copy already on loan".*\bno when\b.*\bBorrowCopy\b`,
+			},
+			{
+				name:   "a when in the spec of a view gap",
+				source: func(*testing.T) string { return test.SlicePatternLibraryLending },
+				answer: deskOccupancyAnswer,
+				old:    `"when": null`,
+				new:    `"when": {"name": "ClaimDesk", "payload": {"memberId": "M-1042", "deskId": "D-7"}}`,
+				reason: `"shows the desk that a reader claims".*\bClaimDesk\b`,
+			},
+			{
+				name:   "a given of a view gap that names an event that its view does not subscribe to",
+				source: func(*testing.T) string { return test.SlicePatternLibraryLending },
+				answer: deskOccupancyAnswer,
+				old:    `"given": [{"name": "DeskClaimed", "payload": {"sessionId": "S-1", "deskId": "D-7", "memberId": "M-1042", "claimedAt": null}}]`,
+				new:    `"given": [{"name": "ExternalDeskBookingImported", "payload": {"externalRef": "X-1", "deskId": "D-7", "memberId": "M-1042", "importedAt": null}}]`,
+				reason: `"shows the desk that a reader claims".*\bExternalDeskBookingImported\b`,
+			},
+			{
+				name:   "a then of a view gap that names a view other than the view of the gap",
+				source: func(*testing.T) string { return test.SlicePatternLibraryLending },
+				answer: deskOccupancyAnswer,
+				old:    `"then": {"view": "DeskOccupancyView"}`,
+				new:    `"then": {"view": "MemberLoansView"}`,
+				reason: `"shows the desk that a reader claims".*\bMemberLoansView\b`,
+			},
+			{
+				name:   "a then of a view gap that is a rejection",
+				source: func(*testing.T) string { return test.SlicePatternLibraryLending },
+				answer: deskOccupancyAnswer,
+				old:    `"then": {"view": "DeskOccupancyView"}`,
+				new:    `"then": {"rejected": "OneReaderPerDesk"}`,
+				reason: `"shows the desk that a reader claims".*\bno view\b.*\bDeskOccupancyView\b`,
+			},
+			{
+				name:   "a then of a rejection gap that is a view",
+				old:    `"then": {"rejected": "OneLoanPerCopy"}`,
+				new:    `"then": {"view": "MemberLoansView"}`,
+				reason: `"refuses a copy already on loan".*\bno rejection\b`,
+			},
+			{
+				name:   "no spec for the view gap",
+				source: func(*testing.T) string { return test.SlicePatternLibraryLending },
+				answer: deskOccupancyAnswer,
+				old:    deskOccupancyAnswer,
+				new:    `{"specs": []}`,
+				reason: `\bgap 1\b.*\bno spec\b`,
+			},
 		} {
 			t.Run("an answer with "+tc.name+" is unusable, with a reason that names the spec and the element, and a valid next answer converges", func(t *testing.T) {
 				source, valid := test.SpecGapLibraryLending, workedExample
@@ -1470,9 +1713,54 @@ func TestSpecs(t *testing.T) {
 			})
 		}
 
+		t.Run("in a slice with a rejection entry gap and a view gap, an answer that gives only the rejection entry gap its spec is unusable with the reason of the view gap, and an answer with both specs converges", func(t *testing.T) {
+			onlyTheRejection := `{"specs": [` + releaseDeskRejection + `]}`
+			both := `{"specs": [` + releaseDeskRejection + `, ` + releaseDeskView + `]}`
+			model := llm.NewFake(answer(onlyTheRejection), answer(both))
+			source := request(withReleaseDesk(), 3)
+			source.Slices = []string{"Release Desk"}
+
+			result, err := suggest.Specs(context.Background(), model, llm.EffortMedium, source)
+			require.NoError(t, err)
+
+			require.True(t, result.Slices[0].Converged)
+			require.Equal(t, 2, result.Slices[0].Attempts)
+			require.Regexp(t, `(?m)^generated\.emod:1: .*\bgap 2\b.*\bno spec\b`, model.Requests()[1].Messages[2].Content)
+			require.Len(t, result.Slices[0].Specs, 2)
+		})
+
 	})
 
 	t.Run("checked answer", func(t *testing.T) {
+		t.Run("a field that a given event of a view gap does not declare and a literal that its type does not allow go to the check, which sends their diagnostics", func(t *testing.T) {
+			for _, tc := range []struct {
+				name, new, line string
+			}{
+				{
+					name: "an undeclared field",
+					new:  `"claimedAt": null, "seat": "S-4"`,
+					line: `^generated\.emod:232: payload field "seat" is not declared on event "DeskClaimed"$`,
+				},
+				{
+					name: "a timestamp that is not a timestamp",
+					new:  `"claimedAt": "yesterday"`,
+					line: `^generated\.emod:232: payload value "yesterday" for field "claimedAt" is not a valid timestamp\b`,
+				},
+			} {
+				t.Run(tc.name, func(t *testing.T) {
+					model := llm.NewFake(answer(replaced(t, deskOccupancyAnswer, `"claimedAt": null`, tc.new)), answer(deskOccupancyAnswer))
+
+					result, err := suggest.Specs(context.Background(), model, llm.EffortMedium, request(test.SlicePatternLibraryLending, 3))
+					require.NoError(t, err)
+
+					require.True(t, result.Slices[0].Converged)
+					require.Equal(t, 2, result.Slices[0].Attempts)
+					sent := lines(model.Requests()[1].Messages[2].Content, "generated.emod:")
+					require.Len(t, sent, 1)
+					require.Regexp(t, tc.line, sent[0])
+				})
+			}
+		})
 		t.Run("a payload field that the element does not declare goes to the check, after the declared fields in the order of its name", func(t *testing.T) {
 			undeclared := replaced(t, workedExample,
 				`"when": {"name": "BorrowCopy", "payload": {"memberId": "M-1042", "copyId": "C-93204", "dueOn": "2026-12-04"}}`,
@@ -1643,19 +1931,29 @@ func TestSpecs(t *testing.T) {
 		}
 
 		t.Run("each object forbids other properties and requires each of its properties, and nothing bounds a length or a number", func(t *testing.T) {
-			var objects int
-			var walk func(node any)
-			walk = func(node any) {
-				switch value := node.(type) {
-				case map[string]any:
-					for _, bound := range []string{"maxItems", "minItems", "maxLength", "minLength", "minimum", "maximum", "exclusiveMinimum", "exclusiveMaximum", "multipleOf"} {
-						require.NotContains(t, value, bound)
-					}
-					if properties, ok := value["properties"].(map[string]any); ok {
+			for _, tc := range []struct {
+				name    string
+				output  *schema.Output
+				objects int
+			}{
+				{name: "a slice with rejection gaps and an outcome gap", output: schemaSent(t, test.SpecGapLibraryLending), objects: 16},
+				{name: "a slice with only a view gap", output: schemaSent(t, test.SlicePatternLibraryLending), objects: 5},
+				{name: "a slice with a rejection entry gap and a view gap", output: schemaSent(t, withReleaseDesk(), "Release Desk"), objects: 10},
+			} {
+				t.Run(tc.name, func(t *testing.T) {
+					var objects int
+					for _, object := range schemaObjects(tc.output.Document()) {
+						for _, bound := range []string{"maxItems", "minItems", "maxLength", "minLength", "minimum", "maximum", "exclusiveMinimum", "exclusiveMaximum", "multipleOf"} {
+							require.NotContains(t, object, bound)
+						}
+						properties, found := object["properties"].(map[string]any)
+						if !found {
+							continue
+						}
 						objects++
-						require.Equal(t, false, value["additionalProperties"])
+						require.Equal(t, false, object["additionalProperties"])
 						var required []string
-						for _, name := range value["required"].([]any) {
+						for _, name := range object["required"].([]any) {
 							required = append(required, name.(string))
 						}
 						var names []string
@@ -1664,19 +1962,10 @@ func TestSpecs(t *testing.T) {
 						}
 						require.ElementsMatch(t, names, required)
 					}
-					for _, child := range value {
-						walk(child)
-					}
-				case []any:
-					for _, child := range value {
-						walk(child)
-					}
-				}
+
+					require.Equal(t, tc.objects, objects)
+				})
 			}
-
-			walk(schemaSent(t, test.SpecGapLibraryLending).Document())
-
-			require.Equal(t, 16, objects)
 		})
 
 		t.Run("an element with no fields takes an empty payload, and a gap with no event in its boundary takes an empty given", func(t *testing.T) {
@@ -1746,30 +2035,22 @@ func TestSpecs(t *testing.T) {
 			require.Error(t, output.Check(replaced(t, collects, collectsThen, `"then": {"rejected": "OneLoanPerCopy"}`)))
 		})
 
-		t.Run("each list of the schema of a slice with an outcome gap is a JSON list", func(t *testing.T) {
-			for _, source := range []string{test.SpecGapLibraryLending, withOnlyTheOutcomeGap(t)} {
+		t.Run("each list of the schema of a slice with an outcome gap or a view gap is a JSON list", func(t *testing.T) {
+			for _, output := range []*schema.Output{
+				schemaSent(t, test.SpecGapLibraryLending),
+				schemaSent(t, withOnlyTheOutcomeGap(t)),
+				schemaSent(t, test.SlicePatternLibraryLending),
+				schemaSent(t, withReleaseDesk(), "Release Desk"),
+			} {
 				var lists int
-				var walk func(node any)
-				walk = func(node any) {
-					switch value := node.(type) {
-					case map[string]any:
-						for _, key := range []string{"required", "enum", "anyOf"} {
-							if list, found := value[key]; found {
-								lists++
-								require.IsType(t, []any{}, list, key)
-							}
-						}
-						for _, child := range value {
-							walk(child)
-						}
-					case []any:
-						for _, child := range value {
-							walk(child)
+				for _, object := range schemaObjects(output.Document()) {
+					for _, key := range []string{"required", "enum", "anyOf"} {
+						if list, found := object[key]; found {
+							lists++
+							require.IsType(t, []any{}, list, key)
 						}
 					}
 				}
-
-				walk(schemaSent(t, source).Document())
 
 				require.Positive(t, lists)
 			}
@@ -1803,6 +2084,48 @@ func TestSpecs(t *testing.T) {
 			require.Error(t, output.Check(replaced(t, seatsAReader,
 				`"then": {"events": [{"name": "DeskClaimed", "payload": {"sessionId": "S-1", "deskId": "D-7", "memberId": "M-1042"}}]}`,
 				`"then": {"rejected": "OneReaderPerDesk"}`)))
+		})
+
+		t.Run("the schema of a slice with only a view gap passes its answer, takes no value in when, and has one view object for then", func(t *testing.T) {
+			output := schemaSent(t, test.SlicePatternLibraryLending)
+
+			require.NoError(t, output.Check(deskOccupancyAnswer))
+			require.Equal(t, []string{"null"}, whenArms(whenSchemaOf(output)))
+			anyOf, shapes := shapesOf(thenSchemaOf(output))
+			require.False(t, anyOf)
+			require.Equal(t, []string{"view"}, shapes)
+			for _, failing := range []struct{ old, new string }{
+				{`"then": {"view": "DeskOccupancyView"}`, `"then": {"rejected": "OneReaderPerDesk"}`},
+				{`"then": {"view": "DeskOccupancyView"}`, `"then": {"view": "MemberLoansView"}`},
+				{`"when": null`, `"when": {"name": "ClaimDesk", "payload": {"memberId": "M-1042", "deskId": "D-7"}}`},
+				{`"when": null`, `"when": {"name": "DeskClaimed", "payload": {"sessionId": "S-1", "deskId": "D-7", "memberId": "M-1042", "claimedAt": null}}`},
+			} {
+				require.Error(t, output.Check(replaced(t, deskOccupancyAnswer, failing.old, failing.new)), failing.new)
+			}
+		})
+
+		t.Run("the then of a slice with two view gaps takes either view, in the order of the gaps", func(t *testing.T) {
+			source := replaced(t, test.SlicePatternLibraryLending, "  slice \"Desk Occupancy\" {\n",
+				"  slice \"Desk Occupancy\" {\n    view \"FreeDesksView\" {\n      subscribes = [DeskClaimed]\n    }\n\n")
+
+			then := thenSchemaOf(schemaSent(t, source))
+
+			require.Equal(t, map[string]any{"type": "string", "enum": []any{"FreeDesksView", "DeskOccupancyView"}}, then["properties"].(map[string]any)["view"])
+		})
+
+		t.Run("the when of a slice whose gaps all have a command takes only those commands", func(t *testing.T) {
+			require.Equal(t, []string{"BorrowCopy(copyId, dueOn, memberId)"}, whenArms(whenSchemaOf(schemaSent(t, test.SpecGapLibraryLending))))
+		})
+
+		t.Run("the schema of a slice with a rejection entry gap and a view gap takes the command or no value in when, and an anyOf of the rejected object and the view object in then", func(t *testing.T) {
+			output := schemaSent(t, withReleaseDesk(), "Release Desk")
+
+			require.Equal(t, []string{"ReleaseDesk(deskId)", "null"}, whenArms(whenSchemaOf(output)))
+			anyOf, shapes := shapesOf(thenSchemaOf(output))
+			require.True(t, anyOf)
+			require.ElementsMatch(t, []string{"rejected", "view"}, shapes)
+			require.Equal(t, map[string]any{"type": "string", "enum": []any{"ReleasedDesksView"}}, propertyOf(thenSchemaOf(output), "view"))
+			require.NoError(t, output.Check(`{"specs": [`+releaseDeskRejection+`, `+releaseDeskView+`]}`))
 		})
 
 		t.Run("the schema of a slice is the same text on each run", func(t *testing.T) {
