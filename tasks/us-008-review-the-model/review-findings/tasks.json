@@ -31,7 +31,7 @@
     },
     {
       "n": 2,
-      "done": false,
+      "done": true,
       "title": "Move findings to their elements in a new text through AIService.MoveFindings",
       "language": "Go",
       "testable": true,

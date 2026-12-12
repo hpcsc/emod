@@ -155,17 +155,17 @@ finding in the parse of the source, and answers the findings whose element the s
 column of the element.
 
 **Acceptance Criteria:**
-- [ ] A finding on the event `PaymentTaken` moves two lines down when two lines are added above `PaymentTaken`, and
+- [x] A finding on the event `PaymentTaken` moves two lines down when two lines are added above `PaymentTaken`, and
   keeps every other key as it was sent.
-- [ ] A finding whose element the source no longer declares, such as an event that was renamed, is left out.
-- [ ] A finding whose element the source declares two times with no scope that picks one is left out, as the review
+- [x] A finding whose element the source no longer declares, such as an event that was renamed, is left out.
+- [x] A finding whose element the source declares two times with no scope that picks one is left out, as the review
   leaves it out.
-- [ ] The answer lists the findings in the order of their place in the source, by line and then by column.
-- [ ] Each finding names the file of the request, and `input.emod` for a request with no file name.
-- [ ] A request with no findings answers an empty list, not null.
-- [ ] A source that does not parse answers the error envelope with each parse error on its own line.
-- [ ] A request with an unknown key, or that is not JSON, answers the error envelope.
-- [ ] The move answers with AI not configured and makes no model call.
+- [x] The answer lists the findings in the order of their place in the source, by line and then by column.
+- [x] Each finding names the file of the request, and `input.emod` for a request with no file name.
+- [x] A request with no findings answers an empty list, not null.
+- [x] A source that does not parse answers the error envelope with each parse error on its own line.
+- [x] A request with an unknown key, or that is not JSON, answers the error envelope.
+- [x] The move answers with AI not configured and makes no model call.
 
 **Affected Files/Modules:**
 - `internal/desktop/ai_service.go` — `MoveFindings`, the request reader, `findingsToMove` and `movedFindings`

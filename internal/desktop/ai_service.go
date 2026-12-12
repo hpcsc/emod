@@ -1,10 +1,12 @@
 package desktop
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
@@ -13,6 +15,7 @@ import (
 	"github.com/hpcsc/emod/internal/ai/generate"
 	"github.com/hpcsc/emod/internal/ai/review"
 	"github.com/hpcsc/emod/internal/arrange"
+	"github.com/hpcsc/emod/internal/ast"
 	"github.com/hpcsc/emod/internal/diagnostic"
 	"github.com/hpcsc/emod/internal/diagram"
 	"github.com/hpcsc/emod/internal/formatter"
@@ -314,6 +317,22 @@ func (s *AIService) Review(ctx context.Context, request string) string {
 	return string(b)
 }
 
+func (s *AIService) MoveFindings(request string) string {
+	sent, err := s.moveRequestIn(request)
+	if err != nil {
+		return pipeline.ErrorJSON(err.Error())
+	}
+
+	parsed, diagnostics := oracle.Parse(sent.Source, sent.Filename)
+	if len(diagnostics) > 0 {
+		return pipeline.ErrorJSON((&review.ParseError{Diagnostics: diagnostics}).Error())
+	}
+
+	b, _ := json.Marshal(movedFindings{Findings: sent.movedIn(parsed)})
+
+	return string(b)
+}
+
 func (s *AIService) GenerateQuestions(ctx context.Context, request string) string {
 	sent, err := s.questionsRequestIn(request)
 	if err != nil {
@@ -491,6 +510,21 @@ func (s *AIService) reviewRequestIn(request string) (reviewRequest, error) {
 	}
 	if strings.TrimSpace(sent.Source) == "" {
 		return reviewRequest{}, errors.New("the model source is empty: there is no model to review")
+	}
+	sent.Filename = pipeline.ReportedFilename(sent.Filename)
+
+	return sent, nil
+}
+
+func (s *AIService) moveRequestIn(request string) (moveRequest, error) {
+	var sent moveRequest
+	decoder := json.NewDecoder(strings.NewReader(request))
+	decoder.DisallowUnknownFields()
+	if err := decoder.Decode(&sent); err != nil {
+		return moveRequest{}, fmt.Errorf("reading the move request: %w", err)
+	}
+	if strings.TrimSpace(sent.Source) == "" {
+		return moveRequest{}, errors.New("the model source is empty: there is no model to move the findings in")
 	}
 	sent.Filename = pipeline.ReportedFilename(sent.Filename)
 
@@ -892,6 +926,35 @@ type reviewReport struct {
 	Threshold      float64   `json:"threshold"`
 	BelowThreshold int       `json:"below_threshold"`
 	Usage          usage     `json:"usage"`
+}
+
+type moveRequest struct {
+	Source   string    `json:"source"`
+	Filename string    `json:"filename"`
+	Findings []finding `json:"findings"`
+}
+
+func (r moveRequest) movedIn(model *ast.Model) []finding {
+	moved := make([]finding, 0, len(r.Findings))
+	for _, f := range r.Findings {
+		position, ok := review.Element(f.Element).PositionIn(model)
+		if !ok {
+			continue
+		}
+		f.File = r.Filename
+		f.Line = position.Line
+		f.Column = position.Column
+		moved = append(moved, f)
+	}
+	slices.SortStableFunc(moved, func(a, b finding) int {
+		return cmp.Or(cmp.Compare(a.Line, b.Line), cmp.Compare(a.Column, b.Column))
+	})
+
+	return moved
+}
+
+type movedFindings struct {
+	Findings []finding `json:"findings"`
 }
 
 type questionsRequest struct {

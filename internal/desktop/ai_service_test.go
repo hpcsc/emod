@@ -194,6 +194,11 @@ type reviewAnswer struct {
 	Error          string          `json:"error"`
 }
 
+type moveAnswer struct {
+	Findings []findingAnswer `json:"findings"`
+	Error    string          `json:"error"`
+}
+
 type offeredChoice struct {
 	Letter string `json:"letter"`
 	Text   string `json:"text"`
@@ -1887,6 +1892,153 @@ func TestAIService(t *testing.T) {
 		})
 	})
 
+	t.Run("move findings", func(t *testing.T) {
+		findingOnPaymentTaken := findingAnswer{
+			File: "billing.emod", Line: 15, Column: 13, Severity: "info", RuleName: "ai/hollow-event",
+			Message:    `event "PaymentTaken" names a step of the code`,
+			Confidence: 0.95, Direction: "name the fact that the business records", Evidence: "the event repeats the name of its command",
+			Element: elementAnswer{Kind: "event", Name: "PaymentTaken", Scope: "Take Payment"},
+		}
+		findingOnTakePayment := findingAnswer{
+			File: "billing.emod", Line: 9, Column: 15, Severity: "warning", RuleName: "ai/missing-event",
+			Message:    `command "TakePayment" has only the success event "PaymentTaken"`,
+			Confidence: 0.9, Direction: "add an event such as PaymentDeclined", Evidence: "a card payment can fail, and no event records it",
+			Element: elementAnswer{Kind: "command", Name: "TakePayment"},
+		}
+		twoLinesAbovePaymentTaken := strings.Replace(paymentSource, "      event \"PaymentTaken\" {", "      # taken once\n      # never refunded\n      event \"PaymentTaken\" {", 1)
+
+		t.Run("moves a finding two lines down when two lines are added above its element, and keeps every other key as it was sent, with AI not configured and no model", func(t *testing.T) {
+			configFileInHome(t, "")
+			service := serviceWithNoModel(t, environment(map[string]string{}))
+
+			answer := movedOf(t, service, moveRequestOf(t, twoLinesAbovePaymentTaken, "billing.emod", []findingAnswer{findingOnTakePayment, findingOnPaymentTaken}))
+
+			moved := findingOnPaymentTaken
+			moved.Line = 17
+			require.Equal(t, moveAnswer{Findings: []findingAnswer{findingOnTakePayment, moved}}, answer)
+		})
+
+		t.Run("moves a finding to the column of its element when the declaration moves sideways", func(t *testing.T) {
+			configFileInHome(t, "")
+			service := serviceWithNoModel(t, environment(map[string]string{}))
+			indented := strings.Replace(paymentSource, "      event \"PaymentTaken\" {", "         event \"PaymentTaken\" {", 1)
+
+			answer := movedOf(t, service, moveRequestOf(t, indented, "billing.emod", []findingAnswer{findingOnPaymentTaken}))
+
+			moved := findingOnPaymentTaken
+			moved.Column = 16
+			require.Equal(t, moveAnswer{Findings: []findingAnswer{moved}}, answer)
+		})
+
+		t.Run("leaves out a finding whose element the source no longer declares", func(t *testing.T) {
+			configFileInHome(t, "")
+			service := serviceWithNoModel(t, environment(map[string]string{}))
+			renamed := strings.ReplaceAll(paymentSource, "PaymentTaken", "PaymentRecorded")
+
+			answer := movedOf(t, service, moveRequestOf(t, renamed, "billing.emod", []findingAnswer{findingOnPaymentTaken, findingOnTakePayment}))
+
+			require.Equal(t, moveAnswer{Findings: []findingAnswer{findingOnTakePayment}}, answer)
+		})
+
+		t.Run("leaves out a finding whose element the source declares two times with no scope that picks one, and keeps one whose scope picks one", func(t *testing.T) {
+			configFileInHome(t, "")
+			service := serviceWithNoModel(t, environment(map[string]string{}))
+			secondSlice := strings.Replace(paymentSource, "    }\n  }\n}\n", "    }\n\n    slice \"Retake Payment\" {\n      event \"PaymentTaken\" {\n      }\n    }\n  }\n}\n", 1)
+			withNoScope := findingOnPaymentTaken
+			withNoScope.Element.Scope = ""
+			withNoScope.Message = "no scope picks this event"
+
+			answer := movedOf(t, service, moveRequestOf(t, secondSlice, "billing.emod", []findingAnswer{withNoScope, findingOnPaymentTaken}))
+
+			require.Equal(t, moveAnswer{Findings: []findingAnswer{findingOnPaymentTaken}}, answer)
+		})
+
+		t.Run("lists the findings in the order of their place in the source", func(t *testing.T) {
+			configFileInHome(t, "")
+			service := serviceWithNoModel(t, environment(map[string]string{}))
+			onTheSlice := findingAnswer{
+				File: "billing.emod", Line: 8, Column: 11, Severity: "info", RuleName: "ai/weak-naming",
+				Message: `slice "Take Payment" does not say what is paid`, Confidence: 0.8,
+				Element: elementAnswer{Kind: "slice", Name: "Take Payment"},
+			}
+
+			answer := movedOf(t, service, moveRequestOf(t, paymentSource, "billing.emod", []findingAnswer{findingOnPaymentTaken, findingOnTakePayment, onTheSlice}))
+
+			require.Equal(t, moveAnswer{Findings: []findingAnswer{onTheSlice, findingOnTakePayment, findingOnPaymentTaken}}, answer)
+		})
+
+		t.Run("names the file of the request in each finding", func(t *testing.T) {
+			configFileInHome(t, "")
+			service := serviceWithNoModel(t, environment(map[string]string{}))
+
+			answer := movedOf(t, service, moveRequestOf(t, paymentSource, "march-payments.emod", []findingAnswer{findingOnTakePayment, findingOnPaymentTaken}))
+
+			require.Len(t, answer.Findings, 2)
+			for _, moved := range answer.Findings {
+				require.Equal(t, "march-payments.emod", moved.File)
+			}
+		})
+
+		t.Run("names the file input.emod in each finding of a request with no file name, as the viewer's parse names pasted source", func(t *testing.T) {
+			configFileInHome(t, "")
+			service := serviceWithNoModel(t, environment(map[string]string{}))
+
+			answer := movedOf(t, service, moveRequestOf(t, paymentSource, "", []findingAnswer{findingOnTakePayment, findingOnPaymentTaken}))
+
+			require.Len(t, answer.Findings, 2)
+			for _, moved := range answer.Findings {
+				require.Equal(t, "input.emod", moved.File)
+			}
+		})
+
+		t.Run("answers an empty list and not null for a request with no findings", func(t *testing.T) {
+			configFileInHome(t, "")
+			service := serviceWithNoModel(t, environment(map[string]string{}))
+
+			raw := service.MoveFindings(moveRequestOf(t, paymentSource, "billing.emod", []findingAnswer{}))
+
+			require.JSONEq(t, `{"findings": []}`, raw)
+		})
+
+		t.Run("answers the error envelope and moves no finding for a source that does not parse", func(t *testing.T) {
+			configFileInHome(t, "")
+			service := serviceWithNoModel(t, environment(map[string]string{}))
+			oneUnknownAttribute := strings.Replace(paymentSource, "      command \"TakePayment\" {\n", "      command \"TakePayment\" {\n        colour = 3\n", 1)
+
+			answer := movedOf(t, service, moveRequestOf(t, oneUnknownAttribute, "billing.emod", []findingAnswer{findingOnTakePayment}))
+
+			require.Empty(t, answer.Findings)
+			require.Contains(t, answer.Error, "billing.emod:10")
+			require.Contains(t, answer.Error, "colour")
+		})
+
+		t.Run("refusals", func(t *testing.T) {
+			cases := []struct {
+				name    string
+				request string
+				refusal string
+			}{
+				{name: "a request with a key that the service does not read", request: `{"source": "emod = 1\n", "filename": "billing.emod", "findings": [], "threshold": 0.5}`, refusal: "reading the move request"},
+				{name: "a finding with a key that a finding of a review does not have", request: `{"source": "emod = 1\n", "filename": "billing.emod", "findings": [{"line": 3, "accepted": true}]}`, refusal: "reading the move request"},
+				{name: "a request that is not valid JSON", request: `{"source": "emod = 1\n"`, refusal: "reading the move request"},
+				{name: "an empty source", request: `{"source": "", "filename": "billing.emod", "findings": [{"line": 9}]}`, refusal: "the model source is empty"},
+				{name: "a source of spaces", request: `{"source": "\n  \t\n", "filename": "billing.emod", "findings": [{"line": 9}]}`, refusal: "the model source is empty"},
+			}
+
+			for _, tc := range cases {
+				t.Run("answers the error envelope for "+tc.name, func(t *testing.T) {
+					configFileInHome(t, "")
+					service := serviceWithNoModel(t, environment(map[string]string{}))
+
+					answer := movedOf(t, service, tc.request)
+
+					require.Equal(t, moveAnswer{Error: answer.Error}, answer)
+					require.Contains(t, answer.Error, tc.refusal)
+				})
+			}
+		})
+	})
+
 	t.Run("questions", func(t *testing.T) {
 		const localOpenAI = "EMOD_AI_PROVIDER=openai\nEMOD_AI_MODEL=llama3.1\nEMOD_AI_ENDPOINT=http://localhost:11434/v1\n"
 
@@ -3482,6 +3634,24 @@ func reviewAnswerOf(t *testing.T, raw string) reviewAnswer {
 
 	var answer reviewAnswer
 	require.NoError(t, json.Unmarshal([]byte(raw), &answer))
+
+	return answer
+}
+
+func moveRequestOf(t *testing.T, source, filename string, findings []findingAnswer) string {
+	t.Helper()
+
+	b, err := json.Marshal(map[string]any{"source": source, "filename": filename, "findings": findings})
+	require.NoError(t, err)
+
+	return string(b)
+}
+
+func movedOf(t *testing.T, service *desktop.AIService, request string) moveAnswer {
+	t.Helper()
+
+	var answer moveAnswer
+	require.NoError(t, json.Unmarshal([]byte(service.MoveFindings(request)), &answer))
 
 	return answer
 }
