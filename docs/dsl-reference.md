@@ -648,6 +648,7 @@ The invariant name resolves against the enclosing aggregate, or for a slice decl
 - **The drawn diagrams show it as a dashed edge into a rejection badge:** `emod diagram --format svg` draws a dashed arrow from the command to a badge carrying the invariant's name. The badge carries the invariant's statement as a tooltip.
 - **The ASCII preview states the relation as a line:** `emod diagram --format ascii` prints `[<CommandName>] -> ✗ <invariantName>`. The `mermaid` format draws no arrows at all.
 - **`emod lint` asks for the scenario:** `flow/rejection-without-spec` reports at info severity when the slice holding the entry states no spec exercising it.
+- **`emod lint` asks for the scenario of each outcome:** `spec/outcome-without-spec` reports at info severity for a `command -> event:` entry when a spec on the slice names the command in its `when`, and no spec of that command on the slice names the event in its `then` list. A spec in another slice does not count, and a command that no spec on the slice names in its `when` gets no finding from this rule. Run `emod lint --explain spec/outcome-without-spec` for the full description.
 
 ---
 

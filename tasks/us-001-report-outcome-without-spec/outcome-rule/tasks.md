@@ -301,13 +301,13 @@ names, and `emod lint --explain spec/outcome-without-spec` prints the full descr
 `TestDSLReference` pins that the section names the rule and its explain command.
 
 **Acceptance Criteria:**
-- [ ] The bullet follows the bullet of `flow/rejection-without-spec` in section 7, and states when the rule
+- [x] The bullet follows the bullet of `flow/rejection-without-spec` in section 7, and states when the rule
   reports, what stops it, its severity and its explain command, with the same conditions as the description of the
   rule.
-- [ ] A leaf of `TestDSLReference` cuts section 7 from its heading to the next numbered heading, and requires
+- [x] A leaf of `TestDSLReference` cuts section 7 from its heading to the next numbered heading, and requires
   `spec/outcome-without-spec` and `` `emod lint --explain spec/outcome-without-spec` `` in it; the leaf fails when the
   bullet sits in another section.
-- [ ] No heading of the reference changes, so no anchor moves, and the bullet adds no fenced `emod` block.
+- [x] No heading of the reference changes, so no anchor moves, and the bullet adds no fenced `emod` block.
 
 **Affected Files/Modules:**
 - `docs/dsl-reference.md` — the bullet in section 7

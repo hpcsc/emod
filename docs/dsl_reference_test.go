@@ -4,6 +4,7 @@ package docs_test
 
 import (
 	"os"
+	"regexp"
 	"strings"
 	"testing"
 
@@ -40,6 +41,19 @@ func TestDSLReference(t *testing.T) {
 			for _, rule := range []string{"screen/missing-image-asset", "bed", "screen/never-shown"} {
 				require.Contains(t, docs.DSLReference, "`emod lint --explain "+rule+"`")
 			}
+		})
+
+		t.Run("states the rule about an outcome with no spec, and its explain command, in the section on flows", func(t *testing.T) {
+			const heading = "\n## 7. Flows\n"
+			start := strings.Index(docs.DSLReference, heading)
+			require.NotEqual(t, -1, start)
+			body := docs.DSLReference[start+len(heading):]
+			next := regexp.MustCompile(`(?m)^## [0-9]+\. `).FindStringIndex(body)
+			require.NotNil(t, next)
+			flows := body[:next[0]]
+
+			require.Contains(t, flows, "`spec/outcome-without-spec`")
+			require.Contains(t, flows, "`emod lint --explain spec/outcome-without-spec`")
 		})
 	})
 }

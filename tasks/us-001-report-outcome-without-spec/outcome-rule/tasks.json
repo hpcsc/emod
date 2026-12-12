@@ -80,7 +80,7 @@
     },
     {
       "n": 3,
-      "done": false,
+      "done": true,
       "title": "State the rule in the section on flows of the DSL reference",
       "language": "Go",
       "testable": true,
