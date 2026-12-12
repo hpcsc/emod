@@ -1233,11 +1233,10 @@ in this repo; append only learnings that generalise beyond the task that surface
 - Apply when: landing an implement run whose request carries --integrate, or any run whose facts.flags.integrate is true
 ## clerk fixup replay squashes fixup! commits but leaves amend! rewords in place
 - Type: constraint
-- Recorded: 2026-09-11
-- Observed: us-009-edit-source-in-the-app-and-see-diagnostics-as-you-type
-- Learning: A git commit --allow-empty --fixup=reword:<sha> made to correct a task commit's message survived clerk fixup replay, which reported ok. GIT_SEQUENCE_EDITOR=true git rebase -i --autosquash <base> folds it, and the tree hash is unchanged, so the suite receipt still stands. Write the reword message with GIT_EDITOR='/bin/cp -f <file>' and a first line 'amend! <subject>'.
+- Recorded: 2026-12-12
+- Observed: task 6
+- Learning: A git commit --fixup=reword:<sha> made to correct a task commit's message survives clerk fixup replay, which reports nothing to replay. On git 2.44 or later, git rebase --autosquash <base> folds it with no -i, which this harness refuses; the tree hash stays the same, so the suite receipt still stands. Write the reword message with GIT_EDITOR='/bin/cp -f <file>' and a first line 'amend! <subject>'.
 - Apply when: rewording a task commit's message on a run branch after audit fixups made it inaccurate
-
 ## Claude Code's low-memory guard stops a background audit run; a nohup-detached runner survives it
 - Type: constraint
 - Recorded: 2026-09-11
@@ -2293,11 +2292,10 @@ in this repo; append only learnings that generalise beyond the task that surface
 
 ## A leaf that a prompt names each item of a list checks the item at the start of a line
 - Type: convention
-- Recorded: 2026-12-11
-- Observed: task 1 — us-001-generator-questions
-- Learning: In internal/ai/generate a \b-bounded require.Regexp for each topic could not fail for consistency, because the fixed rule sentence of the prompt also holds the word; audit round 1 showed that a prompt that dropped the topic from its list still passed. The leaf now matches (?m)^\W*<item>\b, which pins the list and no sentence.
-- Apply when: writing a test that a system prompt or a user prompt lists each value of a set (topics, kinds, rule names) that the code builds from one list, when an instruction sentence of the prompt can name a value too
-
+- Recorded: 2026-12-12
+- Observed: task 5 — us-003-generator-draft
+- Learning: In internal/ai/generate a \b-bounded require.Regexp for each topic could not fail, because a fixed sentence of the prompt also holds the word, so the leaf matches (?m)^\W*<item>\b. That pattern is still too loose for a text with a fenced example: in prompt/dsl-summary.md it matched the indented code line "source = external(...)" and kept passing with the section of source removed. For such a text, require a heading or a list marker: (?m)^(#+|-)[ \t]+`?<item>\b.
+- Apply when: writing a test that a system prompt, a user prompt or an embedded prompt file names each value of a set (topics, kinds, rule names, constructs) at the start of a line, especially when the text also holds a fenced example
 ## A rule description is prompt text, so it writes DSL syntax as the parser reads it
 - Type: constraint
 - Recorded: 2026-12-11
@@ -2409,3 +2407,17 @@ in this repo; append only learnings that generalise beyond the task that surface
 - Observed: task 2 — us-001-semantic-review
 - Learning: The private declarations of internal/ai/review/element.go and the private elements of internal/ai/edit/changes.go walk the same ten kinds, both homes of a slice, the event of a translation and both homes of an invariant, each with its context, aggregate and slice. The final pass of the audit of us-001-semantic-review raised the copy, and the boundaries of its breakdown kept internal/ai/edit and internal/query unchanged. query.Kind has no aggregate, slice or spec kind, so the lift also adds those kinds to internal/query.
 - Apply when: decomposing a story that finds or lists every declaration of a model with its context, aggregate and slice, such as the mark of a review finding on the diagram or the move of a finding in the LSP, or adding a kind or a home of a declaration to the DSL
+
+## A prompt criterion of a story can contradict the worked example of the same story; read each one against the worked draft when planning
+- Type: recurring-finding
+- Recorded: 2026-12-12
+- Observed: task 6
+- Learning: US-003 asked the draft prompt for 'a translation for each external system', but the worked draft of docs/proposals/ai/04-model-from-conversation.md, which the story says passes, gives the mail provider an event with source = external(...) and no translation. In docs/dsl-reference.md a translation is the outbound integration, and an inbound system is an external event. The run found the conflict only at match-request and had to ask the orchestrator; the answer kept the outbound reading. Check each house rule of a prompt against the worked example of its story before the breakdown is written, and state the reading in the task.
+- Apply when: decomposing a story of internal/ai whose criteria list rules for a system prompt (house rules, what the draft holds) and that also cites a worked example draft
+
+## A whole model that must pass the check with no diagnostic needs a field beyond the ID on each event
+- Type: constraint
+- Recorded: 2026-12-12
+- Observed: task 5
+- Learning: clickbait-event reports an event whose only field is an ID, such as bookingId, so an example in prompt/dsl-summary.md failed oracle.Check until each event got a field of the domain (amount, confirmedAt). emod fmt also writes a slice's command before its view and aligns 'command -> event:    ', so a fenced block that must equal formatter.Format follows that layout.
+- Apply when: writing an emod example for a prompt file, a brief or a fixture that a test requires to pass oracle.Check with no diagnostic and to equal formatter.Format
