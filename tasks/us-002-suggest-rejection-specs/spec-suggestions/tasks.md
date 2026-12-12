@@ -372,18 +372,18 @@ scope with its statement; the declaration of each command of the gaps and of eac
 the file writes it; and the boundary of each gap.
 
 **Acceptance Criteria:**
-- [ ] For "Borrow a Copy" of `test.SpecGapLibraryLending`, the user turn holds each line of the slice as the
+- [x] For "Borrow a Copy" of `test.SpecGapLibraryLending`, the user turn holds each line of the slice as the
   fixture writes it, with its description and its spec "borrows a copy no one holds".
-- [ ] It holds each gap with its index, `BorrowCopy`, its invariant and the statement of the invariant, and each of
+- [x] It holds each gap with its index, `BorrowCopy`, its invariant and the statement of the invariant, and each of
   its findings as `diagnostic.String` writes it.
-- [ ] It holds each line of the declaration of `CopyReserved`, which the slice "Reserve a Copy" declares, and no
+- [x] It holds each line of the declaration of `CopyReserved`, which the slice "Reserve a Copy" declares, and no
   line of a spec of "Reserve a Copy".
-- [ ] For a slice of a DCB context, it holds the `tags` block of each event of the boundary and the `decides_on`
+- [x] For a slice of a DCB context, it holds the `tags` block of each event of the boundary and the `decides_on`
   block of the command, as the file writes them.
-- [ ] The system prompt holds the description of `flow/rejection-without-spec`, `spec/no-rejection-path` and
+- [x] The system prompt holds the description of `flow/rejection-without-spec`, `spec/no-rejection-path` and
   `spec/given-outside-boundary` from `linter.RuleDescription`, and of no rule that no gap of the slice carries
   other than `spec/given-outside-boundary`.
-- [ ] No leaf pins the wording of the prompt beyond the lines of the source, the names, the statements, the
+- [x] No leaf pins the wording of the prompt beyond the lines of the source, the names, the statements, the
   findings and the rule descriptions.
 
 **Affected Files/Modules:**

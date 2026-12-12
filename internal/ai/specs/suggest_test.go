@@ -12,6 +12,7 @@ import (
 	"github.com/hpcsc/emod/internal/ai/specs"
 	"github.com/hpcsc/emod/internal/ast"
 	"github.com/hpcsc/emod/internal/diagnostic"
+	"github.com/hpcsc/emod/internal/linter"
 	"github.com/hpcsc/emod/internal/llm"
 	"github.com/hpcsc/emod/internal/llm/schema"
 	"github.com/hpcsc/emod/internal/oracle"
@@ -310,6 +311,85 @@ func withoutRejectionEntries(t *testing.T) string {
       spec "refuses a reservation to a member who holds five copies" {`)
 }
 
+func userTurnOf(t *testing.T, source string) string {
+	t.Helper()
+	model := llm.NewFake(answer(workedExample))
+
+	_, err := specs.Suggest(context.Background(), model, llm.EffortMedium, request(source, 1))
+	require.NoError(t, err)
+
+	require.NotEmpty(t, model.Requests())
+	return model.Requests()[0].Messages[0].Content
+}
+
+func readingRoomWithRelease(t *testing.T) string {
+	t.Helper()
+	source := replaced(t, readingRoom, "        events = [DeskClaimed]\n", "        events = [DeskClaimed, DeskReleased]\n")
+	source = replaced(t, source, "    OneReaderPerDesk = \"A desk seats at most one reader at any moment\"\n",
+		"    OneReaderPerDesk = \"A desk seats at most one reader at any moment\"\n    SessionEndsOnce  = \"A session ends once\"\n")
+	return replaced(t, source, "  }\n}\n", `  }
+
+  slice "Release Desk" {
+    command "ReleaseDesk" {
+      fields {
+        sessionId = required(string)
+      }
+    }
+
+    event "DeskReleased" {
+      tags {
+        desk   = deskId
+        reader = memberId
+      }
+
+      fields {
+        sessionId  = required(string)
+        deskId     = required(string)
+        memberId   = required(string)
+        releasedAt = required(timestamp)
+      }
+    }
+
+    flow = <<-FLOW
+      command -> event:    ReleaseDesk -> DeskReleased
+      command -> rejected: ReleaseDesk -> SessionEndsOnce
+    FLOW
+
+    spec "refuses a second release of a session" {
+      given = [DeskReleased]
+      when  = ReleaseDesk
+      then  = rejected(SessionEndsOnce)
+    }
+  }
+}
+`)
+}
+
+func withBorrowRejectionInReserveACopy(t *testing.T, source string) string {
+	t.Helper()
+	return replaced(t, source, "        command -> rejected: ReserveCopy -> FiveLoansPerMember\n",
+		"        command -> rejected: ReserveCopy -> FiveLoansPerMember\n        command -> rejected: BorrowCopy -> OneLoanPerCopy\n")
+}
+
+func userTurns(t *testing.T, source string, slices int) []string {
+	t.Helper()
+	var responses []llm.Response
+	for range slices {
+		responses = append(responses, answer(workedExample))
+	}
+	model := llm.NewFake(responses...)
+
+	_, err := specs.Suggest(context.Background(), model, llm.EffortMedium, request(source, 1))
+	require.NoError(t, err)
+
+	var turns []string
+	for _, sent := range model.Requests() {
+		turns = append(turns, sent.Messages[0].Content)
+	}
+	require.Len(t, turns, slices)
+	return turns
+}
+
 func schemaSent(t *testing.T, source string) *schema.Output {
 	t.Helper()
 	model := llm.NewFake(answer(workedExample))
@@ -560,7 +640,10 @@ func TestSuggest(t *testing.T) {
 			require.NoError(t, err)
 
 			require.Len(t, model.Requests(), 2)
-			require.NotContains(t, model.Requests()[1].Messages[0].Content, "OneLoanPerCopy")
+			require.Regexp(t, `(?m)^Gap 1\b.*\bBorrowCopy\b`, model.Requests()[0].Messages[0].Content)
+			require.NotRegexp(t, `(?m)^Gap \d+\b.*\bReserveCopy\b`, model.Requests()[0].Messages[0].Content)
+			require.Regexp(t, `(?m)^Gap 1\b.*\bReserveCopy\b`, model.Requests()[1].Messages[0].Content)
+			require.NotRegexp(t, `(?m)^Gap \d+\b.*\bBorrowCopy\b`, model.Requests()[1].Messages[0].Content)
 			var names []string
 			for _, slice := range result.Slices {
 				require.True(t, slice.Converged, slice.Name)
@@ -602,6 +685,149 @@ func TestSuggest(t *testing.T) {
 			require.Contains(t, turn, "Borrow a Copy")
 			require.Regexp(t, `(?m)^Gap 1\b.*\bBorrowCopy\b.*\bOneLoanPerCopy\b`, turn)
 			require.Regexp(t, `(?m)^Gap 2\b.*\bBorrowCopy\b.*\bFiveLoansPerMember\b`, turn)
+		})
+	})
+
+	t.Run("prompt", func(t *testing.T) {
+		t.Run("the user turn holds each line of the slice as the file writes it, with its description and its specs", func(t *testing.T) {
+			source := replaced(t, test.SpecGapLibraryLending, "    slice \"Borrow a Copy\" {\n",
+				"    slice \"Borrow a Copy\" {\n      description = \"A member takes a copy home\"\n\n")
+			start := strings.Index(source, `    slice "Borrow a Copy" {`)
+			end := strings.Index(source, "\n\n    slice \"Reserve a Copy\" {")
+			sliceLines := strings.Split(source[start:end], "\n")
+			require.Contains(t, sliceLines, `      description = "A member takes a copy home"`)
+			require.Contains(t, sliceLines, `      spec "borrows a copy no one holds" {`)
+
+			turnLines := strings.Split(userTurnOf(t, source), "\n")
+
+			for _, line := range sliceLines {
+				require.Contains(t, turnLines, line)
+			}
+		})
+
+		t.Run("the user turn holds each gap with its number, its command, its invariant and its statement, and each of its findings", func(t *testing.T) {
+			turn := userTurnOf(t, test.SpecGapLibraryLending)
+
+			require.Regexp(t, `(?m)^Gap 1\b.*\bBorrowCopy\b.*\bOneLoanPerCopy\b`, turn)
+			require.Regexp(t, `(?m)^Gap 2\b.*\bBorrowCopy\b.*\bFiveLoansPerMember\b`, turn)
+			require.Contains(t, turn, "A copy is on loan to at most one member at one time")
+			require.Contains(t, turn, "A member holds at most five copies at one time")
+			for _, finding := range []string{
+				`library.emod:15: [spec/no-rejection-path] command "BorrowCopy" is exercised by specs but none states a rejection`,
+				`library.emod:42: [flow/rejection-without-spec] command "BorrowCopy" can be rejected by invariant "OneLoanPerCopy", but no spec on this slice exercises that rejection`,
+				`library.emod:43: [flow/rejection-without-spec] command "BorrowCopy" can be rejected by invariant "FiveLoansPerMember", but no spec on this slice exercises that rejection`,
+			} {
+				require.Contains(t, turn, finding)
+			}
+		})
+
+		t.Run("the user turn holds each line of a declaration that another slice writes, and no line of a spec of that slice", func(t *testing.T) {
+			turnLines := strings.Split(userTurnOf(t, test.SpecGapLibraryLending), "\n")
+
+			for _, line := range []string{
+				`      event "CopyReserved" {`,
+				`        fields {`,
+				`          reservationId = required(uuid)`,
+				`          memberId      = required(string)`,
+				`          copyId        = required(string)`,
+				`        }`,
+				`      }`,
+			} {
+				require.Contains(t, turnLines, line)
+			}
+			for _, line := range []string{
+				`      spec "reserves a copy on loan to another member" {`,
+				`        then  = [CopyReserved]`,
+				`      spec "refuses a reservation to a member who holds five copies" {`,
+				`        given = [CopyBorrowed, CopyBorrowed, CopyBorrowed, CopyBorrowed, CopyBorrowed]`,
+				`        when  = ReserveCopy`,
+			} {
+				require.Contains(t, strings.Split(test.SpecGapLibraryLending, "\n"), line)
+				require.NotContains(t, turnLines, line)
+			}
+		})
+
+		t.Run("for a slice of a dcb context, the user turn holds the tags of each event of the boundary and the decides_on of the command", func(t *testing.T) {
+			turnLines := strings.Split(userTurnOf(t, readingRoomWithRelease(t)), "\n")
+
+			for _, line := range []string{
+				`      decides_on {`,
+				`        events = [DeskClaimed, DeskReleased]`,
+				`        where  = tag(desk, deskId)`,
+				`    event "DeskReleased" {`,
+				`      tags {`,
+				`        desk   = deskId`,
+				`        reader = memberId`,
+				`        releasedAt = required(timestamp)`,
+			} {
+				require.Contains(t, turnLines, line)
+			}
+		})
+
+		t.Run("the user turn names the scope of the slice and each invariant of the scope with its statement", func(t *testing.T) {
+			reserveACopy := userTurns(t, withGapInReserveACopy(t), 2)[1]
+			claimDesk := userTurnOf(t, readingRoomWithRelease(t))
+
+			require.Contains(t, reserveACopy, `"Loan"`)
+			require.Contains(t, reserveACopy, `"Lending"`)
+			require.Contains(t, reserveACopy, "A copy is on loan to at most one member at one time")
+			require.Contains(t, claimDesk, `"Reading Room"`)
+			require.Contains(t, claimDesk, "A session ends once")
+		})
+
+		t.Run("the user turn states the boundary of each gap", func(t *testing.T) {
+			claimDesk := userTurnOf(t, readingRoomWithRelease(t))
+			after := claimDesk[strings.Index(claimDesk, "\nGap 1 ")+1:]
+			gapOfClaimDesk := after[:strings.Index(after+"\n\n", "\n\n")]
+			require.Regexp(t, `\bDeskClaimed\b`, gapOfClaimDesk)
+			require.Regexp(t, `\bDeskReleased\b`, gapOfClaimDesk)
+
+			turn := userTurnOf(t, deskUse)
+
+			first := turn[strings.Index(turn, "\nGap 1 "):strings.Index(turn, "\nGap 2 ")]
+			second := turn[strings.Index(turn, "\nGap 2 "):]
+			require.Regexp(t, `\bDeskClaimed\b`, first)
+			require.NotRegexp(t, `\bDeskReleased\b`, first)
+			require.Regexp(t, `\bDeskReleased\b`, second)
+			require.NotRegexp(t, `\bDeskClaimed\b`, second)
+		})
+
+		t.Run("the user turn holds a declaration of another slice once, wherever it sits, and a declaration of the slice only in the slice", func(t *testing.T) {
+			borrowACopy := strings.Split(userTurnOf(t, test.SpecGapLibraryLending), "\n")
+			reserveACopy := strings.Split(userTurns(t, withBorrowRejectionInReserveACopy(t, withGapInReserveACopy(t)), 2)[1], "\n")
+
+			count := func(lines []string, line string) int {
+				var found int
+				for _, each := range lines {
+					if each == line {
+						found++
+					}
+				}
+				return found
+			}
+			require.Equal(t, 1, count(borrowACopy, `      event "CopyBorrowed" {`))
+			require.Equal(t, 1, count(borrowACopy, `      command "BorrowCopy" {`))
+			require.Regexp(t, `(?m)^Gap \d+\b.*\bReserveCopy\b`, strings.Join(reserveACopy, "\n"))
+			require.Equal(t, 1, count(reserveACopy, `      event "CopyBorrowed" {`))
+			require.Equal(t, 1, count(reserveACopy, `      command "BorrowCopy" {`))
+			require.Equal(t, 0, count(reserveACopy, `    slice "Borrow a Copy" {`))
+		})
+
+		t.Run("the system prompt holds the description of each rule that a gap carries and of spec/given-outside-boundary, and of no other rule", func(t *testing.T) {
+			model := llm.NewFake(answer(workedExample))
+
+			_, err := specs.Suggest(context.Background(), model, llm.EffortMedium, request(test.SpecGapLibraryLending, 1))
+			require.NoError(t, err)
+
+			system := model.Requests()[0].System
+			sent := map[string]bool{"flow/rejection-without-spec": true, "spec/no-rejection-path": true, "spec/given-outside-boundary": true}
+			for _, rule := range linter.Rules() {
+				if sent[rule.Name] {
+					require.Contains(t, system, rule.Description, rule.Name)
+				} else {
+					require.NotContains(t, system, rule.Description, rule.Name)
+				}
+			}
 		})
 	})
 

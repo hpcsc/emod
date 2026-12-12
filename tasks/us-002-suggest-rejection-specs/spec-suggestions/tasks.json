@@ -115,7 +115,7 @@
     },
     {
       "n": 5,
-      "done": false,
+      "done": true,
       "title": "Send the slice, its gaps and each declaration that they name in the prompt",
       "language": "Go",
       "testable": true,

@@ -80,6 +80,14 @@ func (s sliceGaps) invariants() []*ast.Invariant {
 	return uniqueByName(invariants, func(invariant *ast.Invariant) string { return invariant.Name })
 }
 
+func (s sliceGaps) scopeInvariants() []*ast.Invariant {
+	if s.Aggregate != nil {
+		return s.Aggregate.Invariants
+	}
+
+	return s.Context.Invariants
+}
+
 func (s sliceGaps) findings() []*diagnostic.Entry {
 	var findings []*diagnostic.Entry
 	for _, gap := range s.numbered {
