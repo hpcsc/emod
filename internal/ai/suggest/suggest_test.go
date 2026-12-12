@@ -1,6 +1,6 @@
 //go:build unit
 
-package specs_test
+package suggest_test
 
 import (
 	"context"
@@ -10,7 +10,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/hpcsc/emod/internal/ai/specs"
+	"github.com/hpcsc/emod/internal/ai/suggest"
 	"github.com/hpcsc/emod/internal/ast"
 	"github.com/hpcsc/emod/internal/diagnostic"
 	"github.com/hpcsc/emod/internal/linter"
@@ -293,8 +293,8 @@ func answer(text string) llm.Response {
 	return llm.Response{Text: text, Usage: llm.Usage{InputTokens: 10, OutputTokens: 5}}
 }
 
-func request(source string, maxAttempts int) specs.Request {
-	return specs.Request{Source: source, Filename: filename, MaxAttemptsPerSlice: maxAttempts}
+func request(source string, maxAttempts int) suggest.Request {
+	return suggest.Request{Source: source, Filename: filename, MaxAttemptsPerSlice: maxAttempts}
 }
 
 func replaced(t *testing.T, text, old, new string) string {
@@ -356,7 +356,7 @@ func userTurnOf(t *testing.T, source string) string {
 	t.Helper()
 	model := llm.NewFake(answer(workedExample))
 
-	_, err := specs.Suggest(context.Background(), model, llm.EffortMedium, request(source, 1))
+	_, err := suggest.Specs(context.Background(), model, llm.EffortMedium, request(source, 1))
 	require.NoError(t, err)
 
 	require.NotEmpty(t, model.Requests())
@@ -420,7 +420,7 @@ func userTurns(t *testing.T, source string, slices int) []string {
 	}
 	model := llm.NewFake(responses...)
 
-	_, err := specs.Suggest(context.Background(), model, llm.EffortMedium, request(source, 1))
+	_, err := suggest.Specs(context.Background(), model, llm.EffortMedium, request(source, 1))
 	require.NoError(t, err)
 
 	var turns []string
@@ -435,7 +435,7 @@ func schemaSent(t *testing.T, source string) *schema.Output {
 	t.Helper()
 	model := llm.NewFake(answer(workedExample))
 
-	_, err := specs.Suggest(context.Background(), model, llm.EffortMedium, request(source, 1))
+	_, err := suggest.Specs(context.Background(), model, llm.EffortMedium, request(source, 1))
 	require.NoError(t, err)
 
 	require.Len(t, model.Requests(), 1)
@@ -466,12 +466,12 @@ func stringField(name, value string) *ast.PayloadField {
 	return &ast.PayloadField{Name: name, Value: value, Kind: ast.StringLiteral}
 }
 
-func TestSuggest(t *testing.T) {
+func TestSpecs(t *testing.T) {
 	t.Run("result", func(t *testing.T) {
 		t.Run("the answer of the worked example converges at attempt 1 with one request, and its slice holds the two specs", func(t *testing.T) {
 			model := llm.NewFake(answer(workedExample))
 
-			result, err := specs.Suggest(context.Background(), model, llm.EffortMedium, request(test.SpecGapLibraryLending, 3))
+			result, err := suggest.Specs(context.Background(), model, llm.EffortMedium, request(test.SpecGapLibraryLending, 3))
 			require.NoError(t, err)
 
 			require.Len(t, model.Requests(), 1)
@@ -507,7 +507,7 @@ func TestSuggest(t *testing.T) {
 		t.Run("the source holds the two spec blocks at the end of the slice, and the diff only adds their lines", func(t *testing.T) {
 			model := llm.NewFake(answer(workedExample))
 
-			result, err := specs.Suggest(context.Background(), model, llm.EffortMedium, request(test.SpecGapLibraryLending, 3))
+			result, err := suggest.Specs(context.Background(), model, llm.EffortMedium, request(test.SpecGapLibraryLending, 3))
 			require.NoError(t, err)
 
 			require.Equal(t, replaced(t, test.SpecGapLibraryLending, lastSpecOfBorrowACopy, lastSpecOfBorrowACopy+workedExampleBlocks), result.Source)
@@ -534,7 +534,7 @@ func TestSuggest(t *testing.T) {
 				`"when": {"name": "BorrowCopy", "payload": {"memberId": "M-1042", "returned": false}}`)
 			model := llm.NewFake(answer(shuffled))
 
-			result, err := specs.Suggest(context.Background(), model, llm.EffortMedium, request(source, 1))
+			result, err := suggest.Specs(context.Background(), model, llm.EffortMedium, request(source, 1))
 			require.NoError(t, err)
 
 			require.True(t, result.Slices[0].Converged)
@@ -565,7 +565,7 @@ func TestSuggest(t *testing.T) {
 				"then": {"rejected": "FiveLoansPerMember"}}]}`
 			model := llm.NewFake(answer(oneSpec))
 
-			result, err := specs.Suggest(context.Background(), model, llm.EffortMedium, request(withoutRejectionEntries(t), 3))
+			result, err := suggest.Specs(context.Background(), model, llm.EffortMedium, request(withoutRejectionEntries(t), 3))
 			require.NoError(t, err)
 
 			require.True(t, result.Slices[0].Converged)
@@ -580,7 +580,7 @@ func TestSuggest(t *testing.T) {
 		t.Run("an answer that closes one gap of the two does not converge, keeps no spec and reports the finding of the open gap", func(t *testing.T) {
 			model := llm.NewFake(answer(firstGapOnly), answer(firstGapOnly))
 
-			result, err := specs.Suggest(context.Background(), model, llm.EffortMedium, request(test.SpecGapLibraryLending, 2))
+			result, err := suggest.Specs(context.Background(), model, llm.EffortMedium, request(test.SpecGapLibraryLending, 2))
 			require.NoError(t, err)
 
 			slice := result.Slices[0]
@@ -600,7 +600,7 @@ func TestSuggest(t *testing.T) {
 				`library.emod:99: [clickbait-event] event "CardIssued" has a single ID field "memberId"; consider adding domain-relevant fields or inlining the identifier`)
 			model := llm.NewFake(answer(workedExample))
 
-			result, err := specs.Suggest(context.Background(), model, llm.EffortMedium, request(source, 3))
+			result, err := suggest.Specs(context.Background(), model, llm.EffortMedium, request(source, 3))
 			require.NoError(t, err)
 
 			require.True(t, result.Slices[0].Converged)
@@ -613,7 +613,7 @@ func TestSuggest(t *testing.T) {
 			quoted = replaced(t, quoted, `"memberId": "M-2207"`, `"memberId": "M-22\n07 ${x} %{y}"`)
 			model := llm.NewFake(answer(quoted))
 
-			result, err := specs.Suggest(context.Background(), model, llm.EffortMedium, request(test.SpecGapLibraryLending, 1))
+			result, err := suggest.Specs(context.Background(), model, llm.EffortMedium, request(test.SpecGapLibraryLending, 1))
 			require.NoError(t, err)
 
 			require.True(t, result.Slices[0].Converged)
@@ -624,7 +624,7 @@ func TestSuggest(t *testing.T) {
 		t.Run("a slice with gaps of two commands takes each command and each event of either boundary, and converges with a spec for each", func(t *testing.T) {
 			model := llm.NewFake(answer(deskUseAnswer))
 
-			result, err := specs.Suggest(context.Background(), model, llm.EffortMedium, request(deskUse, 1))
+			result, err := suggest.Specs(context.Background(), model, llm.EffortMedium, request(deskUse, 1))
 			require.NoError(t, err)
 
 			output, err := schema.Parse(model.Requests()[0].Schema)
@@ -636,9 +636,9 @@ func TestSuggest(t *testing.T) {
 		})
 
 		t.Run("an answer that is not JSON fails its attempt with the reason", func(t *testing.T) {
-			model := llm.NewFake(answer("I cannot write these specs."), answer(workedExample))
+			model := llm.NewFake(answer("I cannot write these suggest."), answer(workedExample))
 
-			result, err := specs.Suggest(context.Background(), model, llm.EffortMedium, request(test.SpecGapLibraryLending, 3))
+			result, err := suggest.Specs(context.Background(), model, llm.EffortMedium, request(test.SpecGapLibraryLending, 3))
 			require.NoError(t, err)
 
 			require.True(t, result.Slices[0].Converged)
@@ -649,7 +649,7 @@ func TestSuggest(t *testing.T) {
 		t.Run("each slice with a gap gets its own request, and the source holds the specs of each slice", func(t *testing.T) {
 			model := llm.NewFake(answer(workedExample), answer(reserveACopyAnswer))
 
-			result, err := specs.Suggest(context.Background(), model, llm.EffortMedium, request(withGapInReserveACopy(t), 3))
+			result, err := suggest.Specs(context.Background(), model, llm.EffortMedium, request(withGapInReserveACopy(t), 3))
 			require.NoError(t, err)
 
 			require.Len(t, model.Requests(), 2)
@@ -673,7 +673,7 @@ func TestSuggest(t *testing.T) {
 		t.Run("each request holds the effort given and the schema of the slice", func(t *testing.T) {
 			model := llm.NewFake(answer(firstGapOnly), answer(workedExample))
 
-			_, err := specs.Suggest(context.Background(), model, llm.EffortHigh, request(test.SpecGapLibraryLending, 3))
+			_, err := suggest.Specs(context.Background(), model, llm.EffortHigh, request(test.SpecGapLibraryLending, 3))
 			require.NoError(t, err)
 
 			require.Len(t, model.Requests(), 2)
@@ -692,7 +692,7 @@ func TestSuggest(t *testing.T) {
 		t.Run("a model with gaps in two slices sends one request for each attempt of each slice, and no request holds the gaps of two slices", func(t *testing.T) {
 			model := llm.NewFake(answer(firstGapOnly), answer(workedExample), answer(reserveACopyAnswer))
 
-			result, err := specs.Suggest(context.Background(), model, llm.EffortMedium, request(withGapInReserveACopy(t), 3))
+			result, err := suggest.Specs(context.Background(), model, llm.EffortMedium, request(withGapInReserveACopy(t), 3))
 			require.NoError(t, err)
 
 			require.Len(t, model.Requests(), 3)
@@ -710,7 +710,7 @@ func TestSuggest(t *testing.T) {
 			limited := request(withGapInReserveACopy(t), 3)
 			limited.Slices = []string{"Reserve a Copy"}
 
-			result, err := specs.Suggest(context.Background(), model, llm.EffortMedium, limited)
+			result, err := suggest.Specs(context.Background(), model, llm.EffortMedium, limited)
 			require.NoError(t, err)
 
 			require.Len(t, model.Requests(), 1)
@@ -724,9 +724,9 @@ func TestSuggest(t *testing.T) {
 			unknown := request(test.SpecGapLibraryLending, 3)
 			unknown.Slices = []string{"Borrow a Copy", "Return a Copy"}
 
-			_, err := specs.Suggest(context.Background(), model, llm.EffortMedium, unknown)
+			_, err := suggest.Specs(context.Background(), model, llm.EffortMedium, unknown)
 
-			require.ErrorIs(t, err, specs.ErrUnknownSlice)
+			require.ErrorIs(t, err, suggest.ErrUnknownSlice)
 			require.ErrorContains(t, err, "Return a Copy")
 			require.NotContains(t, err.Error(), "Borrow a Copy")
 			require.Empty(t, model.Requests())
@@ -747,7 +747,7 @@ func TestSuggest(t *testing.T) {
 					require.Len(t, parseDiagnostics, tc.diagnostics)
 					model := llm.NewFake(answer(workedExample))
 
-					_, err := specs.Suggest(context.Background(), model, llm.EffortMedium, request(source, 3))
+					_, err := suggest.Specs(context.Background(), model, llm.EffortMedium, request(source, 3))
 
 					require.Error(t, err)
 					for _, entry := range parseDiagnostics {
@@ -763,10 +763,10 @@ func TestSuggest(t *testing.T) {
 			gaplessSlice := request(withMembership(t), 3)
 			gaplessSlice.Slices = []string{"Issue a Card"}
 
-			for _, sent := range []specs.Request{noGap, gaplessSlice} {
+			for _, sent := range []suggest.Request{noGap, gaplessSlice} {
 				model := llm.NewFake(answer(workedExample))
 
-				result, err := specs.Suggest(context.Background(), model, llm.EffortMedium, sent)
+				result, err := suggest.Specs(context.Background(), model, llm.EffortMedium, sent)
 				require.NoError(t, err)
 
 				require.Empty(t, model.Requests())
@@ -781,7 +781,7 @@ func TestSuggest(t *testing.T) {
 				llm.Response{Text: reserveACopyAnswer, Usage: llm.Usage{InputTokens: 50, OutputTokens: 7}},
 			)
 
-			result, err := specs.Suggest(context.Background(), model, llm.EffortMedium, request(withGapInReserveACopy(t), 1))
+			result, err := suggest.Specs(context.Background(), model, llm.EffortMedium, request(withGapInReserveACopy(t), 1))
 			require.NoError(t, err)
 
 			require.False(t, result.Slices[0].Converged)
@@ -795,13 +795,13 @@ func TestSuggest(t *testing.T) {
 			require.Equal(t, llm.Usage{InputTokens: 150, OutputTokens: 27}, result.Usage)
 		})
 
-		t.Run("a model call that fails stops Suggest with its error and the usage of each earlier call and of the failed one", func(t *testing.T) {
+		t.Run("a model call that fails stops the run with its error, the name of its slice and the usage of each earlier call and of the failed one", func(t *testing.T) {
 			unavailable := errors.New("the provider is unavailable")
 			model := llm.NewFake(llm.Response{Text: workedExample, Usage: llm.Usage{InputTokens: 100, OutputTokens: 20}}).
 				WithError(unavailable).
 				WithUsage(llm.Usage{InputTokens: 40, OutputTokens: 9})
 
-			result, err := specs.Suggest(context.Background(), model, llm.EffortMedium, request(withGapInReserveACopy(t), 3))
+			result, err := suggest.Specs(context.Background(), model, llm.EffortMedium, request(withGapInReserveACopy(t), 3))
 
 			require.ErrorIs(t, err, unavailable)
 			require.ErrorContains(t, err, `"Reserve a Copy"`)
@@ -813,7 +813,7 @@ func TestSuggest(t *testing.T) {
 				for _, source := range []string{test.SpecGapLibraryLending, test.BillingPayments} {
 					model := llm.NewFake(answer(workedExample))
 
-					_, err := specs.Suggest(context.Background(), model, llm.EffortMedium, request(source, bound))
+					_, err := suggest.Specs(context.Background(), model, llm.EffortMedium, request(source, bound))
 
 					require.ErrorContains(t, err, strconv.Itoa(bound))
 					require.Empty(t, model.Requests())
@@ -823,12 +823,12 @@ func TestSuggest(t *testing.T) {
 	})
 
 	t.Run("progress", func(t *testing.T) {
-		attemptsOf := func(t *testing.T, model llm.Model, source string) []specs.Attempt {
+		attemptsOf := func(t *testing.T, model llm.Model, source string) []suggest.Attempt {
 			t.Helper()
-			var attempts []specs.Attempt
+			var attempts []suggest.Attempt
 
-			_, err := specs.Suggest(context.Background(), model, llm.EffortMedium, request(source, 3),
-				specs.WithProgress(func(attempt specs.Attempt) { attempts = append(attempts, attempt) }))
+			_, err := suggest.Specs(context.Background(), model, llm.EffortMedium, request(source, 3),
+				suggest.WithProgress(func(attempt suggest.Attempt) { attempts = append(attempts, attempt) }))
 			require.NoError(t, err)
 
 			return attempts
@@ -837,7 +837,7 @@ func TestSuggest(t *testing.T) {
 		t.Run("an answer that closes both gaps reports the slice, its gaps, the attempt and its bound, 2 closed and no added diagnostic", func(t *testing.T) {
 			attempts := attemptsOf(t, llm.NewFake(answer(workedExample)), test.SpecGapLibraryLending)
 
-			require.Equal(t, []specs.Attempt{{Slice: "Borrow a Copy", GapCount: 2, Number: 1, MaxAttempts: 3, Closed: 2}}, attempts)
+			require.Equal(t, []suggest.Attempt{{Slice: "Borrow a Copy", GapCount: 2, Number: 1, MaxAttempts: 3, Closed: 2}}, attempts)
 		})
 
 		t.Run("an answer that closes one gap and adds a warning reports 1 closed and the warning, without the finding of the open gap", func(t *testing.T) {
@@ -858,7 +858,7 @@ func TestSuggest(t *testing.T) {
 		})
 
 		t.Run("an unusable answer reports its reason and 0 closed", func(t *testing.T) {
-			attempts := attemptsOf(t, llm.NewFake(answer("I cannot write these specs."), answer(workedExample)), test.SpecGapLibraryLending)
+			attempts := attemptsOf(t, llm.NewFake(answer("I cannot write these suggest."), answer(workedExample)), test.SpecGapLibraryLending)
 
 			require.Contains(t, attempts[0].UnusableReason, "not JSON")
 			require.Equal(t, 0, attempts[0].Closed)
@@ -905,7 +905,7 @@ func TestSuggest(t *testing.T) {
 		t.Run("the user turn is the one message of the request, and holds each gap with its number, its command, its invariant and its statement, and each of its findings", func(t *testing.T) {
 			model := llm.NewFake(answer(workedExample))
 
-			_, err := specs.Suggest(context.Background(), model, llm.EffortMedium, request(test.SpecGapLibraryLending, 3))
+			_, err := suggest.Specs(context.Background(), model, llm.EffortMedium, request(test.SpecGapLibraryLending, 3))
 			require.NoError(t, err)
 
 			require.Len(t, model.Requests()[0].Messages, 1)
@@ -1021,7 +1021,7 @@ func TestSuggest(t *testing.T) {
 		t.Run("the system prompt holds the description of each rule that a gap carries and of spec/given-outside-boundary, and of no other rule", func(t *testing.T) {
 			model := llm.NewFake(answer(workedExample))
 
-			_, err := specs.Suggest(context.Background(), model, llm.EffortMedium, request(test.SpecGapLibraryLending, 1))
+			_, err := suggest.Specs(context.Background(), model, llm.EffortMedium, request(test.SpecGapLibraryLending, 1))
 			require.NoError(t, err)
 
 			system := model.Requests()[0].System
@@ -1125,7 +1125,7 @@ func TestSuggest(t *testing.T) {
 				unusable := replaced(t, valid, tc.old, tc.new)
 				model := llm.NewFake(answer(unusable), answer(valid))
 
-				result, err := specs.Suggest(context.Background(), model, llm.EffortMedium, request(source, 3))
+				result, err := suggest.Specs(context.Background(), model, llm.EffortMedium, request(source, 3))
 				require.NoError(t, err)
 
 				require.True(t, result.Slices[0].Converged)
@@ -1145,7 +1145,7 @@ func TestSuggest(t *testing.T) {
 				`"when": {"name": "BorrowCopy", "payload": {"zone": "Z", "memberId": "M-1042", "loanId": "L-1", "branch": "B", "desk": "D"}}`)
 			model := llm.NewFake(answer(undeclared))
 
-			result, err := specs.Suggest(context.Background(), model, llm.EffortMedium, request(test.SpecGapLibraryLending, 1))
+			result, err := suggest.Specs(context.Background(), model, llm.EffortMedium, request(test.SpecGapLibraryLending, 1))
 			require.NoError(t, err)
 
 			require.False(t, result.Slices[0].Converged)
@@ -1183,7 +1183,7 @@ func TestSuggest(t *testing.T) {
 				t.Run(tc.name, func(t *testing.T) {
 					model := llm.NewFake(answer(replaced(t, workedExample, tc.old, tc.new)), answer(workedExample))
 
-					result, err := specs.Suggest(context.Background(), model, llm.EffortMedium, request(test.SpecGapLibraryLending, 3))
+					result, err := suggest.Specs(context.Background(), model, llm.EffortMedium, request(test.SpecGapLibraryLending, 3))
 					require.NoError(t, err)
 
 					require.True(t, result.Slices[0].Converged)
@@ -1200,7 +1200,7 @@ func TestSuggest(t *testing.T) {
 				"then": {"rejected": "OneReaderPerDesk"}}]}`
 			model := llm.NewFake(answer(outside), answer(replaced(t, outside, `"deskId": "D-8"`, `"deskId": "D-7"`)))
 
-			result, err := specs.Suggest(context.Background(), model, llm.EffortMedium, request(readingRoom, 3))
+			result, err := suggest.Specs(context.Background(), model, llm.EffortMedium, request(readingRoom, 3))
 			require.NoError(t, err)
 
 			require.True(t, result.Slices[0].Converged)
@@ -1360,7 +1360,7 @@ func TestSuggest(t *testing.T) {
 			var sent []string
 			for range 3 {
 				model := llm.NewFake(answer(workedExample))
-				_, err := specs.Suggest(context.Background(), model, llm.EffortMedium, request(test.SpecGapLibraryLending, 1))
+				_, err := suggest.Specs(context.Background(), model, llm.EffortMedium, request(test.SpecGapLibraryLending, 1))
 				require.NoError(t, err)
 				sent = append(sent, string(model.Requests()[0].Schema))
 			}

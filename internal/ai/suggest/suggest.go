@@ -1,4 +1,4 @@
-package specs
+package suggest
 
 import (
 	"context"
@@ -65,7 +65,7 @@ func WithProgress(report func(Attempt)) Option {
 	}
 }
 
-func Suggest(ctx context.Context, model llm.Model, effort llm.Effort, request Request, opts ...Option) (Result, error) {
+func Specs(ctx context.Context, model llm.Model, effort llm.Effort, request Request, opts ...Option) (Result, error) {
 	settings := options{progress: func(Attempt) {}}
 	for _, opt := range opts {
 		opt(&settings)

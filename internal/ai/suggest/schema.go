@@ -1,4 +1,4 @@
-package specs
+package suggest
 
 import (
 	"encoding/json"
