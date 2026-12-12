@@ -49,22 +49,6 @@ func withRule(entries []*diagnostic.Entry, rule string) []*diagnostic.Entry {
 	return matching
 }
 
-type reply struct {
-	response llm.Response
-	err      error
-}
-
-type scriptedModel struct {
-	replies  []reply
-	requests []llm.GenerateRequest
-}
-
-func (m *scriptedModel) Generate(_ context.Context, request llm.GenerateRequest) (llm.Response, error) {
-	m.requests = append(m.requests, request)
-	next := m.replies[len(m.requests)-1]
-	return next.response, next.err
-}
-
 func notConformingError(t *testing.T, text string) error {
 	t.Helper()
 
@@ -588,15 +572,17 @@ func TestGenerate(t *testing.T) {
 			require.Equal(t, 2, outcome.Attempts)
 			unusable := &diagnostic.Entry{Filename: "generated.emod", Line: 1, Message: reason, Severity: diagnostic.Error}
 			require.Equal(t, []*diagnostic.Entry{unusable}, attempts[0].Diagnostics)
+			require.Equal(t, reason, attempts[0].UnusableReason)
+			require.Empty(t, attempts[1].UnusableReason)
 			require.Contains(t, model.Requests()[1].Messages[2].Content, unusable.String())
 		})
 
 		t.Run("counts an answer that does not conform to the schema as a failed attempt whose reason the next request sends", func(t *testing.T) {
 			notConforming := notConformingError(t, `{"name": "OrderPlaced"}`)
-			model := &scriptedModel{replies: []reply{
-				{response: llm.Response{Usage: llm.Usage{InputTokens: 40, OutputTokens: 9}}, err: notConforming},
-				{response: llm.Response{Text: `{"try": 2}`, Usage: llm.Usage{InputTokens: 50, OutputTokens: 7}}},
-			}}
+			model := llm.NewScripted(
+				llm.Reply{Response: llm.Response{Usage: llm.Usage{InputTokens: 40, OutputTokens: 9}}, Err: notConforming},
+				llm.Reply{Response: llm.Response{Text: `{"try": 2}`, Usage: llm.Usage{InputTokens: 50, OutputTokens: 7}}},
+			)
 
 			outcome, err := repair.Generate(context.Background(), model, newRequest(), 3,
 				repair.WithAssemble(assembleFrom(map[string]string{`{"try": 2}`: cleanSource})))
@@ -605,17 +591,38 @@ func TestGenerate(t *testing.T) {
 			require.True(t, outcome.Converged)
 			require.Equal(t, 2, outcome.Attempts)
 			require.Equal(t, llm.Usage{InputTokens: 90, OutputTokens: 16}, outcome.Usage)
-			require.Equal(t, llm.Message{Role: "assistant", Content: ""}, model.requests[1].Messages[1])
+			require.Equal(t, llm.Message{Role: "assistant", Content: ""}, model.Requests()[1].Messages[1])
 			reason := diagnostic.Entry{Filename: "generated.emod", Line: 1, Message: notConforming.Error(), Severity: diagnostic.Error}
-			require.Contains(t, model.requests[1].Messages[2].Content, reason.String())
+			require.Contains(t, model.Requests()[1].Messages[2].Content, reason.String())
+		})
+
+		t.Run("reports in its attempt the reason of an answer that does not conform", func(t *testing.T) {
+			notConforming := notConformingError(t, `{"name": "OrderPlaced"}`)
+			model := llm.NewScripted(
+				llm.Reply{Response: answer(`{"try": 1}`)},
+				llm.Reply{Err: notConforming},
+			)
+			var attempts []repair.Attempt
+
+			_, err := repair.Generate(context.Background(), model, newRequest(), 2,
+				repair.WithAssemble(assembleFrom(map[string]string{`{"try": 1}`: invalidSource})),
+				repair.WithProgress(func(attempt repair.Attempt) { attempts = append(attempts, attempt) }))
+			require.NoError(t, err)
+
+			require.Len(t, attempts, 2)
+			require.Empty(t, attempts[0].UnusableReason)
+			require.Equal(t, notConforming.Error(), attempts[1].UnusableReason)
+			require.Equal(t, []*diagnostic.Entry{
+				{Filename: "generated.emod", Line: 1, Message: notConforming.Error(), Severity: diagnostic.Error},
+			}, attempts[1].Diagnostics)
 		})
 
 		t.Run("reports the reason of the last answer that does not conform when no answer converges", func(t *testing.T) {
 			last := notConformingError(t, `{"name": "OrderPlaced"}`)
-			model := &scriptedModel{replies: []reply{
-				{err: notConformingError(t, "OrderPlaced")},
-				{err: last},
-			}}
+			model := llm.NewScripted(
+				llm.Reply{Err: notConformingError(t, "OrderPlaced")},
+				llm.Reply{Err: last},
+			)
 
 			outcome, err := repair.Generate(context.Background(), model, newRequest(), 2,
 				repair.WithAssemble(assembleFrom(map[string]string{})))

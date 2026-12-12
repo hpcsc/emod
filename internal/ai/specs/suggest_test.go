@@ -4,6 +4,7 @@ package specs_test
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"strconv"
 	"strings"
@@ -227,6 +228,16 @@ context "Reading Room" {
       command -> rejected: ClaimDesk -> OneReaderPerDesk
       command -> rejected: ReleaseDesk -> OneReleasePerSession
     FLOW
+
+    spec "seats a reader at a free desk" {
+      when = ClaimDesk({ memberId = "M-1042", deskId = "D-7" })
+      then = [DeskClaimed({ sessionId = "S-1", deskId = "D-7", memberId = "M-1042" })]
+    }
+
+    spec "ends a session" {
+      when = ReleaseDesk({ sessionId = "S-1" })
+      then = [DeskReleased({ sessionId = "S-1", releasedAt = "2026-12-04T10:00:00Z" })]
+    }
   }
 }
 `
@@ -248,12 +259,42 @@ const deskUseAnswer = `{"specs": [
   }
 ]}`
 
+const fieldlessRoom = `emod = 1
+
+model "Rooms" {
+}
+
+context "Rooms" {
+  mode = dcb
+
+  invariants {
+    OneClosePerRoom = "A room closes once"
+  }
+
+  slice "Close a Room" {
+    command "CloseRoom" {
+      decides_on {
+        events = [RoomOpened]
+      }
+    }
+
+    event "RoomClosed" {
+    }
+
+    flow = <<-FLOW
+      command -> event:    CloseRoom -> RoomClosed
+      command -> rejected: CloseRoom -> OneClosePerRoom
+    FLOW
+  }
+}
+`
+
 func answer(text string) llm.Response {
 	return llm.Response{Text: text, Usage: llm.Usage{InputTokens: 10, OutputTokens: 5}}
 }
 
-func request(source string, attempts int) specs.Request {
-	return specs.Request{Source: source, Filename: filename, MaxAttemptsPerSlice: attempts}
+func request(source string, maxAttempts int) specs.Request {
+	return specs.Request{Source: source, Filename: filename, MaxAttemptsPerSlice: maxAttempts}
 }
 
 func replaced(t *testing.T, text, old, new string) string {
@@ -517,24 +558,6 @@ func TestSuggest(t *testing.T) {
 			require.Contains(t, result.Source, `when  = BorrowCopy({ memberId = "M-1042", dueOn = "2026-12-04", renewals = 2, fee = 12.50, returned = true })`)
 		})
 
-		t.Run("a payload field that the element does not declare goes to the check, after the declared fields in the order of its name", func(t *testing.T) {
-			undeclared := replaced(t, workedExample,
-				`"when": {"name": "BorrowCopy", "payload": {"memberId": "M-1042", "copyId": "C-93204", "dueOn": "2026-12-04"}}`,
-				`"when": {"name": "BorrowCopy", "payload": {"zone": "Z", "memberId": "M-1042", "loanId": "L-1", "branch": "B", "desk": "D"}}`)
-			model := llm.NewFake(answer(undeclared))
-
-			result, err := specs.Suggest(context.Background(), model, llm.EffortMedium, request(test.SpecGapLibraryLending, 1))
-			require.NoError(t, err)
-
-			require.False(t, result.Slices[0].Converged)
-			require.Equal(t, []string{
-				`library.emod:53: payload field "branch" is not declared on command "BorrowCopy"`,
-				`library.emod:53: payload field "desk" is not declared on command "BorrowCopy"`,
-				`library.emod:53: payload field "loanId" is not declared on command "BorrowCopy"`,
-				`library.emod:53: payload field "zone" is not declared on command "BorrowCopy"`,
-			}, reportedLines(result.Slices[0].Diagnostics))
-		})
-
 		t.Run("a gap of a command with no rejection spec takes a spec that names any invariant of its scope", func(t *testing.T) {
 			oneSpec := `{"specs": [{"gap": 1, "name": "refuses a sixth copy to one member",
 				"given": [{"name": "CopyBorrowed", "payload": {"memberId": "M-1042", "copyId": null, "dueOn": null}}],
@@ -585,9 +608,9 @@ func TestSuggest(t *testing.T) {
 			require.Contains(t, result.Source, `spec "refuses a sixth copy to one member"`)
 		})
 
-		t.Run("a spec name with a double quote and a string with a line break converge, and the specs keep them", func(t *testing.T) {
+		t.Run("a spec name with a double quote and a string with a line break or a template sequence converge, and the specs keep them", func(t *testing.T) {
 			quoted := replaced(t, workedExample, `"name": "refuses a copy already on loan"`, `"name": "refuses a \"borrowed\" copy"`)
-			quoted = replaced(t, quoted, `"memberId": "M-2207"`, `"memberId": "M-22\n07"`)
+			quoted = replaced(t, quoted, `"memberId": "M-2207"`, `"memberId": "M-22\n07 ${x} %{y}"`)
 			model := llm.NewFake(answer(quoted))
 
 			result, err := specs.Suggest(context.Background(), model, llm.EffortMedium, request(test.SpecGapLibraryLending, 1))
@@ -595,7 +618,7 @@ func TestSuggest(t *testing.T) {
 
 			require.True(t, result.Slices[0].Converged)
 			require.Equal(t, `refuses a "borrowed" copy`, result.Slices[0].Specs[0].Name)
-			require.Equal(t, "M-22\n07", result.Slices[0].Specs[0].Given[0].Payload[0].Value)
+			require.Equal(t, "M-22\n07 ${x} %{y}", result.Slices[0].Specs[0].Given[0].Payload[0].Value)
 		})
 
 		t.Run("a slice with gaps of two commands takes each command and each event of either boundary, and converges with a spec for each", func(t *testing.T) {
@@ -621,16 +644,6 @@ func TestSuggest(t *testing.T) {
 			require.True(t, result.Slices[0].Converged)
 			require.Equal(t, 2, result.Slices[0].Attempts)
 			require.Contains(t, model.Requests()[1].Messages[2].Content, "not JSON")
-		})
-
-		t.Run("returns the error of a failed model call with the usage of the call", func(t *testing.T) {
-			unavailable := errors.New("the provider is unavailable")
-			model := llm.NewBroken().WithError(unavailable).WithUsage(llm.Usage{InputTokens: 40, OutputTokens: 9})
-
-			result, err := specs.Suggest(context.Background(), model, llm.EffortMedium, request(test.SpecGapLibraryLending, 3))
-
-			require.ErrorIs(t, err, unavailable)
-			require.Equal(t, llm.Usage{InputTokens: 40, OutputTokens: 9}, result.Usage)
 		})
 
 		t.Run("each slice with a gap gets its own request, and the source holds the specs of each slice", func(t *testing.T) {
@@ -673,18 +686,202 @@ func TestSuggest(t *testing.T) {
 			}
 		})
 
-		t.Run("the user turn names the slice, and numbers each gap from 1 with its command and its invariant", func(t *testing.T) {
-			model := llm.NewFake(answer(workedExample))
+	})
 
-			_, err := specs.Suggest(context.Background(), model, llm.EffortMedium, request(test.SpecGapLibraryLending, 3))
+	t.Run("slices", func(t *testing.T) {
+		t.Run("a model with gaps in two slices sends one request for each attempt of each slice, and no request holds the gaps of two slices", func(t *testing.T) {
+			model := llm.NewFake(answer(firstGapOnly), answer(workedExample), answer(reserveACopyAnswer))
+
+			result, err := specs.Suggest(context.Background(), model, llm.EffortMedium, request(withGapInReserveACopy(t), 3))
 			require.NoError(t, err)
 
-			require.Len(t, model.Requests()[0].Messages, 1)
-			require.Equal(t, "user", model.Requests()[0].Messages[0].Role)
-			turn := model.Requests()[0].Messages[0].Content
-			require.Contains(t, turn, "Borrow a Copy")
-			require.Regexp(t, `(?m)^Gap 1\b.*\bBorrowCopy\b.*\bOneLoanPerCopy\b`, turn)
-			require.Regexp(t, `(?m)^Gap 2\b.*\bBorrowCopy\b.*\bFiveLoansPerMember\b`, turn)
+			require.Len(t, model.Requests(), 3)
+			for _, sent := range model.Requests()[:2] {
+				require.Regexp(t, `(?m)^Gap \d+\b.*\bBorrowCopy\b`, sent.Messages[0].Content)
+				require.NotRegexp(t, `(?m)^Gap \d+\b.*\bReserveCopy\b`, sent.Messages[0].Content)
+			}
+			require.Regexp(t, `(?m)^Gap \d+\b.*\bReserveCopy\b`, model.Requests()[2].Messages[0].Content)
+			require.NotRegexp(t, `(?m)^Gap \d+\b.*\bBorrowCopy\b`, model.Requests()[2].Messages[0].Content)
+			require.Equal(t, []int{2, 1}, []int{result.Slices[0].Attempts, result.Slices[1].Attempts})
+		})
+
+		t.Run("the slices of the request limit the requests to those slices", func(t *testing.T) {
+			model := llm.NewFake(answer(reserveACopyAnswer))
+			limited := request(withGapInReserveACopy(t), 3)
+			limited.Slices = []string{"Reserve a Copy"}
+
+			result, err := specs.Suggest(context.Background(), model, llm.EffortMedium, limited)
+			require.NoError(t, err)
+
+			require.Len(t, model.Requests(), 1)
+			require.Regexp(t, `(?m)^Gap 1\b.*\bReserveCopy\b`, model.Requests()[0].Messages[0].Content)
+			require.Len(t, result.Slices, 1)
+			require.Equal(t, "Reserve a Copy", result.Slices[0].Name)
+		})
+
+		t.Run("a slice name that the model does not declare answers ErrUnknownSlice with the name, and sends no request", func(t *testing.T) {
+			model := llm.NewFake(answer(workedExample))
+			unknown := request(test.SpecGapLibraryLending, 3)
+			unknown.Slices = []string{"Borrow a Copy", "Return a Copy"}
+
+			_, err := specs.Suggest(context.Background(), model, llm.EffortMedium, unknown)
+
+			require.ErrorIs(t, err, specs.ErrUnknownSlice)
+			require.ErrorContains(t, err, "Return a Copy")
+			require.NotContains(t, err.Error(), "Borrow a Copy")
+			require.Empty(t, model.Requests())
+		})
+
+		t.Run("a source that does not parse answers an error that holds each of its parse diagnostics, and sends no request", func(t *testing.T) {
+			for _, tc := range []struct {
+				name        string
+				extra       string
+				diagnostics int
+			}{
+				{name: "one parse diagnostic", extra: "foobar {\n}\n", diagnostics: 1},
+				{name: "two parse diagnostics", extra: "foobar {\n}\n\nbazqux {\n}\n", diagnostics: 2},
+			} {
+				t.Run(tc.name, func(t *testing.T) {
+					source := test.SpecGapLibraryLending + tc.extra
+					_, parseDiagnostics := oracle.Parse(source, filename)
+					require.Len(t, parseDiagnostics, tc.diagnostics)
+					model := llm.NewFake(answer(workedExample))
+
+					_, err := specs.Suggest(context.Background(), model, llm.EffortMedium, request(source, 3))
+
+					require.Error(t, err)
+					for _, entry := range parseDiagnostics {
+						require.ErrorContains(t, err, entry.String())
+					}
+					require.Empty(t, model.Requests())
+				})
+			}
+		})
+
+		t.Run("a model with no gap, or slices of the request with no gap, make no request and a result with no slice", func(t *testing.T) {
+			noGap := request(test.BillingPayments, 3)
+			gaplessSlice := request(withMembership(t), 3)
+			gaplessSlice.Slices = []string{"Issue a Card"}
+
+			for _, sent := range []specs.Request{noGap, gaplessSlice} {
+				model := llm.NewFake(answer(workedExample))
+
+				result, err := specs.Suggest(context.Background(), model, llm.EffortMedium, sent)
+				require.NoError(t, err)
+
+				require.Empty(t, model.Requests())
+				require.Empty(t, result.Slices)
+				require.Empty(t, result.Source)
+			}
+		})
+
+		t.Run("a slice that does not converge keeps the relabelled diagnostics of its last attempt, and the source holds the specs of the slice that converges", func(t *testing.T) {
+			model := llm.NewFake(
+				llm.Response{Text: firstGapOnly, Usage: llm.Usage{InputTokens: 100, OutputTokens: 20}},
+				llm.Response{Text: reserveACopyAnswer, Usage: llm.Usage{InputTokens: 50, OutputTokens: 7}},
+			)
+
+			result, err := specs.Suggest(context.Background(), model, llm.EffortMedium, request(withGapInReserveACopy(t), 1))
+			require.NoError(t, err)
+
+			require.False(t, result.Slices[0].Converged)
+			require.Empty(t, result.Slices[0].Specs)
+			require.Equal(t, []string{
+				`library.emod:43: [flow/rejection-without-spec] command "BorrowCopy" can be rejected by invariant "FiveLoansPerMember", but no spec on this slice exercises that rejection`,
+			}, reportedLines(result.Slices[0].Diagnostics))
+			require.True(t, result.Slices[1].Converged)
+			require.Contains(t, result.Source, `spec "refuses a reservation to a member who holds five copies"`)
+			require.NotContains(t, result.Source, `spec "refuses a copy already on loan"`)
+			require.Equal(t, llm.Usage{InputTokens: 150, OutputTokens: 27}, result.Usage)
+		})
+
+		t.Run("a model call that fails stops Suggest with its error and the usage of each earlier call and of the failed one", func(t *testing.T) {
+			unavailable := errors.New("the provider is unavailable")
+			model := llm.NewFake(llm.Response{Text: workedExample, Usage: llm.Usage{InputTokens: 100, OutputTokens: 20}}).
+				WithError(unavailable).
+				WithUsage(llm.Usage{InputTokens: 40, OutputTokens: 9})
+
+			result, err := specs.Suggest(context.Background(), model, llm.EffortMedium, request(withGapInReserveACopy(t), 3))
+
+			require.ErrorIs(t, err, unavailable)
+			require.ErrorContains(t, err, `"Reserve a Copy"`)
+			require.Equal(t, llm.Usage{InputTokens: 140, OutputTokens: 29}, result.Usage)
+		})
+
+		t.Run("an attempt bound below 1 answers an error and sends no request", func(t *testing.T) {
+			for _, bound := range []int{0, -1} {
+				for _, source := range []string{test.SpecGapLibraryLending, test.BillingPayments} {
+					model := llm.NewFake(answer(workedExample))
+
+					_, err := specs.Suggest(context.Background(), model, llm.EffortMedium, request(source, bound))
+
+					require.ErrorContains(t, err, strconv.Itoa(bound))
+					require.Empty(t, model.Requests())
+				}
+			}
+		})
+	})
+
+	t.Run("progress", func(t *testing.T) {
+		attemptsOf := func(t *testing.T, model llm.Model, source string) []specs.Attempt {
+			t.Helper()
+			var attempts []specs.Attempt
+
+			_, err := specs.Suggest(context.Background(), model, llm.EffortMedium, request(source, 3),
+				specs.WithProgress(func(attempt specs.Attempt) { attempts = append(attempts, attempt) }))
+			require.NoError(t, err)
+
+			return attempts
+		}
+
+		t.Run("an answer that closes both gaps reports the slice, its gaps, the attempt and its bound, 2 closed and no added diagnostic", func(t *testing.T) {
+			attempts := attemptsOf(t, llm.NewFake(answer(workedExample)), test.SpecGapLibraryLending)
+
+			require.Equal(t, []specs.Attempt{{Slice: "Borrow a Copy", GapCount: 2, Number: 1, MaxAttempts: 3, Closed: 2}}, attempts)
+		})
+
+		t.Run("an answer that closes one gap and adds a warning reports 1 closed and the warning, without the finding of the open gap", func(t *testing.T) {
+			outside := `{"specs": [{"gap": 1, "name": "refuses a desk that another reader holds",
+				"given": [{"name": "DeskClaimed", "payload": {"sessionId": "S-1", "deskId": "D-8", "memberId": "M-2207"}}],
+				"when": {"name": "ClaimDesk", "payload": {"memberId": "M-1042", "deskId": "D-7"}},
+				"then": {"rejected": "OneReaderPerDesk"}}]}`
+
+			attempts := attemptsOf(t, llm.NewFake(answer(outside), answer(deskUseAnswer)), deskUse)
+
+			require.Len(t, attempts, 2)
+			require.Equal(t, 1, attempts[0].Closed)
+			require.Equal(t, []string{
+				`library.emod:79: [spec/given-outside-boundary] given event "DeskClaimed" states deskId "D-8" while command "ClaimDesk"'s when payload states deskId "D-7", so tag "desk" excludes it from the query`,
+			}, reportedLines(attempts[0].Added))
+			require.Empty(t, attempts[0].UnusableReason)
+			require.Equal(t, 2, attempts[1].Closed)
+		})
+
+		t.Run("an unusable answer reports its reason and 0 closed", func(t *testing.T) {
+			attempts := attemptsOf(t, llm.NewFake(answer("I cannot write these specs."), answer(workedExample)), test.SpecGapLibraryLending)
+
+			require.Contains(t, attempts[0].UnusableReason, "not JSON")
+			require.Equal(t, 0, attempts[0].Closed)
+			require.Empty(t, attempts[0].Added)
+			require.Empty(t, attempts[1].UnusableReason)
+		})
+
+		t.Run("an answer that does not conform to the schema reports its reason and 0 closed, also after a checked attempt", func(t *testing.T) {
+			output, err := schema.Parse(json.RawMessage(`{"type": "object", "required": ["specs"]}`))
+			require.NoError(t, err)
+			notConforming := output.Check(`{}`)
+			require.ErrorIs(t, notConforming, schema.ErrNotConforming)
+
+			attempts := attemptsOf(t, llm.NewFake(answer(firstGapOnly)).WithError(notConforming), test.SpecGapLibraryLending)
+
+			require.Len(t, attempts, 3)
+			require.Equal(t, 1, attempts[0].Closed)
+			require.Empty(t, attempts[0].UnusableReason)
+			for _, attempt := range attempts[1:] {
+				require.Equal(t, notConforming.Error(), attempt.UnusableReason)
+				require.Equal(t, 0, attempt.Closed)
+				require.Empty(t, attempt.Added)
+			}
 		})
 	})
 
@@ -705,8 +902,16 @@ func TestSuggest(t *testing.T) {
 			}
 		})
 
-		t.Run("the user turn holds each gap with its number, its command, its invariant and its statement, and each of its findings", func(t *testing.T) {
-			turn := userTurnOf(t, test.SpecGapLibraryLending)
+		t.Run("the user turn is the one message of the request, and holds each gap with its number, its command, its invariant and its statement, and each of its findings", func(t *testing.T) {
+			model := llm.NewFake(answer(workedExample))
+
+			_, err := specs.Suggest(context.Background(), model, llm.EffortMedium, request(test.SpecGapLibraryLending, 3))
+			require.NoError(t, err)
+
+			require.Len(t, model.Requests()[0].Messages, 1)
+			require.Equal(t, "user", model.Requests()[0].Messages[0].Role)
+			turn := model.Requests()[0].Messages[0].Content
+			require.Contains(t, turn, "Borrow a Copy")
 
 			require.Regexp(t, `(?m)^Gap 1\b.*\bBorrowCopy\b.*\bOneLoanPerCopy\b`, turn)
 			require.Regexp(t, `(?m)^Gap 2\b.*\bBorrowCopy\b.*\bFiveLoansPerMember\b`, turn)
@@ -835,6 +1040,7 @@ func TestSuggest(t *testing.T) {
 		for _, tc := range []struct {
 			name     string
 			source   func(t *testing.T) string
+			answer   string
 			old, new string
 			reason   string
 		}{
@@ -888,6 +1094,20 @@ func TestSuggest(t *testing.T) {
 				reason: `"refuses a copy already on loan".*\bmemberId\b.*\bCopyBorrowed\b`,
 			},
 			{
+				name:   "an object in the payload of when",
+				old:    `"dueOn": "2026-12-04"}}`,
+				new:    `"dueOn": {"day": 4}}}`,
+				reason: `"refuses a copy already on loan".*\bdueOn\b.*\bBorrowCopy\b`,
+			},
+			{
+				name:   "a given event of the boundary of another gap of the slice",
+				source: func(*testing.T) string { return deskUse },
+				answer: deskUseAnswer,
+				old:    `"given": [{"name": "DeskClaimed", "payload": {"sessionId": "S-1", "deskId": "D-7", "memberId": "M-2207"}}]`,
+				new:    `"given": [{"name": "DeskReleased", "payload": {"sessionId": "S-1", "releasedAt": null}}]`,
+				reason: `"refuses a desk that another reader holds".*\bDeskReleased\b`,
+			},
+			{
 				name:   "a payload value that is a list",
 				old:    `"memberId": "M-2207"`,
 				new:    `"memberId": ["M-2207"]`,
@@ -895,12 +1115,15 @@ func TestSuggest(t *testing.T) {
 			},
 		} {
 			t.Run("an answer with "+tc.name+" is unusable, with a reason that names the spec and the element, and a valid next answer converges", func(t *testing.T) {
-				source := test.SpecGapLibraryLending
+				source, valid := test.SpecGapLibraryLending, workedExample
 				if tc.source != nil {
 					source = tc.source(t)
 				}
-				unusable := replaced(t, workedExample, tc.old, tc.new)
-				model := llm.NewFake(answer(unusable), answer(workedExample))
+				if tc.answer != "" {
+					valid = tc.answer
+				}
+				unusable := replaced(t, valid, tc.old, tc.new)
+				model := llm.NewFake(answer(unusable), answer(valid))
 
 				result, err := specs.Suggest(context.Background(), model, llm.EffortMedium, request(source, 3))
 				require.NoError(t, err)
@@ -912,6 +1135,27 @@ func TestSuggest(t *testing.T) {
 				require.Regexp(t, `(?m)^generated\.emod:1: .*`+tc.reason, messages[2].Content)
 			})
 		}
+
+	})
+
+	t.Run("checked answer", func(t *testing.T) {
+		t.Run("a payload field that the element does not declare goes to the check, after the declared fields in the order of its name", func(t *testing.T) {
+			undeclared := replaced(t, workedExample,
+				`"when": {"name": "BorrowCopy", "payload": {"memberId": "M-1042", "copyId": "C-93204", "dueOn": "2026-12-04"}}`,
+				`"when": {"name": "BorrowCopy", "payload": {"zone": "Z", "memberId": "M-1042", "loanId": "L-1", "branch": "B", "desk": "D"}}`)
+			model := llm.NewFake(answer(undeclared))
+
+			result, err := specs.Suggest(context.Background(), model, llm.EffortMedium, request(test.SpecGapLibraryLending, 1))
+			require.NoError(t, err)
+
+			require.False(t, result.Slices[0].Converged)
+			require.Equal(t, []string{
+				`library.emod:53: payload field "branch" is not declared on command "BorrowCopy"`,
+				`library.emod:53: payload field "desk" is not declared on command "BorrowCopy"`,
+				`library.emod:53: payload field "loanId" is not declared on command "BorrowCopy"`,
+				`library.emod:53: payload field "zone" is not declared on command "BorrowCopy"`,
+			}, reportedLines(result.Slices[0].Diagnostics))
+		})
 
 		t.Run("a field that the element does not declare and a literal that its type does not allow go to the check, which sends their diagnostics", func(t *testing.T) {
 			for _, tc := range []struct {
@@ -1072,6 +1316,56 @@ func TestSuggest(t *testing.T) {
 			walk(schemaSent(t, test.SpecGapLibraryLending).Document())
 
 			require.Equal(t, 11, objects)
+		})
+
+		t.Run("an element with no fields takes an empty payload, and a gap with no event in its boundary takes an empty given", func(t *testing.T) {
+			output := schemaSent(t, fieldlessRoom)
+			var walk func(node any)
+			walk = func(node any) {
+				switch value := node.(type) {
+				case map[string]any:
+					if required, found := value["required"]; found {
+						require.IsType(t, []any{}, required)
+					}
+					if anyOf, found := value["anyOf"]; found {
+						require.NotEmpty(t, anyOf)
+					}
+					for _, child := range value {
+						walk(child)
+					}
+				case []any:
+					for _, child := range value {
+						walk(child)
+					}
+				}
+			}
+			walk(output.Document())
+
+			closeRoom := `{"specs": [{"gap": 1, "name": "refuses a room that is closed", "given": [],
+				"when": {"name": "CloseRoom", "payload": {}}, "then": {"rejected": "OneClosePerRoom"}}]}`
+			require.NoError(t, output.Check(closeRoom))
+			require.Error(t, output.Check(replaced(t, closeRoom, `"given": []`, `"given": [{"name": "RoomClosed", "payload": {}}]`)))
+		})
+
+		t.Run("a gap with one event in its boundary takes that event in given", func(t *testing.T) {
+			claimDesk := `{"specs": [{"gap": 1, "name": "refuses a desk that another reader holds",
+				"given": [{"name": "DeskClaimed", "payload": {"sessionId": "S-1", "deskId": "D-7", "memberId": "M-2207"}}],
+				"when": {"name": "ClaimDesk", "payload": {"memberId": "M-1042", "deskId": "D-7"}},
+				"then": {"rejected": "OneReaderPerDesk"}}]}`
+
+			require.NoError(t, schemaSent(t, readingRoom).Check(claimDesk))
+		})
+
+		t.Run("the schema of a slice is the same text on each run", func(t *testing.T) {
+			var sent []string
+			for range 3 {
+				model := llm.NewFake(answer(workedExample))
+				_, err := specs.Suggest(context.Background(), model, llm.EffortMedium, request(test.SpecGapLibraryLending, 1))
+				require.NoError(t, err)
+				sent = append(sent, string(model.Requests()[0].Schema))
+			}
+
+			require.Equal(t, []string{sent[0], sent[0], sent[0]}, sent)
 		})
 
 		t.Run("each field takes a literal of its declared type or null", func(t *testing.T) {

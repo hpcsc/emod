@@ -97,6 +97,17 @@ func (s sliceGaps) findings() []*diagnostic.Entry {
 	return findings
 }
 
+func (s sliceGaps) closed(failing []*diagnostic.Entry) int {
+	var closed int
+	for _, gap := range s.numbered {
+		if len(diagnostic.Removed(gap.Findings, failing)) == len(gap.Findings) {
+			closed++
+		}
+	}
+
+	return closed
+}
+
 func uniqueByName[T any](items []T, name func(T) string) []T {
 	seen := make(map[string]bool, len(items))
 	var unique []T

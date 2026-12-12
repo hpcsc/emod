@@ -142,7 +142,7 @@
     },
     {
       "n": 6,
-      "done": false,
+      "done": true,
       "title": "Suggest specs for every slice with a gap, keeping the specs of each slice that converges",
       "language": "Go",
       "testable": true,

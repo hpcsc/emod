@@ -69,11 +69,15 @@ How this change reads the criteria, where the story does not settle them:
   and requires each property that it lists, and the schema holds no length or numeric bound, as the Anthropic
   structured output and the OpenAI strict mode need.
 - **What the render refuses, and what the check reports.** The schema is per slice, so the render checks what
-  depends on the gap: one spec for each gap, the command of the gap in `when`, an invariant of the gap in
-  `rejected`, each `given` event in the boundary of the gap, and names and strings that emod can write (no
-  empty name, no double quote, no line break). The fields and the literals of a payload go to the check: the
-  validator reports a field that the element does not declare and a literal that the type does not allow, and
-  `spec/given-outside-boundary` reports a tagged field that differs, so the next attempt sends those diagnostics.
+  depends on the gap: a gap number that the slice has, at most one spec for each gap, the command of the gap
+  in `when`, an invariant of the gap in `rejected`, each `given` event in the boundary of the gap, a spec name
+  that is not empty, and a payload value that is a string, a number, a boolean or null. A gap that the answer
+  gives no spec goes to the check, which reports the finding of the open gap, so the number of gaps that an
+  attempt closes keeps its meaning. A name or a string with a double quote or a line break is written with
+  the escapes of HCL, which the parser reads back unchanged. The fields and the literals of a payload go to
+  the check: the validator reports a field that the element does not declare and a literal that the type does
+  not allow, and `spec/given-outside-boundary` reports a tagged field that differs, so the next attempt sends
+  those diagnostics.
 - **The render.** A payload states its fields in the order that the element declares them. A number keeps the
   digits that the answer writes (`tasks/learnings.md:586-590`); null leaves the field out. Each spec goes to the
   end of its slice, where `emod fmt` writes specs.
@@ -319,15 +323,16 @@ schema.
 
 ### Task 4: Refuse an answer that names an element outside its gap
 
-**Behavior:** `answer.specsFor` refuses an answer, before the check, that gives a gap no spec or two specs, names a gap
-that the slice does not have, names in `when` a command other than the command of its gap, names in `rejected`
-an invariant that its gap does not hold, names in `given` an event outside the boundary of its gap, or holds a
-spec name or a string that emod cannot write: empty, or with a double quote or a line break. The reason names
-the spec and the element. The fields and the literals of a payload go to the check, and its diagnostics go back
-to the language model.
+**Behavior:** `answer.specsFor` refuses an answer, before the check, that gives a gap two specs, names a gap that the
+slice does not have, names in `when` a command other than the command of its gap, names in `rejected` an
+invariant that its gap does not hold, names in `given` an event outside the boundary of its gap, holds a spec
+with no name, or holds a payload value that is an object or a list. The reason names the spec and the element.
+A gap that the answer gives no spec goes to the check, which reports the finding of the open gap. A spec name or
+a string with a double quote or a line break is written with the escapes of HCL. The fields and the literals of
+a payload go to the check, and its diagnostics go back to the language model.
 
 **Acceptance Criteria:**
-- [ ] Each case of refusal fails its attempt with the reason, which names the spec and the element; the next
+- [x] Each case of refusal fails its attempt with the reason, which names the spec and the element; the next
   request holds the reason, and a valid next answer converges at attempt 2.
 - [x] A `given` event that the model declares in another aggregate is refused as outside the boundary.
 - [x] A payload field that the element does not declare, and a literal that the declared type does not allow
@@ -426,22 +431,22 @@ diagnostics that it adds, or the reason of a refused answer. A failed call stops
 the usage so far.
 
 **Acceptance Criteria:**
-- [ ] A model with gaps in two slices sends one request for each attempt of each slice, and no request holds the
+- [x] A model with gaps in two slices sends one request for each attempt of each slice, and no request holds the
   gaps of two slices.
-- [ ] `Request.Slices` with one of the two names sends requests for that slice only; a name that the model does not
+- [x] `Request.Slices` with one of the two names sends requests for that slice only; a name that the model does not
   declare answers an error that `errors.Is` `specs.ErrUnknownSlice` and names the slice, with no request.
-- [ ] A source that does not parse answers an error that holds each of its parse diagnostics, with no request.
-- [ ] A model with no gap, or `Request.Slices` that names only slices with no gap, makes no request and answers a
+- [x] A source that does not parse answers an error that holds each of its parse diagnostics, with no request.
+- [x] A model with no gap, or `Request.Slices` that names only slices with no gap, makes no request and answers a
   result with no slice.
-- [ ] When the first slice does not converge and the second converges, `Result.Source` holds the specs of the
+- [x] When the first slice does not converge and the second converges, `Result.Source` holds the specs of the
   second only, the first keeps the diagnostics of its last attempt relabelled with `Request.Filename`, and
   `Result.Usage` sums every call.
-- [ ] `WithProgress` reports, for an answer that closes two gaps and adds nothing, the slice, 2 gaps, attempt 1 of
+- [x] `WithProgress` reports, for an answer that closes two gaps and adds nothing, the slice, 2 gaps, attempt 1 of
   3, 2 closed and no added diagnostic; for an answer that closes one gap and adds a warning, 1 closed and that
   warning as added, without the finding of the open gap; for a refused answer, the reason and 0 closed.
-- [ ] A model call that fails stops `Suggest` with its error and the usage of each earlier call and of the failed
+- [x] A model call that fails stops `Suggest` with its error and the usage of each earlier call and of the failed
   one.
-- [ ] `Request.MaxAttemptsPerSlice` below 1 answers an error with no request.
+- [x] `Request.MaxAttemptsPerSlice` below 1 answers an error with no request.
 
 **Affected Files/Modules:**
 - `internal/ai/specs/suggest.go` — the slices of the request, the result of each slice, `WithProgress` and

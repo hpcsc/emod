@@ -30,10 +30,11 @@ func (o Outcome) Notes() string {
 }
 
 type Attempt struct {
-	Number      int
-	MaxAttempts int
-	Diagnostics []*diagnostic.Entry
-	Usage       llm.Usage
+	Number         int
+	MaxAttempts    int
+	Diagnostics    []*diagnostic.Entry
+	Usage          llm.Usage
+	UnusableReason string
 }
 
 type Option func(*options)
@@ -96,12 +97,19 @@ func Generate(ctx context.Context, model llm.Model, request llm.GenerateRequest,
 
 		outcome.Attempts++
 		outcome.answer = response.Text
-		if err != nil {
-			outcome.Source, outcome.Diagnostics = "", unusable(err)
-		} else {
-			outcome.Source, outcome.Diagnostics = settings.checkAnswer(response.Text)
+		unusableErr := err
+		if err == nil {
+			outcome.Source, unusableErr = settings.assembled(response.Text)
 		}
-		settings.progress(Attempt{Number: outcome.Attempts, MaxAttempts: maxAttempts, Diagnostics: outcome.Diagnostics, Usage: response.Usage})
+		attempt := Attempt{Number: outcome.Attempts, MaxAttempts: maxAttempts, Usage: response.Usage}
+		if unusableErr != nil {
+			attempt.UnusableReason = unusableErr.Error()
+			outcome.Source, outcome.Diagnostics = "", unusable(attempt.UnusableReason)
+		} else {
+			outcome.Diagnostics = settings.failing(check(outcome.Source))
+		}
+		attempt.Diagnostics = outcome.Diagnostics
+		settings.progress(attempt)
 		if len(outcome.Diagnostics) == 0 {
 			outcome.Converged = true
 			return outcome, nil
@@ -116,28 +124,23 @@ func Generate(ctx context.Context, model llm.Model, request llm.GenerateRequest,
 	return outcome, nil
 }
 
-func (o options) checkAnswer(answer string) (source string, failing []*diagnostic.Entry) {
+func (o options) assembled(answer string) (string, error) {
 	if o.assemble == nil {
-		source = sourceOf(answer)
-		return source, o.failing(check(source))
+		return sourceOf(answer), nil
 	}
 
-	source, err := o.assemble(answer)
-	if err != nil {
-		return "", unusable(err)
-	}
-	return source, o.failing(check(source))
+	return o.assemble(answer)
 }
 
 func (o options) retries(modelErr error) bool {
 	return o.assemble != nil && errors.Is(modelErr, schema.ErrNotConforming)
 }
 
-func unusable(reason error) []*diagnostic.Entry {
+func unusable(reason string) []*diagnostic.Entry {
 	return []*diagnostic.Entry{{
 		Filename: sourceFilename,
 		Line:     1,
-		Message:  reason.Error(),
+		Message:  reason,
 		Severity: diagnostic.Error,
 	}}
 }
