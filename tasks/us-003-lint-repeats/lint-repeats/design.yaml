@@ -1,0 +1,46 @@
+design: planned
+# Time: nothing waits and nothing reads the clock. The drop is a calculation over the findings of the answer
+# and the lint findings of the parsed model, so the design names no clock.
+# The story adds no type and no exported name. review.Review keeps its signature, and Report and Finding keep
+# their fields; the drop is a rule that the findings of a report obey.
+types:
+  - name: Report
+    package: internal/ai/review   # review.go
+    change: changed
+    does: holds the findings of one review of a model, with the tokens of the model call
+    owns:
+      - no finding of ai/weak-naming or ai/hollow-event is at the position of a lint finding of state-obsession, property-sourcing, command-in-disguise, command-past-tense or view-naming
+      - no finding of ai/command-overloaded is at the position of a lint finding of left-chair
+      - a finding stays at the position of a lint finding of a rule that does not relate to its own rule, and at a position where lint reports nothing
+      - the drop of a repeat is the last filter of the findings; each other check and filter reads the findings before it, so a filter that counts what it drops counts the same findings whether lint reports a related rule or not
+      - an answer whose every finding repeats a lint finding gives an empty list of findings, not a missing one
+    fields: [Findings, Usage]
+functions:
+  - review.Review(ctx context.Context, model llm.Model, source string, filename string) (review.Report, error)   # internal/ai/review/review.go; changed in its last statement only; the findings of the report are those that withoutLintRepeats keeps
+# Unexported, in the new file repeats.go:
+#   relatedLintRules, one list of lint rule names for each review rule ID that has a related lint rule:
+#     ai/weak-naming and ai/hollow-event to state-obsession, property-sourcing, command-in-disguise,
+#     command-past-tense and view-naming; ai/command-overloaded to left-chair. The relations are those of
+#     "Precision controls" in docs/proposals/ai/02-semantic-model-review.md, fixed in code; no caller changes them.
+#   withoutLintRepeats(findings []Finding, model *ast.Model) []Finding, the findings at whose line and column
+#     linter.Lint reports no rule related to their rule ID. It runs linter.Lint on the parsed model, which gives the
+#     lint findings that the user turn lists, so review.go changes in one statement and imports nothing new.
+#     A function and not a method of Report or Finding, because a method lives in the file that declares its type
+#     (clerk lint, rule type-methods-split).
+words:
+  - concept: a finding of the review on the element where lint already reports the same problem by a related rule
+    word: repeat   # the verb of the story: a finding that repeats a lint finding
+    not: [duplicate, overlap, double]   # duplicate is the word of the validator for an event that binds a wire type twice (duplicateWireTypeDiagnostics)
+  - concept: a lint rule that reports the same problem as a review rule, by a name, a count or the structure
+    word: related lint rule
+    not: [equivalent rule, mapped rule, twin]
+  - concept: a diagnostic that a lint rule reports
+    word: lint finding
+    not: [lint diagnostic, lint error, warning]
+  - concept: the line and the column of the name of a declaration, where lint reports a finding on an element and where the review places a finding
+    word: position
+    not: [location, anchor, span]
+dependencies:
+  - internal/ai/review -> internal/linter
+  - internal/ai/review -> internal/diagnostic
+  - internal/ai/review -> internal/ast

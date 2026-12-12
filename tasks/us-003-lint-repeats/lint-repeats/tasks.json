@@ -1,0 +1,57 @@
+{
+  "story": "The review leaves out a finding that repeats a lint finding of a related rule on the same element",
+  "story_id": "semantic-model-review/US-003",
+  "tasks_file": "tasks/us-003-lint-repeats/lint-repeats/tasks.md",
+  "tasks": [
+    {
+      "n": 1,
+      "done": false,
+      "title": "Drop a weak-naming or hollow-event finding on an element that a name rule of lint reports",
+      "language": "Go",
+      "testable": true,
+      "certainty": "medium",
+      "blast_radius": "low",
+      "patterns_to_follow": [
+        "internal/ai/review/review.go:52-63",
+        "internal/ai/review/review.go:132-155",
+        "internal/ai/review/review.go:112-118",
+        "internal/ai/review/prompt.go:17-32",
+        "internal/ai/review/element.go:15-27",
+        "internal/linter/linter.go:517-599",
+        "internal/ai/review/review_test.go:101-109",
+        "internal/ai/review/review_test.go:413-426",
+        "internal/ai/review/review_test.go:641-655",
+        "tasks/learnings.md:106-110",
+        "tasks/learnings.md:2175-2180"
+      ],
+      "depends_on": [],
+      "affected_files": [
+        "internal/ai/review/repeats.go",
+        "internal/ai/review/review.go",
+        "internal/ai/review/review_test.go",
+        "internal/ai/review/testdata/orders.emod"
+      ]
+    },
+    {
+      "n": 2,
+      "done": false,
+      "title": "Drop an overloaded-command finding on a command that lint reports as left-chair",
+      "language": "Go",
+      "testable": true,
+      "certainty": "high",
+      "blast_radius": "low",
+      "patterns_to_follow": [
+        "task:1",
+        "internal/linter/linter.go:684-689"
+      ],
+      "depends_on": [
+        1
+      ],
+      "affected_files": [
+        "internal/ai/review/repeats.go",
+        "internal/ai/review/review_test.go"
+      ]
+    }
+  ],
+  "design_file": "tasks/us-003-lint-repeats/lint-repeats/design.yaml"
+}
