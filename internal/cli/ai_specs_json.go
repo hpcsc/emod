@@ -151,8 +151,8 @@ type setupDocument struct {
 	Setup      string `json:"setup"`
 }
 
-func printSpecsDocument(document any) error {
+func printJSON(value any) error {
 	encoder := json.NewEncoder(os.Stdout)
 	encoder.SetEscapeHTML(false)
-	return encoder.Encode(document)
+	return encoder.Encode(value)
 }

@@ -51,7 +51,7 @@ func RunAISpecs(ctx context.Context, path string, slices []string, attempts int,
 	cfg, err := loadConfig()
 	if errors.Is(err, config.ErrNotConfigured) {
 		if asJSON {
-			return printSpecsDocument(setupDocument{Setup: aiSetup})
+			return printJSON(setupDocument{Setup: aiSetup})
 		}
 		fmt.Println(aiSetup)
 		return nil
@@ -133,7 +133,7 @@ func RunAISpecs(ctx context.Context, path string, slices []string, attempts int,
 		if err != nil {
 			document.Error = err.Error()
 		}
-		if printErr := printSpecsDocument(document); printErr != nil {
+		if printErr := printJSON(document); printErr != nil {
 			return printErr
 		}
 	} else {
