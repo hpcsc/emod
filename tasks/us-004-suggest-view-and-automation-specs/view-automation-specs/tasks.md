@@ -179,32 +179,32 @@ on a context, each, resolved in the context of the slice first. A slice that hol
 leaves of `TestGaps` about the rejection gaps read only the rejection kinds.
 
 **Acceptance Criteria:**
-- [ ] For `test.SlicePatternLibraryLending`, `Gaps` answers exactly one gap: kind `specs.ViewWithoutSpec`, slice
+- [x] For `test.SlicePatternLibraryLending`, `Gaps` answers exactly one gap: kind `specs.ViewWithoutSpec`, slice
   "Desk Occupancy", view `DeskOccupancyView`, no command, no invariant, no finding, and the boundary `DeskClaimed`;
   the leaf compares one record of the whole gap list with values written in the test.
-- [ ] With the specs of "Review Member Loans" removed from that model, its view gap holds the slice, the context
+- [x] With the specs of "Review Member Loans" removed from that model, its view gap holds the slice, the context
   "Lending" and the aggregate "Loan" (the same pointers as the model), and the boundary `CopyBorrowed`,
   `CopyReturned`.
-- [ ] A view of an aggregate slice that subscribes an event that another aggregate declares, beside events of its
+- [x] A view of an aggregate slice that subscribes an event that another aggregate declares, beside events of its
   own aggregate, has only the events of its own aggregate in its boundary.
-- [ ] A view on a context slice that subscribes an event that only another context declares has that event in its
+- [x] A view on a context slice that subscribes an event that only another context declares has that event in its
   boundary; when its own context declares an event with the same name too, the boundary holds the event of its own
   context. A subscribed name that no event declares adds nothing, and a name that `subscribes` repeats is in the
   boundary once.
-- [ ] A slice that declares two views and no spec gets a gap for each, in declaration order; a slice with a
+- [x] A slice that declares two views and no spec gets a gap for each, in declaration order; a slice with a
   rejection entry with no spec and a view, and no spec, gets the rejection entry gap first and the view gap after
   it. The models of these leaves have a spec for each command that they declare, so that no gap of a command joins
   the gaps that the leaf names.
-- [ ] A slice that holds a spec gets no view gap, whatever the outcome of the spec: a view slice with a view spec,
+- [x] A slice that holds a spec gets no view gap, whatever the outcome of the spec: a view slice with a view spec,
   and a slice with a view and only a command spec.
-- [ ] For each view gap of `test.SlicePatternLibraryLending` with no spec (`test.WithoutSpecs`), a spec added to the
+- [x] For each view gap of `test.SlicePatternLibraryLending` with no spec (`test.WithoutSpecs`), a spec added to the
   slice of the gap whose `given` names each event of its boundary and whose `then` names its view adds no finding of
   `spec/given-outside-boundary` to `oracle.Check`.
-- [ ] Each leaf of the groups "rejection entries", "invariants", "commands", "boundary" and "outcomes" of `TestGaps`
+- [x] Each leaf of the groups "rejection entries", "invariants", "commands", "boundary" and "outcomes" of `TestGaps`
   keeps its expected values. A leaf whose model declares a view slice with no spec reads only the kinds that it is
   about, through the filter `rejectionGaps` of the test or the kind filter of its group, and `recordsOf` takes a gap
   with no command.
-- [ ] `specs.ViewWithoutSpec.ThenForm()` is `specs.ViewForm`.
+- [x] `specs.ViewWithoutSpec.ThenForm()` is `specs.ViewForm`.
 
 **Affected Files/Modules:**
 - `internal/specs/gaps.go` — the kind `ViewWithoutSpec`, the form `ViewForm` and its case in `Kind.ThenForm`, the

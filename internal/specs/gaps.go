@@ -13,10 +13,12 @@ type ThenForm string
 const (
 	RejectedForm ThenForm = "rejected"
 	EventsForm   ThenForm = "events"
+	ViewForm     ThenForm = "view"
 )
 
 // Kind names what a gap lacks, after the rule whose finding the gap carries
-// first.
+// first, or after the element whose spec the slice lacks when no rule reports
+// the gap.
 type Kind string
 
 const (
@@ -24,6 +26,7 @@ const (
 	InvariantNeverExercised Kind = "invariant-never-exercised"
 	NoRejectionPath         Kind = "no-rejection-path"
 	OutcomeWithoutSpec      Kind = "outcome-without-spec"
+	ViewWithoutSpec         Kind = "view-without-spec"
 )
 
 func (k Kind) ThenForm() ThenForm {
@@ -32,6 +35,8 @@ func (k Kind) ThenForm() ThenForm {
 		return RejectedForm
 	case OutcomeWithoutSpec:
 		return EventsForm
+	case ViewWithoutSpec:
+		return ViewForm
 	}
 
 	return ""
@@ -41,7 +46,9 @@ func (k Kind) ThenForm() ThenForm {
 // closes it: its given can name each of Boundary, its when names Command, and
 // Findings are the lint findings that it closes, its own first. The then of a
 // rejection gap can name each of Invariants; the then of an outcome gap is a
-// list of events that holds Event and names only OutcomeEvents.
+// list of events that holds Event and names only OutcomeEvents. The spec of a
+// view gap has no when and names View in its then; no lint rule reports a view
+// gap, so it has no Command, no Invariants and no Findings.
 type Gap struct {
 	ast.SliceRef
 	Kind          Kind
@@ -51,6 +58,7 @@ type Gap struct {
 	Findings      []*diagnostic.Entry
 	Event         *ast.Event
 	OutcomeEvents []*ast.Event
+	View          *ast.View
 }
 
 // Gaps answers the gaps of model, slice by slice in source order.
@@ -91,6 +99,7 @@ func Gaps(model *ast.Model) []Gap {
 	}
 	for i, ref := range refs {
 		gapsOfSlices[i] = append(gapsOfSlices[i], outcomeGaps(ref)...)
+		gapsOfSlices[i] = append(gapsOfSlices[i], viewGaps(model, ref)...)
 	}
 
 	return slices.Concat(gapsOfSlices...)

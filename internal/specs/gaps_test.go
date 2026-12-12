@@ -244,10 +244,10 @@ context "Lending" {
 			require.Empty(t, specs.Gaps(nil))
 		})
 
-		t.Run("a model with no rejection entry has no gap", func(t *testing.T) {
+		t.Run("a model with no rejection entry has no gap of a rejection kind", func(t *testing.T) {
 			model := test.WithoutRejections(test.RejectionLibraryLendingModel(t))
 
-			require.Empty(t, specs.Gaps(model))
+			require.Empty(t, rejectionGaps(specs.Gaps(model)))
 		})
 
 		t.Run("a rejection spec in another slice does not stop the gap", func(t *testing.T) {
@@ -1713,6 +1713,425 @@ context "Archive" {
 		})
 	})
 
+	t.Run("views", func(t *testing.T) {
+		t.Run("the only gap of the slice pattern model is the view of its dcb slice that holds no spec, with no command, no invariant and no finding", func(t *testing.T) {
+			model := test.SlicePatternLibraryLendingModel(t)
+			gaps := specs.Gaps(model)
+
+			require.Equal(t, []gapRecord{{
+				Kind:  specs.ViewWithoutSpec,
+				Slice: "Desk Occupancy",
+				View:  "DeskOccupancyView",
+			}}, recordsOf(gaps))
+			require.Equal(t, [][]string{{"DeskClaimed"}}, boundariesOf(gaps))
+		})
+
+		t.Run("a view gap in an aggregate holds its slice, its context, its aggregate, its view and the events of its aggregate that the view subscribes to", func(t *testing.T) {
+			model := test.SlicePatternLibraryLendingModel(t)
+			lending := model.Contexts[0]
+			loan := lending.Aggregates[0]
+			reviewMemberLoans := loan.Slices[1]
+			reviewMemberLoans.Specs = nil
+
+			gap := specs.Gaps(model)[0]
+
+			require.Equal(t, specs.ViewWithoutSpec, gap.Kind)
+			require.Same(t, reviewMemberLoans, gap.Slice)
+			require.Same(t, lending, gap.Context)
+			require.Same(t, loan, gap.Aggregate)
+			require.Same(t, reviewMemberLoans.Views[0], gap.View)
+			require.Len(t, gap.Boundary, 2)
+			require.Same(t, loan.Slices[0].Events[0], gap.Boundary[0])
+			require.Same(t, loan.Slices[4].Events[0], gap.Boundary[1])
+		})
+
+		t.Run("the boundary of a view in an aggregate holds the events of its own aggregate, in the order of subscribes, and no event of another aggregate", func(t *testing.T) {
+			model := parsed(t, `emod = 1
+
+model "Library Lending" {
+}
+
+context "Lending" {
+  aggregate "Loan" {
+    slice "Borrow Copy" {
+      event "CopyBorrowed" {
+      }
+    }
+
+    slice "Return Copy" {
+      event "CopyReturned" {
+      }
+    }
+
+    slice "Review Loans" {
+      view "LoansView" {
+        subscribes = [CopyReturned, MemberRegistered, CopyBorrowed]
+      }
+    }
+  }
+
+  aggregate "Member" {
+    slice "Register Member" {
+      event "MemberRegistered" {
+      }
+    }
+  }
+}
+`, "lending.emod")
+
+			require.Equal(t, [][]string{{"CopyReturned", "CopyBorrowed"}}, boundariesOf(specs.Gaps(model)))
+		})
+
+		t.Run("the boundary of a view on a dcb context holds an event that only another context declares, from the first context of the model that declares it", func(t *testing.T) {
+			model := parsed(t, `emod = 1
+
+model "Library" {
+}
+
+context "Lending" {
+  aggregate "Loan" {
+    slice "Return Copy" {
+      event "CopyReturned" {
+      }
+    }
+  }
+}
+
+context "Catalog" {
+  aggregate "Title" {
+    slice "Borrow Copy" {
+      event "CopyBorrowed" {
+      }
+    }
+  }
+}
+
+context "Archive" {
+  mode = dcb
+
+  slice "Archive Loan" {
+    event "CopyBorrowed" {
+    }
+  }
+}
+
+context "Reading Room" {
+  mode = dcb
+
+  slice "Desk Activity" {
+    view "DeskActivityView" {
+      subscribes = [CopyBorrowed]
+    }
+  }
+}
+`, "library.emod")
+
+			gaps := specs.Gaps(model)
+
+			require.Equal(t, [][]string{{"CopyBorrowed"}}, boundariesOf(gaps))
+			require.Same(t, model.Contexts[1].Aggregates[0].Slices[0].Events[0], gaps[0].Boundary[0])
+		})
+
+		t.Run("the boundary of a view on a dcb context holds the event of its own context, not an event of an earlier context with the same name", func(t *testing.T) {
+			model := parsed(t, `emod = 1
+
+model "Library" {
+}
+
+context "Lending" {
+  aggregate "Loan" {
+    slice "Claim Desk Elsewhere" {
+      event "DeskClaimed" {
+      }
+    }
+  }
+}
+
+context "Reading Room" {
+  mode = dcb
+
+  slice "Desk Occupancy" {
+    view "DeskOccupancyView" {
+      subscribes = [DeskClaimed]
+    }
+  }
+
+  slice "Claim Desk" {
+    event "DeskClaimed" {
+    }
+  }
+}
+`, "library.emod")
+
+			gaps := specs.Gaps(model)
+
+			require.Equal(t, [][]string{{"DeskClaimed"}}, boundariesOf(gaps))
+			require.Same(t, model.Contexts[1].Slices[1].Events[0], gaps[0].Boundary[0])
+		})
+
+		t.Run("a subscribed name that no event declares adds nothing to the boundary, and a name that subscribes repeats is in it once, in an aggregate and on a dcb context", func(t *testing.T) {
+			model := parsed(t, `emod = 1
+
+model "Library" {
+}
+
+context "Lending" {
+  aggregate "Loan" {
+    slice "Borrow Copy" {
+      event "CopyBorrowed" {
+      }
+    }
+
+    slice "Review Loans" {
+      view "LoansView" {
+        subscribes = [CopyBorrowed, CopyLost, CopyBorrowed]
+      }
+    }
+  }
+}
+
+context "Reading Room" {
+  mode = dcb
+
+  slice "Claim Desk" {
+    event "DeskClaimed" {
+    }
+  }
+
+  slice "Desk Occupancy" {
+    view "DeskOccupancyView" {
+      subscribes = [DeskClaimed, DeskBooked, DeskClaimed]
+    }
+  }
+}
+`, "library.emod")
+
+			require.Equal(t, [][]string{{"CopyBorrowed"}, {"DeskClaimed"}}, boundariesOf(specs.Gaps(model)))
+		})
+
+		t.Run("a slice that declares two views and no spec gets a gap for each, in declaration order", func(t *testing.T) {
+			model := parsed(t, `emod = 1
+
+model "Library Lending" {
+}
+
+context "Lending" {
+  aggregate "Loan" {
+    slice "Borrow Copy" {
+      command "BorrowCopy" {
+      }
+
+      event "CopyBorrowed" {
+      }
+
+      flow = <<-FLOW
+        command -> event:    BorrowCopy -> CopyBorrowed
+      FLOW
+
+      spec "borrows a copy no one holds" {
+        when = BorrowCopy
+        then = [CopyBorrowed]
+      }
+    }
+
+    slice "Review Loans" {
+      view "OverdueLoansView" {
+        subscribes = [CopyBorrowed]
+      }
+
+      view "MemberLoansView" {
+        subscribes = [CopyBorrowed]
+      }
+    }
+  }
+}
+`, "lending.emod")
+
+			require.Equal(t, []gapRecord{
+				{Kind: specs.ViewWithoutSpec, Slice: "Review Loans", View: "OverdueLoansView"},
+				{Kind: specs.ViewWithoutSpec, Slice: "Review Loans", View: "MemberLoansView"},
+			}, recordsOf(specs.Gaps(model)))
+		})
+
+		t.Run("a slice with a rejection entry and a view and no spec gets the gap of the entry first and the gap of the view after it", func(t *testing.T) {
+			model := parsed(t, `emod = 1
+
+model "Library Lending" {
+}
+
+context "Lending" {
+  aggregate "Loan" {
+    invariants {
+      OneCopyPerLoan = "A copy is on loan to at most one member at one time"
+    }
+
+    slice "Borrow Copy" {
+      command "BorrowCopy" {
+      }
+
+      spec "refuses a copy already on loan" {
+        when = BorrowCopy
+        then = rejected(OneCopyPerLoan)
+      }
+    }
+
+    slice "Review Loans" {
+      view "LoansView" {
+      }
+
+      flow = <<-FLOW
+        command -> rejected: BorrowCopy -> OneCopyPerLoan
+      FLOW
+    }
+  }
+}
+`, "lending.emod")
+
+			require.Equal(t, []gapRecord{
+				{
+					Kind:       specs.RejectionWithoutSpec,
+					Slice:      "Review Loans",
+					Command:    "BorrowCopy",
+					Invariants: []string{"OneCopyPerLoan"},
+					Findings: []string{
+						`lending.emod:27: [flow/rejection-without-spec] command "BorrowCopy" can be rejected by invariant "OneCopyPerLoan", but no spec on this slice exercises that rejection`,
+					},
+				},
+				{Kind: specs.ViewWithoutSpec, Slice: "Review Loans", View: "LoansView"},
+			}, recordsOf(specs.Gaps(model)))
+		})
+
+		t.Run("a slice that holds a spec gets no view gap, whatever the outcome of its spec, and a slice beside them that holds none gets one", func(t *testing.T) {
+			model := parsed(t, `emod = 1
+
+model "Library Lending" {
+}
+
+context "Lending" {
+  aggregate "Loan" {
+    invariants {
+      OneCopyPerLoan = "A copy is on loan to at most one member at one time"
+    }
+
+    slice "Borrow Copy" {
+      command "BorrowCopy" {
+      }
+
+      event "CopyBorrowed" {
+      }
+
+      view "BorrowedCopiesView" {
+        subscribes = [CopyBorrowed]
+      }
+
+      spec "borrows a copy no one holds" {
+        when = BorrowCopy
+        then = [CopyBorrowed]
+      }
+    }
+
+    slice "Return Copy" {
+      command "ReturnCopy" {
+      }
+
+      view "ReturnedCopiesView" {
+        subscribes = [CopyBorrowed]
+      }
+
+      spec "refuses a copy that is not on loan" {
+        when = ReturnCopy
+        then = rejected(OneCopyPerLoan)
+      }
+    }
+
+    slice "Review Loans" {
+      view "LoansView" {
+        subscribes = [CopyBorrowed]
+      }
+
+      spec "lists the loans" {
+        given = [CopyBorrowed]
+        then  = view(LoansView)
+      }
+    }
+
+    slice "Chase Overdue Copy" {
+      command "RemindMember" {
+      }
+
+      view "OverdueLoansView" {
+        subscribes = [CopyBorrowed]
+      }
+
+      automation "RemindOnDueDate" {
+        on      = CopyBorrowed
+        reads   = OverdueLoansView
+        command = RemindMember
+      }
+
+      spec "reminds a member when a copy becomes due" {
+        when = CopyBorrowed
+        then = command(RemindMember)
+      }
+    }
+
+    slice "Browse Copies" {
+      view "CopiesView" {
+        subscribes = [CopyBorrowed]
+      }
+    }
+  }
+}
+`, "lending.emod")
+
+			require.Equal(t, []gapRecord{
+				{Kind: specs.ViewWithoutSpec, Slice: "Browse Copies", View: "CopiesView"},
+			}, recordsOf(gapsOfKinds(specs.Gaps(model), specs.ViewWithoutSpec)))
+		})
+
+		t.Run("a view with an empty name gets no gap, beside a view of the same slice that gets one", func(t *testing.T) {
+			model := &ast.Model{Contexts: []*ast.Context{{
+				Name: "Lending",
+				Aggregates: []*ast.Aggregate{{
+					Name: "Loan",
+					Slices: []*ast.Slice{{
+						Name:  "Review Loans",
+						Views: []*ast.View{{Name: ""}, {Name: "LoansView"}},
+					}},
+				}},
+			}}}
+
+			require.Equal(t, []gapRecord{
+				{Kind: specs.ViewWithoutSpec, Slice: "Review Loans", View: "LoansView"},
+			}, recordsOf(specs.Gaps(model)))
+		})
+
+		t.Run("a spec whose given names each event of the boundary of a view gap and whose then names its view adds no finding of spec/given-outside-boundary", func(t *testing.T) {
+			model := func() *ast.Model { return test.WithoutSpecs(test.SlicePatternLibraryLendingModel(t)) }
+			count := len(gapsOfKinds(specs.Gaps(model()), specs.ViewWithoutSpec))
+			require.Equal(t, 4, count)
+
+			for i := range count {
+				closing := model()
+				gap := gapsOfKinds(specs.Gaps(closing), specs.ViewWithoutSpec)[i]
+				addViewSpec(gap, boundaryNames(gap))
+
+				require.Empty(t, givenOutsideBoundary(closing), "the gap of %s", gap.View.Name)
+			}
+		})
+
+		t.Run("a spec of a view gap in an aggregate whose given names an event of another context adds a finding of spec/given-outside-boundary", func(t *testing.T) {
+			model := test.WithoutSpecs(test.SlicePatternLibraryLendingModel(t))
+			gap := gapsOfKinds(specs.Gaps(model), specs.ViewWithoutSpec)[0]
+			addViewSpec(gap, []string{"CopyBorrowed", "DeskClaimed"})
+
+			findings := givenOutsideBoundary(model)
+
+			require.Len(t, findings, 1)
+			require.Contains(t, findings[0], `given event "DeskClaimed"`)
+		})
+	})
+
 	t.Run("agreement with the lint rules", func(t *testing.T) {
 		t.Run("each finding of the rules of the gaps belongs to a gap, and each finding of a gap is one that the rules report, on each model of the repository", func(t *testing.T) {
 			checked := make(map[string]int)
@@ -1766,7 +2185,7 @@ context "Lending" {
 				`lending.emod:9: [spec/no-rejection-path] command "BorrowCopy" is exercised by specs but none states a rejection`,
 				`lending.emod:21: [spec/invariant-never-exercised] invariant "OneHoldPerCopy" in aggregate "Reservation" is not referenced by any rejection`,
 			}, linesOf(linter.Lint(model)))
-			require.Empty(t, specs.Gaps(model))
+			require.Empty(t, rejectionGaps(specs.Gaps(model)))
 			require.Empty(t, disagreements(model, nil))
 		})
 
@@ -1840,9 +2259,9 @@ context "Lending" {
 
 func TestKind(t *testing.T) {
 	t.Run("then form", func(t *testing.T) {
-		t.Run("each kind of a rejection asks for a rejection, and the kind of an outcome event asks for a list of events", func(t *testing.T) {
+		t.Run("each kind of a rejection asks for a rejection, the kind of an outcome event for a list of events, and the kind of a view for its view", func(t *testing.T) {
 			forms := make(map[specs.Kind]specs.ThenForm)
-			for _, kind := range []specs.Kind{specs.RejectionWithoutSpec, specs.InvariantNeverExercised, specs.NoRejectionPath, specs.OutcomeWithoutSpec} {
+			for _, kind := range []specs.Kind{specs.RejectionWithoutSpec, specs.InvariantNeverExercised, specs.NoRejectionPath, specs.OutcomeWithoutSpec, specs.ViewWithoutSpec} {
 				forms[kind] = kind.ThenForm()
 			}
 
@@ -1851,6 +2270,7 @@ func TestKind(t *testing.T) {
 				specs.InvariantNeverExercised: specs.RejectedForm,
 				specs.NoRejectionPath:         specs.RejectedForm,
 				specs.OutcomeWithoutSpec:      specs.EventsForm,
+				specs.ViewWithoutSpec:         specs.ViewForm,
 			}, forms)
 		})
 
@@ -1865,8 +2285,12 @@ var gapRules = []string{"flow/rejection-without-spec", "spec/invariant-never-exe
 var rejectionKinds = []specs.Kind{specs.RejectionWithoutSpec, specs.InvariantNeverExercised, specs.NoRejectionPath}
 
 func rejectionGaps(gaps []specs.Gap) []specs.Gap {
+	return gapsOfKinds(gaps, rejectionKinds...)
+}
+
+func gapsOfKinds(gaps []specs.Gap, kinds ...specs.Kind) []specs.Gap {
 	return slices.DeleteFunc(slices.Clone(gaps), func(gap specs.Gap) bool {
-		return !slices.Contains(rejectionKinds, gap.Kind)
+		return !slices.Contains(kinds, gap.Kind)
 	})
 }
 
@@ -2159,6 +2583,17 @@ func addSpec(gap specs.Gap, given []string) {
 	gap.Slice.Specs = append(gap.Slice.Specs, spec)
 }
 
+func addViewSpec(gap specs.Gap, given []string) {
+	spec := &ast.Spec{
+		Name: "closes the gap",
+		Then: &ast.ThenView{ViewName: gap.View.Name},
+	}
+	for _, name := range given {
+		spec.Given = append(spec.Given, &ast.SpecElement{Name: name})
+	}
+	gap.Slice.Specs = append(gap.Slice.Specs, spec)
+}
+
 func givenOutsideBoundary(model *ast.Model) []string {
 	var lines []string
 	for _, d := range oracle.Check(formatter.Format(model), "closed.emod") {
@@ -2206,13 +2641,20 @@ type gapRecord struct {
 	Invariants    []string
 	Event         string
 	OutcomeEvents []string
+	View          string
 	Findings      []string
 }
 
 func recordsOf(gaps []specs.Gap) []gapRecord {
 	var records []gapRecord
 	for _, gap := range gaps {
-		record := gapRecord{Kind: gap.Kind, Slice: gap.Slice.Name, Command: gap.Command.Name}
+		record := gapRecord{Kind: gap.Kind, Slice: gap.Slice.Name}
+		if gap.Command != nil {
+			record.Command = gap.Command.Name
+		}
+		if gap.View != nil {
+			record.View = gap.View.Name
+		}
 		for _, invariant := range gap.Invariants {
 			record.Invariants = append(record.Invariants, invariant.Name)
 		}
