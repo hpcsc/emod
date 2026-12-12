@@ -16,22 +16,26 @@ const (
 	RejectionWithoutSpec    Kind = "rejection-without-spec"
 	InvariantNeverExercised Kind = "invariant-never-exercised"
 	NoRejectionPath         Kind = "no-rejection-path"
+	OutcomeWithoutSpec      Kind = "outcome-without-spec"
 )
 
 // Gap is a spec that a model does not have, with the shape of the spec that
-// closes it: its given can name each of Boundary, its when names Command, its
-// then can name each of Invariants, and Findings are the lint findings that it
-// closes, its own first.
+// closes it: its given can name each of Boundary, its when names Command, and
+// Findings are the lint findings that it closes, its own first. The then of a
+// rejection gap can name each of Invariants; the then of an outcome gap is a
+// list of events that holds Event and names only OutcomeEvents.
 type Gap struct {
 	ast.SliceRef
-	Kind       Kind
-	Command    *ast.Command
-	Invariants []*ast.Invariant
-	Boundary   []*ast.Event
-	Findings   []*diagnostic.Entry
+	Kind          Kind
+	Command       *ast.Command
+	Invariants    []*ast.Invariant
+	Boundary      []*ast.Event
+	Findings      []*diagnostic.Entry
+	Event         *ast.Event
+	OutcomeEvents []*ast.Event
 }
 
-// Gaps answers the rejection gaps of model, slice by slice in source order.
+// Gaps answers the gaps of model, slice by slice in source order.
 func Gaps(model *ast.Model) []Gap {
 	if model == nil {
 		return nil
@@ -66,6 +70,9 @@ func Gaps(model *ast.Model) []Gap {
 				addToGapsOfCommand(gapsOfSlices, command.Name, finding)
 			}
 		}
+	}
+	for i, ref := range refs {
+		gapsOfSlices[i] = append(gapsOfSlices[i], outcomeGaps(ref)...)
 	}
 
 	return slices.Concat(gapsOfSlices...)
@@ -162,9 +169,8 @@ func boundary(ref ast.SliceRef, command *ast.Command) []*ast.Event {
 
 	var events []*ast.Event
 	for _, name := range command.DecidesOn.Events {
-		index := slices.IndexFunc(declared, func(event *ast.Event) bool { return event.Name == name })
-		if index >= 0 {
-			events = append(events, declared[index])
+		if event := declaredEvent(declared, name); event != nil {
+			events = append(events, event)
 		}
 	}
 
@@ -190,6 +196,15 @@ func eventsOf(scopeSlices []*ast.Slice) []*ast.Event {
 	})
 
 	return events
+}
+
+func declaredEvent(declared []*ast.Event, name string) *ast.Event {
+	index := slices.IndexFunc(declared, func(event *ast.Event) bool { return event.Name == name })
+	if index < 0 {
+		return nil
+	}
+
+	return declared[index]
 }
 
 func firstCommand(slice *ast.Slice) *ast.Command {

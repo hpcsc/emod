@@ -5,7 +5,7 @@
   "tasks": [
     {
       "n": 1,
-      "done": false,
+      "done": true,
       "title": "Find a gap for each outcome event that spec/outcome-without-spec reports",
       "language": "Go",
       "testable": true,

@@ -119,23 +119,23 @@ command does not join an outcome gap. Until the answer can state a list of event
 the gaps of kind `specs.OutcomeWithoutSpec`, so `emod ai specs` answers as before.
 
 **Acceptance Criteria:**
-- [ ] For `test.SpecGapLibraryLending`, `Gaps` answers three gaps of "Borrow a Copy": the two rejection entry gaps
+- [x] For `test.SpecGapLibraryLending`, `Gaps` answers three gaps of "Borrow a Copy": the two rejection entry gaps
   with their records unchanged, then a gap of kind `specs.OutcomeWithoutSpec` with the command `BorrowCopy`, the
   event `ReservationCollected`, the outcome events `CopyBorrowed` and `ReservationCollected` in that order, and
   the one finding `spec-gaps.emod:41: [spec/outcome-without-spec] command "BorrowCopy" can produce event "ReservationCollected", but no spec on this slice states that outcome`.
-- [ ] The boundary of that gap is the boundary of the rejection gaps of `BorrowCopy`: each event of the aggregate
+- [x] The boundary of that gap is the boundary of the rejection gaps of `BorrowCopy`: each event of the aggregate
   `Loan`, `CopyReserved` among them. For an entry of a DCB command whose `decides_on` lists one event, the
   boundary is that event.
-- [ ] An event entry that a spec of its slice states gets no gap. An event entry whose command no spec of its
+- [x] An event entry that a spec of its slice states gets no gap. An event entry whose command no spec of its
   slice exercises gets no gap, also in a model with a spec in another slice.
-- [ ] A command that only a happy-path spec exercises, with an event entry that the spec does not state, no
+- [x] A command that only a happy-path spec exercises, with an event entry that the spec does not state, no
   rejection entry, and an invariant in its scope, has its `specs.NoRejectionPath` gap first and then its outcome
   gap; the outcome gap holds only the finding of `spec/outcome-without-spec`.
-- [ ] An entry whose command or event the context of the slice does not declare gets no gap, though another
+- [x] An entry whose command or event the context of the slice does not declare gets no gap, though another
   context declares it; an entry with an empty command or event name gets no gap.
-- [ ] The existing leaves of `TestGaps` keep their expected records: each reads the gaps of the three rejection
+- [x] The existing leaves of `TestGaps` keep their expected records: each reads the gaps of the three rejection
   kinds through one filter of the test.
-- [ ] Each leaf of `TestSpecs` in `internal/ai/suggest` and of `TestAISpecs` in `internal/cli` passes with no
+- [x] Each leaf of `TestSpecs` in `internal/ai/suggest` and of `TestAISpecs` in `internal/cli` passes with no
   change: "Borrow a Copy" still sends 2 gaps.
 
 **Affected Files/Modules:**

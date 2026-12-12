@@ -22,6 +22,9 @@ func groupBySlice(gaps []specs.Gap) []sliceGaps {
 	var grouped []sliceGaps
 	positions := make(map[*ast.Slice]int)
 	for _, gap := range gaps {
+		if gap.Kind == specs.OutcomeWithoutSpec {
+			continue
+		}
 		position, found := positions[gap.Slice]
 		if !found {
 			position = len(grouped)
