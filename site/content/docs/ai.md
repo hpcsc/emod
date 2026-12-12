@@ -10,12 +10,13 @@ The check of emod controls each answer of the model. The parser, the validator, 
 schema check the source that the model writes. When they report a diagnostic, emod sends the diagnostics
 back to the model and asks again, up to a fixed number of attempts.
 
-Two commands use AI now:
+These commands use AI:
 
 | Command | What it does |
 | --- | --- |
 | `emod ai status` | Shows the AI settings and the source of the API key, but not the key. It calls no model. |
 | `emod ai` | Checks the setup with one round of model calls: the model writes a small model, and the check of emod repairs it. |
+| `emod ai specs` | Asks the model for the rejection specs that the slices of a model lack, and prints them as a diff. It never changes the file. |
 
 ## Choose a provider
 
@@ -209,6 +210,85 @@ Tokens: 2860 input, 730 output
 | --- | --- |
 | 0 | An answer passes the check, or AI is not configured. With no configuration, `emod ai` prints the setup steps. |
 | 1 | No answer passes the check after 3 attempts, a setting is not valid, or a model call fails |
+
+## Suggest rejection specs
+
+`emod ai specs <file>` finds the rejection specs that each slice of a model lacks, and asks the model to
+write them. A slice has a gap when the lint reports one of these findings for it:
+
+- `flow/rejection-without-spec`: the flow of the slice says that an invariant rejects a command, and no spec
+  of the slice shows that rejection.
+- `spec/invariant-never-exercised`: no rejection spec of the scope of the slice names an invariant of
+  that scope.
+- `spec/no-rejection-path`: specs exercise a command of the slice, and none of them states a rejection.
+  A scope that declares no invariant gets no gap for this finding, because no rejection spec can name an
+  invariant there.
+
+emod sends one call for each slice with a gap. It checks the file with the specs of the answer added, as
+the check of emod checks each answer. A suggestion counts only when it closes each gap of its slice and
+adds no diagnostic. When an attempt fails, emod sends the diagnostics back to the model and asks again.
+
+| Flag | Default | Meaning |
+| --- | --- | --- |
+| `--slice <name>` | Each slice with a gap | Asks only for this slice. Give the flag again for each other slice. |
+| `--attempts <n>` | `3` | The most attempts for each slice |
+| `--effort <level>` | `EMOD_AI_EFFORT`, then `medium` | `low`, `medium`, `high` or `xhigh`. It wins over `--ai-effort` and `EMOD_AI_EFFORT`. |
+
+The command also takes the `--ai-*` flags of `emod ai`. These cases stop the command before any call:
+
+- With no AI configured, the command prints the setup steps of `emod ai`.
+- A file that does not exist or does not parse stops the command with the error or the diagnostics of the
+  parse.
+- A `--slice` that names no slice of the model stops the command, and the error names the slice.
+- A model with no rejection gap gets no call. The command says so in one line.
+
+While the calls run, the command prints a line for each slice with its gaps, and a line for each attempt:
+the gaps that the attempt closes and the diagnostics that it adds, or the reason why emod cannot use the
+answer. Then it prints the diff of the specs of each slice that converges, the number of suggestions and
+the tokens of the calls. For example:
+
+```text
+slice "Borrow a Copy": 2 gaps
+  attempt 1: closes 2 gaps, adds no diagnostic
+
+@@ -47,6 +47,18 @@
+         when = BorrowCopy({ memberId = "M-1042", copyId = "C-93204", dueOn = "2026-12-04" })
+         then = [CopyBorrowed({ memberId = "M-1042", copyId = "C-93204", dueOn = "2026-12-04" })]
+       }
++
++      spec "refuses a copy already on loan" {
++        given = [CopyBorrowed({ memberId = "M-2207", copyId = "C-93204" })]
++        when  = BorrowCopy({ memberId = "M-1042", copyId = "C-93204", dueOn = "2026-12-04" })
++        then  = rejected(OneLoanPerCopy)
++      }
++
++      spec "refuses a sixth copy to one member" {
++        given = [CopyBorrowed({ memberId = "M-1042" }), CopyBorrowed({ memberId = "M-1042" }), CopyBorrowed({ memberId = "M-1042" }), CopyBorrowed({ memberId = "M-1042" }), CopyBorrowed({ memberId = "M-1042" })]
++        when  = BorrowCopy({ memberId = "M-1042", copyId = "C-10006", dueOn = "2026-12-04" })
++        then  = rejected(FiveLoansPerMember)
++      }
+     }
+
+     slice "Reserve a Copy" {
+
+2 suggestions.
+Tokens: 3120 input, 840 output
+```
+
+The command never changes the file. Copy the specs that you want from the diff into the file. The diff
+holds the file as `emod fmt` writes it, so on a formatted file the diff holds only the new `spec` blocks.
+
+A slice that does not converge gets no suggestion. The command prints the diagnostics of its last attempt,
+and the other slices still get their suggestions. The line numbers of these diagnostics count the lines of
+your file as `emod fmt` writes it, with only the specs of the last answer for that slice added. The command
+does not print that file, so a line number can point at other text in your file and in the diff. With the
+`openai` provider, the command prints the notice of the [tested tier](#tested-and-compatible-models) that
+`emod ai` prints.
+
+| Exit code | When |
+| --- | --- |
+| 0 | Each slice with a gap converges, the model has no rejection gap, or AI is not configured |
+| 1 | A slice does not converge, the file does not exist or does not parse, a `--slice` names no slice of the model, `--attempts` is below 1, a setting is not valid, or a model call fails |
 
 ## Set up AI in the desktop app
 
@@ -473,6 +553,17 @@ also prints the source of the context again, which is part of the model source.
 A [question](#ask-a-question-about-the-model) sends the model source, its JSON export with the diagnostics
 of the checks, the facts of the exact queries for each name that the question holds, and the question to
 the host that the header of the AI panel names. It sends them with the API key for that host.
+
+`emod ai specs` sends one request for each attempt of each slice with a gap, to the host of the endpoint,
+with the API key for that host. A request holds the names of the context and the aggregate of the slice,
+and the source of the slice as the file writes it: its description, its comments and the specs that the
+slice already has. It also holds its gaps, with the lint findings that each gap closes and the path of the
+file in each finding, each invariant in scope with its statement, and the boundary of each gap. From the
+other slices, it holds the whole declaration of each event and command that the slice can name, as the
+file writes it: its description, the comments inside it, its declared fields, and the tags of each event
+in a DCB context. The schema of the answer names these events and commands, their fields and the
+invariants in scope. When an attempt fails, the request of the next attempt also holds each earlier answer
+and its diagnostics. A request holds no other slice and no spec of another slice.
 
 ## Tested and compatible models
 

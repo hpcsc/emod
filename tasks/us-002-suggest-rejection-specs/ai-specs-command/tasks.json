@@ -104,7 +104,7 @@
     },
     {
       "n": 5,
-      "done": false,
+      "done": true,
       "title": "Document `emod ai specs` and the data that each of its calls sends",
       "language": "Go",
       "testable": true,

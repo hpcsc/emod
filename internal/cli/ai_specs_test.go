@@ -277,6 +277,43 @@ func sentSchema(t *testing.T, document any) *schema.Output {
 	return output
 }
 
+func docSection(t *testing.T, text, heading, nextHeading string) string {
+	t.Helper()
+
+	_, after, found := strings.Cut(text, heading)
+	require.True(t, found, "the page must have %q", heading)
+	section, _, found := strings.Cut(after, nextHeading)
+	require.True(t, found, "the page must have %q after %q", nextHeading, heading)
+
+	return section
+}
+
+func words(text string) string {
+	return strings.Join(strings.Fields(text), " ")
+}
+
+func aiSpecsFlags(t *testing.T) []string {
+	t.Helper()
+
+	for _, command := range cli.NewApp().Commands {
+		if command.Name != "ai" {
+			continue
+		}
+		for _, subcommand := range command.Commands {
+			if subcommand.Name == "specs" {
+				var names []string
+				for _, flag := range subcommand.Flags {
+					names = append(names, flag.Names()[0])
+				}
+				return names
+			}
+		}
+	}
+	require.Fail(t, "emod has no command ai specs")
+
+	return nil
+}
+
 func TestAISpecs(t *testing.T) {
 	configured := config.Config{Provider: "anthropic", Model: "claude-opus-4-8", CheapModel: "claude-haiku-4-5", Effort: llm.EffortMedium, APIKey: "test-api-key", APIKeySource: "EMOD_AI_API_KEY"}
 
@@ -827,6 +864,60 @@ func TestAISpecs(t *testing.T) {
 			require.NotContains(t, turn, `spec "reserves a copy on loan to another member"`)
 			require.NotContains(t, turn, `spec "refuses a reservation to a member who holds five copies"`)
 			require.NotContains(t, turn, "when  = ReserveCopy")
+		})
+	})
+
+	t.Run("docs", func(t *testing.T) {
+		const readme = "../../README.md"
+		const aiPage = "../../site/content/docs/ai.md"
+
+		t.Run("the README lists emod ai specs in its table of commands", func(t *testing.T) {
+			require.Regexp(t, "(?m)^\\| `emod ai specs` \\| \\S.* \\|$", readFile(t, readme))
+		})
+
+		t.Run("the AI page lists emod ai specs among the commands that use AI, and its introduction counts no two commands", func(t *testing.T) {
+			introduction := docSection(t, readFile(t, aiPage), "emod can call a language model.", "## Choose a provider")
+
+			require.Regexp(t, "(?m)^\\| `emod ai specs` \\| \\S.* \\|$", introduction)
+			require.NotContains(t, words(introduction), "Two commands")
+		})
+
+		t.Run("the section of emod ai specs names each flag that the command declares, says that it never changes the file, and gives its exit codes", func(t *testing.T) {
+			section := docSection(t, readFile(t, aiPage), "## Suggest rejection specs", "## Set up AI in the desktop app")
+
+			flags := aiSpecsFlags(t)
+			require.ElementsMatch(t, []string{"slice", "attempts", "effort"}, flags)
+			for _, flag := range flags {
+				require.Contains(t, section, "`--"+flag, "the section must name the flag --%s", flag)
+			}
+			require.Contains(t, words(section), "never changes the file")
+			require.Regexp(t, `(?m)^\| 0 \| .*converges.*no rejection gap.*AI is not configured.* \|$`, section)
+			require.Regexp(t, `(?m)^\| 1 \| .*does not converge.*does not parse.*`+"`--slice`"+`.* \|$`, section)
+		})
+
+		t.Run("the paragraph of emod ai specs on the data that leaves the machine names each item that a call sends", func(t *testing.T) {
+			leaves := docSection(t, readFile(t, aiPage), "## Data that leaves your machine", "## Tested and compatible models")
+			paragraph := regexp.MustCompile("(?s)(?:^|\\n)(`emod ai specs` sends .*?)(?:\\n\\n|$)").FindStringSubmatch(leaves)
+			require.Len(t, paragraph, 2, "the section on the data that leaves your machine must have a paragraph that starts with `emod ai specs` sends")
+			sent := words(paragraph[1])
+
+			for _, item := range []string{
+				"the names of the context and the aggregate of the slice",
+				"the source of the slice",
+				"its description, its comments",
+				"the specs that the slice already has",
+				"its gaps",
+				"the path of the file",
+				"each invariant in scope with its statement",
+				"the boundary",
+				"the whole declaration of each event and command that the slice can name",
+				"its description, the comments inside it",
+				"its declared fields",
+				"the tags of each event in a DCB context",
+				"each earlier answer and its diagnostics",
+			} {
+				require.Equal(t, 1, strings.Count(sent, item), "the paragraph of emod ai specs must say once that a call sends %s", item)
+			}
 		})
 	})
 

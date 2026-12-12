@@ -304,20 +304,20 @@ exit codes, and states in "Data that leaves your machine" what each call sends. 
 `internal/cli/ai_specs_test.go` guards the tokens of that prose.
 
 **Acceptance Criteria:**
-- [ ] The README row of `emod ai specs` names the command; the guard fails when the row is removed.
-- [ ] The section of the command in `site/content/docs/ai.md` names `--slice`, `--attempts` and `--effort` as
+- [x] The README row of `emod ai specs` names the command; the guard fails when the row is removed.
+- [x] The section of the command in `site/content/docs/ai.md` names `--slice`, `--attempts` and `--effort` as
   `app.go` declares them, says that the command never changes the file, and gives the exit codes 0 and 1 with
   their cases.
-- [ ] The paragraph of `emod ai specs` in "Data that leaves your machine" names each item that a call sends: the
+- [x] The paragraph of `emod ai specs` in "Data that leaves your machine" names each item that a call sends: the
   source and the description of the slice, its gaps, each invariant in scope with its statement, the declared
   fields of each event and command that the slice can name, the boundary, the tags of each event in a DCB
   context, the specs that the slice already has, and, after a failed attempt, each earlier answer and its
   diagnostics.
-- [ ] The guard reads that paragraph by its own opening, not the whole page, and fails when one item is removed
+- [x] The guard reads that paragraph by its own opening, not the whole page, and fails when one item is removed
   from it.
-- [ ] The table of the commands that use AI names `emod ai specs`, and its introduction no longer counts two
+- [x] The table of the commands that use AI names `emod ai specs`, and its introduction no longer counts two
   commands.
-- [ ] Each fenced `emod` block that the change adds passes `oracle.Check`, or the example uses a plain fence.
+- [x] Each fenced `emod` block that the change adds passes `oracle.Check`, or the example uses a plain fence.
 
 **Affected Files/Modules:**
 - `README.md` — the row of `emod ai specs`
