@@ -125,10 +125,10 @@ for the element: the element itself, the slice of a spec, or the aggregate or th
 `node_column`, the line and the column of the declaration whose node the diagram draws for its element.
 
 **Acceptance Criteria:**
-- [ ] A finding on a command answers `node_line` and `node_column` equal to its `line` and `column`.
-- [ ] A finding on a spec answers the line and the column of the name of its slice; a finding on an invariant of an
+- [x] A finding on a command answers `node_line` and `node_column` equal to its `line` and `column`.
+- [x] A finding on a spec answers the line and the column of the name of its slice; a finding on an invariant of an
   aggregate, those of the name of the aggregate.
-- [ ] After a move, `node_line` and `node_column` are those of the new text; the values that the page sends are not
+- [x] After a move, `node_line` and `node_column` are those of the new text; the values that the page sends are not
   kept.
 
 **Affected Files/Modules:**

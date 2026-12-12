@@ -27,7 +27,7 @@
     },
     {
       "n": 2,
-      "done": false,
+      "done": true,
       "title": "Answer the place of the node of each finding from Review and MoveFindings",
       "language": "Go",
       "testable": true,

@@ -184,6 +184,8 @@ type findingAnswer struct {
 	Direction  string        `json:"direction"`
 	Evidence   string        `json:"evidence"`
 	Element    elementAnswer `json:"element"`
+	NodeLine   int           `json:"node_line"`
+	NodeColumn int           `json:"node_column"`
 }
 
 type reviewAnswer struct {
@@ -1668,13 +1670,13 @@ func TestAIService(t *testing.T) {
 						File: "billing.emod", Line: 9, Column: 15, Severity: "warning", RuleName: "ai/missing-event",
 						Message:    `command "TakePayment" has only the success event "PaymentTaken"`,
 						Confidence: 0.9, Direction: "add an event such as PaymentDeclined", Evidence: "a card payment can fail, and no event records it",
-						Element: elementAnswer{Kind: "command", Name: "TakePayment"},
+						Element: elementAnswer{Kind: "command", Name: "TakePayment"}, NodeLine: 9, NodeColumn: 15,
 					},
 					{
 						File: "billing.emod", Line: 15, Column: 13, Severity: "info", RuleName: "ai/hollow-event",
 						Message:    `event "PaymentTaken" names a step of the code`,
 						Confidence: 0.95, Direction: "name the fact that the business records", Evidence: "the event repeats the name of its command",
-						Element: elementAnswer{Kind: "event", Name: "PaymentTaken", Scope: "Take Payment"},
+						Element: elementAnswer{Kind: "event", Name: "PaymentTaken", Scope: "Take Payment"}, NodeLine: 15, NodeColumn: 13,
 					},
 				},
 				Threshold:      0.7,
@@ -1683,7 +1685,7 @@ func TestAIService(t *testing.T) {
 			}, answer)
 		})
 
-		t.Run("answers exactly the keys findings, threshold, below_threshold and usage, and on each finding the keys of a diagnostic of the viewer's parse with confidence, direction, evidence and element", func(t *testing.T) {
+		t.Run("answers exactly the keys findings, threshold, below_threshold and usage, and on each finding the keys of a diagnostic of the viewer's parse with confidence, direction, evidence, element, node_line and node_column", func(t *testing.T) {
 			configFileInHome(t, localOpenAI)
 			model := llm.NewFake(llm.Response{Text: twoFindingsAboveTheThreshold})
 			service := desktop.NewAIService(environment(map[string]string{}), (&connection{model: model}).connect, nil, nil)
@@ -1696,13 +1698,39 @@ func TestAIService(t *testing.T) {
 			var findings []map[string]json.RawMessage
 			require.NoError(t, json.Unmarshal(keys["findings"], &findings))
 			require.Len(t, findings, 2)
-			findingKeys := append(keysOfALintDiagnosticOfTheViewersParse(t), "confidence", "direction", "evidence", "element")
+			findingKeys := append(keysOfALintDiagnosticOfTheViewersParse(t), "confidence", "direction", "evidence", "element", "node_line", "node_column")
 			for _, finding := range findings {
 				require.ElementsMatch(t, findingKeys, mapKeys(finding))
 				var element map[string]json.RawMessage
 				require.NoError(t, json.Unmarshal(finding["element"], &element))
 				require.ElementsMatch(t, []string{"kind", "name", "scope"}, mapKeys(element))
 			}
+		})
+
+		t.Run("answers on a finding on a spec the place of the name of its slice as the place of its node, and on a finding on an invariant of an aggregate the place of the name of the aggregate", func(t *testing.T) {
+			configFileInHome(t, localOpenAI)
+			model := llm.NewFake(llm.Response{Text: `{"findings": [
+				{"rule_id": "ai/spec-history-gap", "message": "spec \"takes a payment\" has no history", "element": {"kind": "spec", "name": "takes a payment", "scope": "Take Payment"}, "severity": "info", "confidence": 0.8, "direction": "give the spec a history", "evidence": "the spec has no given"},
+				{"rule_id": "ai/unstated-invariant", "message": "invariant \"PositiveAmount\" leaves out refunds", "element": {"kind": "invariant", "name": "PositiveAmount", "scope": "Payment"}, "severity": "warning", "confidence": 0.9, "direction": "state the rule of a refund", "evidence": "a refund takes a negative amount"}
+			]}`})
+			service := desktop.NewAIService(environment(map[string]string{}), (&connection{model: model}).connect, nil, nil)
+
+			answer := reviewOf(t, service, reviewRequestOf(t, paymentWithASpecAndAnInvariant, "billing.emod"))
+
+			require.Equal(t, []findingAnswer{
+				{
+					File: "billing.emod", Line: 9, Column: 7, Severity: "warning", RuleName: "ai/unstated-invariant",
+					Message:    `invariant "PositiveAmount" leaves out refunds`,
+					Confidence: 0.9, Direction: "state the rule of a refund", Evidence: "a refund takes a negative amount",
+					Element: elementAnswer{Kind: "invariant", Name: "PositiveAmount", Scope: "Payment"}, NodeLine: 7, NodeColumn: 13,
+				},
+				{
+					File: "billing.emod", Line: 29, Column: 12, Severity: "info", RuleName: "ai/spec-history-gap",
+					Message:    `spec "takes a payment" has no history`,
+					Confidence: 0.8, Direction: "give the spec a history", Evidence: "the spec has no given",
+					Element: elementAnswer{Kind: "spec", Name: "takes a payment", Scope: "Take Payment"}, NodeLine: 12, NodeColumn: 11,
+				},
+			}, answer.Findings)
 		})
 
 		t.Run("answers an empty list and not null for a review with no finding", func(t *testing.T) {
@@ -1897,13 +1925,13 @@ func TestAIService(t *testing.T) {
 			File: "billing.emod", Line: 15, Column: 13, Severity: "info", RuleName: "ai/hollow-event",
 			Message:    `event "PaymentTaken" names a step of the code`,
 			Confidence: 0.95, Direction: "name the fact that the business records", Evidence: "the event repeats the name of its command",
-			Element: elementAnswer{Kind: "event", Name: "PaymentTaken", Scope: "Take Payment"},
+			Element: elementAnswer{Kind: "event", Name: "PaymentTaken", Scope: "Take Payment"}, NodeLine: 15, NodeColumn: 13,
 		}
 		findingOnTakePayment := findingAnswer{
 			File: "billing.emod", Line: 9, Column: 15, Severity: "warning", RuleName: "ai/missing-event",
 			Message:    `command "TakePayment" has only the success event "PaymentTaken"`,
 			Confidence: 0.9, Direction: "add an event such as PaymentDeclined", Evidence: "a card payment can fail, and no event records it",
-			Element: elementAnswer{Kind: "command", Name: "TakePayment"},
+			Element: elementAnswer{Kind: "command", Name: "TakePayment"}, NodeLine: 9, NodeColumn: 15,
 		}
 		twoLinesAbovePaymentTaken := strings.Replace(paymentSource, "      event \"PaymentTaken\" {", "      # taken once\n      # never refunded\n      event \"PaymentTaken\" {", 1)
 
@@ -1915,6 +1943,7 @@ func TestAIService(t *testing.T) {
 
 			moved := findingOnPaymentTaken
 			moved.Line = 17
+			moved.NodeLine = 17
 			require.Equal(t, moveAnswer{Findings: []findingAnswer{findingOnTakePayment, moved}}, answer)
 		})
 
@@ -1927,7 +1956,35 @@ func TestAIService(t *testing.T) {
 
 			moved := findingOnPaymentTaken
 			moved.Column = 16
+			moved.NodeColumn = 16
 			require.Equal(t, moveAnswer{Findings: []findingAnswer{moved}}, answer)
+		})
+
+		t.Run("answers the place of the node of each finding in the new text, and not the place that the page sends", func(t *testing.T) {
+			configFileInHome(t, "")
+			service := serviceWithNoModel(t, environment(map[string]string{}))
+			twoLinesAboveTheSlice := strings.Replace(paymentWithASpecAndAnInvariant, "    slice \"Take Payment\" {", "    # taken once\n    # never refunded\n    slice \"Take Payment\" {", 1)
+			onTheSpec := findingAnswer{
+				File: "billing.emod", Line: 29, Column: 12, Severity: "info", RuleName: "ai/spec-history-gap",
+				Message: `spec "takes a payment" has no history`, Confidence: 0.8,
+				Element: elementAnswer{Kind: "spec", Name: "takes a payment", Scope: "Take Payment"}, NodeLine: 29, NodeColumn: 12,
+			}
+			onTheInvariant := findingAnswer{
+				File: "billing.emod", Line: 9, Column: 7, Severity: "warning", RuleName: "ai/unstated-invariant",
+				Message: `invariant "PositiveAmount" leaves out refunds`, Confidence: 0.9,
+				Element: elementAnswer{Kind: "invariant", Name: "PositiveAmount", Scope: "Payment"}, NodeLine: 3, NodeColumn: 1,
+			}
+
+			answer := movedOf(t, service, moveRequestOf(t, twoLinesAboveTheSlice, "billing.emod", []findingAnswer{onTheSpec, onTheInvariant}))
+
+			movedSpec := onTheSpec
+			movedSpec.Line = 31
+			movedSpec.NodeLine = 14
+			movedSpec.NodeColumn = 11
+			keptInvariant := onTheInvariant
+			keptInvariant.NodeLine = 7
+			keptInvariant.NodeColumn = 13
+			require.Equal(t, moveAnswer{Findings: []findingAnswer{keptInvariant, movedSpec}}, answer)
 		})
 
 		t.Run("leaves out a finding whose element the source no longer declares", func(t *testing.T) {
@@ -1959,7 +2016,7 @@ func TestAIService(t *testing.T) {
 			onTheSlice := findingAnswer{
 				File: "billing.emod", Line: 8, Column: 11, Severity: "info", RuleName: "ai/weak-naming",
 				Message: `slice "Take Payment" does not say what is paid`, Confidence: 0.8,
-				Element: elementAnswer{Kind: "slice", Name: "Take Payment"},
+				Element: elementAnswer{Kind: "slice", Name: "Take Payment"}, NodeLine: 8, NodeColumn: 11,
 			}
 
 			answer := movedOf(t, service, moveRequestOf(t, paymentSource, "billing.emod", []findingAnswer{findingOnPaymentTaken, findingOnTakePayment, onTheSlice}))
@@ -3542,6 +3599,43 @@ var (
 	currencySource = strings.Replace(test.BillingPayments, "          amount = required(int)\n        }\n      }\n\n      flow",
 		"          amount = required(int)\n          currency = required(string)\n        }\n      }\n\n      flow", 1)
 )
+
+const paymentWithASpecAndAnInvariant = `emod = 1
+
+model "Billing" {
+}
+
+context "Payments" {
+  aggregate "Payment" {
+    invariants {
+      PositiveAmount = "A payment takes a positive amount"
+    }
+
+    slice "Take Payment" {
+      command "TakePayment" {
+        fields {
+          amount = required(int)
+        }
+      }
+
+      event "PaymentTaken" {
+        fields {
+          amount = required(int)
+        }
+      }
+
+      flow = <<-FLOW
+        command -> event: TakePayment -> PaymentTaken
+      FLOW
+
+      spec "takes a payment" {
+        when = TakePayment
+        then = [PaymentTaken]
+      }
+    }
+  }
+}
+`
 
 func editRequestOf(t *testing.T, instruction, source, filename string) string {
 	t.Helper()

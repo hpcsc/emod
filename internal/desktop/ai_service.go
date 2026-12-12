@@ -307,8 +307,9 @@ func (s *AIService) Review(ctx context.Context, request string) string {
 		return pipeline.ErrorJSON(err.Error())
 	}
 
+	parsed, _ := oracle.Parse(sent.Source, sent.Filename)
 	b, _ := json.Marshal(reviewReport{
-		Findings:       s.findingsOf(reviewed.Findings),
+		Findings:       s.findingsOf(reviewed.Findings, parsed),
 		Threshold:      reviewed.Threshold,
 		BelowThreshold: reviewed.BelowThreshold,
 		Usage:          usage{InputTokens: reviewed.Usage.InputTokens, OutputTokens: reviewed.Usage.OutputTokens},
@@ -577,9 +578,10 @@ func (s *AIService) answerPartsOf(parts []ask.Part) []answerPart {
 	return answered
 }
 
-func (s *AIService) findingsOf(reviewed []review.Finding) []finding {
+func (s *AIService) findingsOf(reviewed []review.Finding, model *ast.Model) []finding {
 	findings := make([]finding, 0, len(reviewed))
 	for _, f := range reviewed {
+		nodePosition, _ := f.Element.NodePositionIn(model)
 		findings = append(findings, finding{
 			File:       f.Filename,
 			Line:       f.Line,
@@ -591,6 +593,8 @@ func (s *AIService) findingsOf(reviewed []review.Finding) []finding {
 			Direction:  f.Direction,
 			Evidence:   f.Evidence,
 			Element:    findingElement{Kind: f.Element.Kind, Name: f.Element.Name, Scope: f.Element.Scope},
+			NodeLine:   nodePosition.Line,
+			NodeColumn: nodePosition.Column,
 		})
 	}
 
@@ -919,6 +923,8 @@ type finding struct {
 	Direction  string         `json:"direction"`
 	Evidence   string         `json:"evidence"`
 	Element    findingElement `json:"element"`
+	NodeLine   int            `json:"node_line"`
+	NodeColumn int            `json:"node_column"`
 }
 
 type reviewReport struct {
@@ -937,13 +943,17 @@ type moveRequest struct {
 func (r moveRequest) movedIn(model *ast.Model) []finding {
 	moved := make([]finding, 0, len(r.Findings))
 	for _, f := range r.Findings {
-		position, ok := review.Element(f.Element).PositionIn(model)
+		element := review.Element(f.Element)
+		position, ok := element.PositionIn(model)
 		if !ok {
 			continue
 		}
+		nodePosition, _ := element.NodePositionIn(model)
 		f.File = r.Filename
 		f.Line = position.Line
 		f.Column = position.Column
+		f.NodeLine = nodePosition.Line
+		f.NodeColumn = nodePosition.Column
 		moved = append(moved, f)
 	}
 	slices.SortStableFunc(moved, func(a, b finding) int {
