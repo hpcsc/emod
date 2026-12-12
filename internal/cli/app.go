@@ -46,13 +46,27 @@ func reportExitError(err error) error {
 
 func aiConfigLoader(cmd *urfave.Command) func() (config.Config, error) {
 	return func() (config.Config, error) {
-		return config.Load(config.Flags{
-			Provider:   cmd.String("ai-provider"),
-			Model:      cmd.String("ai-model"),
-			CheapModel: cmd.String("ai-model-cheap"),
-			Effort:     cmd.String("ai-effort"),
-			Endpoint:   cmd.String("ai-endpoint"),
-		})
+		return config.Load(aiFlags(cmd))
+	}
+}
+
+func specsConfigLoader(cmd *urfave.Command) func() (config.Config, error) {
+	return func() (config.Config, error) {
+		flags := aiFlags(cmd)
+		if effort := cmd.String("effort"); effort != "" {
+			flags.Effort = effort
+		}
+		return config.Load(flags)
+	}
+}
+
+func aiFlags(cmd *urfave.Command) config.Flags {
+	return config.Flags{
+		Provider:   cmd.String("ai-provider"),
+		Model:      cmd.String("ai-model"),
+		CheapModel: cmd.String("ai-model-cheap"),
+		Effort:     cmd.String("ai-effort"),
+		Endpoint:   cmd.String("ai-endpoint"),
 	}
 }
 
@@ -368,6 +382,20 @@ func NewApp() *urfave.Command {
 						Usage: "Show the AI settings and the source of the API key, but not the key, and call no model",
 						Action: func(_ context.Context, cmd *urfave.Command) error {
 							return reportExitError(RunAIStatus(aiConfigLoader(cmd)))
+						},
+					},
+					{
+						Name:                      "specs",
+						Usage:                     "Suggest the rejection specs that each slice lacks and print them as a diff; the file does not change",
+						ArgsUsage:                 "<file>",
+						DisableSliceFlagSeparator: true,
+						Flags: []urfave.Flag{
+							&urfave.StringSliceFlag{Name: "slice", Usage: "Suggest specs only for this slice; give the flag again for each other slice"},
+							&urfave.IntFlag{Name: "attempts", Usage: "The most attempts for each slice", Value: 3},
+							&urfave.StringFlag{Name: "effort", Usage: "Effort level of the calls: low, medium, high or xhigh; it wins over --ai-effort and EMOD_AI_EFFORT"},
+						},
+						Action: func(ctx context.Context, cmd *urfave.Command) error {
+							return reportExitError(RunAISpecs(ctx, cmd.Args().First(), cmd.StringSlice("slice"), cmd.Int("attempts"), specsConfigLoader(cmd), provider.Connect))
 						},
 					},
 				},

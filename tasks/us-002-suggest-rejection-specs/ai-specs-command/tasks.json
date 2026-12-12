@@ -5,7 +5,7 @@
   "tasks": [
     {
       "n": 1,
-      "done": false,
+      "done": true,
       "title": "Add `emod ai specs`, and stop before any call when nothing can be asked",
       "language": "Go",
       "testable": true,
@@ -46,7 +46,9 @@
         "tasks/learnings.md:438-442",
         "task:1"
       ],
-      "depends_on": [1],
+      "depends_on": [
+        1
+      ],
       "affected_files": [
         "internal/cli/ai_specs.go",
         "internal/cli/ai_specs_test.go"
@@ -69,7 +71,9 @@
         "tasks/learnings.md:2126-2131",
         "task:2"
       ],
-      "depends_on": [2],
+      "depends_on": [
+        2
+      ],
       "affected_files": [
         "internal/cli/ai_specs.go",
         "internal/cli/ai_specs_test.go"
@@ -91,7 +95,9 @@
         "tasks/learnings.md:1436-1441",
         "task:3"
       ],
-      "depends_on": [3],
+      "depends_on": [
+        3
+      ],
       "affected_files": [
         "internal/cli/ai_specs_test.go"
       ]
@@ -115,7 +121,9 @@
         "tasks/learnings.md:1166-1171",
         "task:4"
       ],
-      "depends_on": [4],
+      "depends_on": [
+        4
+      ],
       "affected_files": [
         "README.md",
         "site/content/docs/ai.md",

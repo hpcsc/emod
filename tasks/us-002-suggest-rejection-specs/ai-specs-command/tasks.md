@@ -15,7 +15,7 @@ proposal (`docs/proposals/ai/05-spec-suggestions.md:239-263`), and its output in
 (`:315-347`).
 
 This change adds the command `emod ai specs <file>`. It finds the rejection gaps of each slice, asks the
-language model for the specs that close them through `specs.Suggest` of `internal/ai/specs`, prints a line for
+language model for the specs that close them through `suggest.Specs` of `internal/ai/suggest`, prints a line for
 each slice and for each attempt, then the diff of the specs of each slice that converged, the number of
 suggestions and the tokens. It never changes the file. The README and the AI page of the docs describe it, with
 the data that each of its calls sends.
@@ -39,7 +39,7 @@ The criteria of the story that this change satisfies:
   invariant in scope with its statement, the declared fields of each event and command that the slice can name,
   the boundary, the tags of each event in a DCB context, and the specs that the slice already has.
 
-It also gives the output halves of two criteria whose behaviour lives in `specs.Suggest`: the line of each
+It also gives the output halves of two criteria whose behaviour lives in `suggest.Specs`: the line of each
 attempt, for example `attempt 1: closes 2 gaps, adds no diagnostic`, and the formatted file whose diff, on a
 formatted file, holds only the new `spec` blocks.
 
@@ -47,7 +47,7 @@ How this change reads the criteria, where the story does not settle them:
 
 - **The order of the checks.** As `emod ai` does, the command reads the AI configuration first: with no AI
   configured, it prints the setup steps and exits with code 0, whatever the file holds. Then it reads the file: a
-  missing file or a file that does not parse exits with code 1 and its diagnostics. Then `specs.Suggest` refuses
+  missing file or a file that does not parse exits with code 1 and its diagnostics. Then `suggest.Specs` refuses
   an unknown `--slice` name, or answers no slice for a model with no gap. Each of these comes before any call.
   So a file that does not parse, with no AI configured, gets the setup steps and exit code 0.
 - **The effort.** `--effort` wins over `--ai-effort`, `EMOD_AI_EFFORT` and the config file, and the default stays
@@ -57,7 +57,7 @@ How this change reads the criteria, where the story does not settle them:
 - **`--attempts`.** An integer with the default 3; a value below 1 stops the command with exit code 1 before any
   call.
 - **The output.** For each slice with a gap, `slice "<name>": <n> gaps`, then one indented line for each attempt:
-  `attempt <n>: closes <k> gaps, adds no diagnostic`, or `adds <m> diagnostics`, or the reason of a refused
+  `attempt <n>: closes <k> gaps, adds no diagnostic`, or `adds <m> diagnostics`, or the reason of an unusable
   answer. A slice that does not converge prints the diagnostics of its last attempt, one on each line. Then the
   diff of `Result.Diff`, then `<n> suggestions.`, then the token line of `emod ai`
   (`Tokens: <in> input, <out> output`). One gap, one diagnostic and one suggestion take the singular.
@@ -78,7 +78,7 @@ How this change reads the criteria, where the story does not settle them:
 - The settings lines that `emod ai` and `emod ai status` print: this command prints only the tier notice.
 - A deadline of its own: the calls run until they end, as the calls of `emod ai` do.
 - The desktop app, the MCP server and `internal/desktop/ai_guide_test.go`.
-- A change to `specs.Suggest`, to the repair loop or to an adapter.
+- A change to `suggest.Specs`, to the repair loop or to an adapter.
 
 **Deferred:** Writing the suggestions into the file, the JSON output, and the gaps of commands, outcome events,
 views and automations.
@@ -103,8 +103,8 @@ views and automations.
   that use AI (`:10-17`), describes `emod ai` with its output and exit codes (`:180-211`), and has the section
   "Data that leaves your machine" (`:411-433`). `internal/desktop/ai_guide_test.go:66-76` and `:109-116` guard
   the paragraphs of that section with tokens.
-- **The suggestions.** `specs.Suggest`, `specs.Request`, `specs.Result`, `specs.SliceResult`, `specs.Attempt`,
-  `specs.WithProgress` and `specs.ErrUnknownSlice` of `internal/ai/specs`, and the fixture
+- **The suggestions.** `suggest.Specs`, `suggest.Request`, `suggest.Result`, `suggest.SliceResult`, `suggest.Attempt`,
+  `suggest.WithProgress` and `suggest.ErrUnknownSlice` of `internal/ai/suggest`, and the fixture
   `test.SpecGapLibraryLending`, the library model of the worked example, give the suggestions and their data.
 
 ## Tasks
@@ -114,28 +114,28 @@ views and automations.
 **Behavior:** The command `ai` gains the subcommand `specs <file>` with `--slice` (repeated), `--attempts`
 (default 3) and `--effort`. `RunAISpecs` loads the configuration, with `--effort` in the place of `--ai-effort`:
 with no AI configured it prints the setup steps of `emod ai` and returns nil. Otherwise it reads and parses the
-file, refuses an `--attempts` below 1, connects, and calls `specs.Suggest`. An unknown `--slice` name exits with
+file, refuses an `--attempts` below 1, connects, and calls `suggest.Specs`. An unknown `--slice` name exits with
 code 1 and names the slice; a model with no gap prints that the file has no rejection gap and exits with code 0.
 None of these makes a model call.
 
 **Acceptance Criteria:**
-- [ ] `emod ai specs <file>` with no AI setting prints the setup steps of `emod ai`, exits with code 0 and connects
+- [x] `emod ai specs <file>` with no AI setting prints the setup steps of `emod ai`, exits with code 0 and connects
   to no model.
-- [ ] A missing file argument, a file that does not exist, and a file that does not parse each exit with code 1,
+- [x] A missing file argument, a file that does not exist, and a file that does not parse each exit with code 1,
   with the message of `parseModelFile` or the parse diagnostics, and send no request.
-- [ ] `--slice` with a name that the model does not declare exits with code 1, names the slice, and sends no
+- [x] `--slice` with a name that the model does not declare exits with code 1, names the slice, and sends no
   request.
-- [ ] A model with no rejection gap prints one line that says so, exits with code 0, and sends no request; so does
+- [x] A model with no rejection gap prints one line that says so, exits with code 0, and sends no request; so does
   `--slice` with a slice that has no gap.
-- [ ] `--attempts 0` exits with code 1 and sends no request; `--effort` with a value that is not a level exits
+- [x] `--attempts 0` exits with code 1 and sends no request; `--effort` with a value that is not a level exits
   with code 1, names the effort, and sends no request.
-- [ ] `emod ai specs --help` lists the three flags, and `--slice "Borrow a Copy, Again"` reaches `specs.Suggest`
+- [x] `emod ai specs --help` lists the three flags, and `--slice "Borrow a Copy, Again"` reaches `suggest.Specs`
   as one name.
-- [ ] The leaves that run `emod ai specs` through `NewApp` are unit leaves, so `clerk mutants` reaches the entry of
+- [x] The leaves that run `emod ai specs` through `NewApp` are unit leaves, so `clerk mutants` reaches the entry of
   `app.go`.
 
 **Affected Files/Modules:**
-- `internal/cli/ai_specs.go` — new; `RunAISpecs` up to the call of `specs.Suggest`
+- `internal/cli/ai_specs.go` — new; `RunAISpecs` up to the call of `suggest.Specs`
 - `internal/cli/ai_specs_test.go` — new; `TestAISpecs` with groups for the refusals before any call
 - `internal/cli/app.go` — the subcommand `specs`, its flags, and the configuration with `--effort`
 
@@ -167,15 +167,15 @@ writes nothing.
 ### Task 2: Print each slice and each attempt while the calls run
 
 **Behavior:** `RunAISpecs` prints the tier notice of `emod ai` for a model outside the tested tier, then, through
-`specs.WithProgress`, the line `slice "<name>": <n> gaps` before the first attempt of each slice, and an indented
-line for each attempt: the gaps that it closes and the diagnostics that it adds, or the reason of a refused
-answer. It passes `--slice` and `--attempts` to `specs.Request` and the effort of the configuration to
-`specs.Suggest`.
+`suggest.WithProgress`, the line `slice "<name>": <n> gaps` before the first attempt of each slice, and an indented
+line for each attempt: the gaps that it closes and the diagnostics that it adds, or the reason of an unusable
+answer. It passes `--slice` to `suggest.Request.Slices`, `--attempts` to `suggest.Request.MaxAttemptsPerSlice`,
+and the effort of the configuration to `suggest.Specs`.
 
 **Acceptance Criteria:**
 - [ ] For `test.SpecGapLibraryLending` and the answer of the worked example, the output holds
   `slice "Borrow a Copy": 2 gaps` followed by `  attempt 1: closes 2 gaps, adds no diagnostic`.
-- [ ] An answer that closes one gap and adds a warning prints `closes 1 gap, adds 1 diagnostic`, and a refused
+- [ ] An answer that closes one gap and adds a warning prints `closes 1 gap, adds 1 diagnostic`, and an unusable
   answer prints its reason.
 - [ ] For a model with gaps in two slices, the output holds the line of each slice before the lines of its
   attempts, and `--slice` with one of them prints only that slice and sends only its requests.
@@ -186,7 +186,7 @@ answer. It passes `--slice` and `--attempts` to `specs.Request` and the effort o
 - [ ] The leaves compare the lines of a slice and of its attempts as whole lines.
 
 **Affected Files/Modules:**
-- `internal/cli/ai_specs.go` — the progress lines, the notice, and the request of `specs.Suggest`
+- `internal/cli/ai_specs.go` — the progress lines, the notice, and the request of `suggest.Specs`
 - `internal/cli/ai_specs_test.go` — a group for the calls
 
 **Patterns to Follow:**
