@@ -187,25 +187,25 @@ call. A failure after a call answers its error with the tokens of every call. Th
 and when the page cancels it.
 
 **Acceptance Criteria:**
-- [ ] A description with its questions and answers gets the draft of the model: its source, `converged` true,
+- [x] A description with its questions and answers gets the draft of the model: its source, `converged` true,
   the number of attempts, its assumptions in order, its rules with the name of each slice, an empty list of
   diagnostics, and the tokens of every call.
-- [ ] The user turn that the model gets holds the description, each answered question with its answer (a
+- [x] The user turn that the model gets holds the description, each answered question with its answer (a
   letter as its choice, or the free text), and each open question as a gap.
-- [ ] A request with no questions and no answers gets a draft.
-- [ ] A draft that does not converge within its attempts answers `converged` false, the diagnostics of its last
+- [x] A request with no questions and no answers gets a draft.
+- [x] A draft that does not converge within its attempts answers `converged` false, the diagnostics of its last
   attempt as records with their rule names, and its source as the model wrote it.
-- [ ] An answer that names no question, two answers to one question, a letter that is not a choice of its
+- [x] An answer that names no question, two answers to one question, a letter that is not a choice of its
   question, and an answer with both a letter and a text get the error of the generator, and the model gets no
   call.
-- [ ] A request with an unknown key, a request that is not JSON, a blank description, no configuration, and a
+- [x] A request with an unknown key, a request that is not JSON, a blank description, no configuration, and a
   provider with no API key answer the error envelope and connect to no model.
-- [ ] A model call that fails after a first attempt answers its error and the tokens of both calls.
-- [ ] The draft goes at the high effort, whatever effort the settings name.
-- [ ] A call that has not ended after 10 minutes answers that the provider did not answer in 10 minutes, and a
+- [x] A model call that fails after a first attempt answers its error and the tokens of both calls.
+- [x] The draft goes at the high effort, whatever effort the settings name.
+- [x] A call that has not ended after 10 minutes answers that the provider did not answer in 10 minutes, and a
   call whose context is cancelled stops; both leaves run in `testing/synctest`.
-- [ ] Each list of the answer is empty, never null, when the draft has no item of it.
-- [ ] `TestCancellableCalls` names `GenerateDraft` among the methods that take `context.Context` first.
+- [x] Each list of the answer is empty, never null, when the draft has no item of it.
+- [x] `TestCancellableCalls` names `GenerateDraft` among the methods that take `context.Context` first.
 
 **Affected Files/Modules:**
 - `internal/desktop/ai_service.go` — `GenerateDraft`, its request, answer and rule types, the deadline

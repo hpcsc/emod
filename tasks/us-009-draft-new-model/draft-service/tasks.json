@@ -35,7 +35,7 @@
     },
     {
       "n": 2,
-      "done": false,
+      "done": true,
       "title": "Answer the draft of a description and its answers with `AIService.GenerateDraft`",
       "language": "Go",
       "testable": true,

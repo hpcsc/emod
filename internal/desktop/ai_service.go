@@ -25,6 +25,7 @@ const (
 	askTimeout       = 5 * time.Minute
 	reviewTimeout    = 5 * time.Minute
 	questionsTimeout = 5 * time.Minute
+	draftTimeout     = 10 * time.Minute
 
 	shortestAPIKeyToHide = 8
 )
@@ -339,6 +340,44 @@ func (s *AIService) GenerateQuestions(ctx context.Context, request string) strin
 	return string(b)
 }
 
+func (s *AIService) GenerateDraft(ctx context.Context, request string) string {
+	sent, err := s.draftRequestIn(request)
+	if err != nil {
+		return pipeline.ErrorJSON(err.Error())
+	}
+
+	cfg, err := s.configForCall()
+	if err != nil {
+		return pipeline.ErrorJSON(err.Error())
+	}
+
+	ctx, cancel := context.WithTimeout(ctx, draftTimeout)
+	defer cancel()
+
+	model, err := s.connect(ctx, cfg)
+	if err != nil {
+		return pipeline.ErrorJSON(err.Error())
+	}
+
+	drafted, err := generate.DraftModel(ctx, model, sent.generatorRequest())
+	spent := usage{InputTokens: drafted.Usage.InputTokens, OutputTokens: drafted.Usage.OutputTokens}
+	if err != nil {
+		return s.failedCallAnswer(ctx, err, draftTimeout, spent)
+	}
+
+	b, _ := json.Marshal(draft{
+		Source:      drafted.Source,
+		Converged:   drafted.Converged,
+		Attempts:    drafted.Attempts,
+		Assumptions: append([]string{}, drafted.Assumptions...),
+		Rules:       s.rulesOf(drafted.Rules),
+		Diagnostics: diagnostic.Records(drafted.Diagnostics),
+		Usage:       spent,
+	})
+
+	return string(b)
+}
+
 func (s *AIService) APIKeySource(request string) string {
 	values, err := s.fieldValuesIn(request)
 	if err != nil {
@@ -460,6 +499,20 @@ func (s *AIService) questionsRequestIn(request string) (questionsRequest, error)
 	return sent, nil
 }
 
+func (s *AIService) draftRequestIn(request string) (draftRequest, error) {
+	var sent draftRequest
+	decoder := json.NewDecoder(strings.NewReader(request))
+	decoder.DisallowUnknownFields()
+	if err := decoder.Decode(&sent); err != nil {
+		return draftRequest{}, fmt.Errorf("reading the draft request: %w", err)
+	}
+	if strings.TrimSpace(sent.Description) == "" {
+		return draftRequest{}, errors.New("the description is empty: write what happens in the domain of the model")
+	}
+
+	return sent, nil
+}
+
 func (s *AIService) changesOf(proposed []edit.Change) []change {
 	changes := make([]change, 0, len(proposed))
 	for _, c := range proposed {
@@ -509,6 +562,15 @@ func (s *AIService) questionsOf(asked []generate.Question) []question {
 	}
 
 	return questions
+}
+
+func (s *AIService) rulesOf(drafted []generate.Rule) []rule {
+	rules := make([]rule, 0, len(drafted))
+	for _, r := range drafted {
+		rules = append(rules, rule{Slice: r.Slice, Text: r.Text})
+	}
+
+	return rules
 }
 
 func (s *AIService) failedCallAnswer(ctx context.Context, err error, timeout time.Duration, spent usage) string {
@@ -816,6 +878,51 @@ type question struct {
 type questionnaire struct {
 	Questions []question `json:"questions"`
 	Usage     usage      `json:"usage"`
+}
+
+type questionAnswer struct {
+	Number int    `json:"number"`
+	Letter string `json:"letter"`
+	Text   string `json:"text"`
+}
+
+type draftRequest struct {
+	Description string           `json:"description"`
+	Questions   []question       `json:"questions"`
+	Answers     []questionAnswer `json:"answers"`
+	CallNumber  int              `json:"call_number"`
+}
+
+func (r draftRequest) generatorRequest() generate.DraftRequest {
+	questions := make([]generate.Question, 0, len(r.Questions))
+	for _, q := range r.Questions {
+		choices := make([]generate.Choice, 0, len(q.Choices))
+		for _, c := range q.Choices {
+			choices = append(choices, generate.Choice{Letter: c.Letter, Text: c.Text})
+		}
+		questions = append(questions, generate.Question{Number: q.Number, Topic: q.Topic, Text: q.Text, Choices: choices})
+	}
+	answers := make([]generate.Answer, 0, len(r.Answers))
+	for _, a := range r.Answers {
+		answers = append(answers, generate.Answer{Number: a.Number, Letter: a.Letter, Text: a.Text})
+	}
+
+	return generate.DraftRequest{Description: r.Description, Questions: questions, Answers: answers}
+}
+
+type rule struct {
+	Slice string `json:"slice"`
+	Text  string `json:"text"`
+}
+
+type draft struct {
+	Source      string              `json:"source"`
+	Converged   bool                `json:"converged"`
+	Attempts    int                 `json:"attempts"`
+	Assumptions []string            `json:"assumptions"`
+	Rules       []rule              `json:"rules"`
+	Diagnostics []diagnostic.Record `json:"diagnostics"`
+	Usage       usage               `json:"usage"`
 }
 
 type attemptReport struct {

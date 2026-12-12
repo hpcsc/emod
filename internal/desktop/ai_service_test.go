@@ -207,6 +207,28 @@ type questionnaireAnswer struct {
 	Error     string          `json:"error"`
 }
 
+type answerGiven struct {
+	Number int    `json:"number"`
+	Letter string `json:"letter,omitempty"`
+	Text   string `json:"text,omitempty"`
+}
+
+type ruleAnswer struct {
+	Slice string `json:"slice"`
+	Text  string `json:"text"`
+}
+
+type draftAnswer struct {
+	Source      string         `json:"source"`
+	Converged   bool           `json:"converged"`
+	Attempts    int            `json:"attempts"`
+	Assumptions []string       `json:"assumptions"`
+	Rules       []ruleAnswer   `json:"rules"`
+	Diagnostics []recordAnswer `json:"diagnostics"`
+	Usage       *usageAnswer   `json:"usage"`
+	Error       string         `json:"error"`
+}
+
 func TestAIService(t *testing.T) {
 	t.Run("settings", func(t *testing.T) {
 		t.Run("answers each setting of the config file in the home directory with its value, its variable and its defaults", func(t *testing.T) {
@@ -2122,6 +2144,316 @@ func TestAIService(t *testing.T) {
 		})
 	})
 
+	t.Run("draft", func(t *testing.T) {
+		const localOpenAI = "EMOD_AI_PROVIDER=openai\nEMOD_AI_MODEL=llama3.1\nEMOD_AI_ENDPOINT=http://localhost:11434/v1\n"
+
+		t.Run("answers the draft of the model with its source, its attempts, its assumptions and rules in order, no diagnostic, and the tokens of every call, with no progress listener", func(t *testing.T) {
+			configFileInHome(t, localOpenAI)
+			model := llm.NewFake(
+				llm.Response{Text: "```emod\n" + processedLibraryDraft + "```\n", Usage: llm.Usage{InputTokens: 1500, OutputTokens: 600}},
+				llm.Response{Text: "```emod\n" + libraryDraft + "```\n", Usage: llm.Usage{InputTokens: 2100, OutputTokens: 650}},
+			)
+			service := desktop.NewAIService(environment(map[string]string{}), (&connection{model: model}).connect, nil, nil)
+
+			answer := draftOf(t, service, draftRequestOf(t, libraryDescription, libraryQuestions(), []answerGiven{{Number: 1, Letter: "B"}}))
+
+			require.Equal(t, draftAnswer{
+				Source:    libraryDraft,
+				Converged: true,
+				Attempts:  2,
+				Assumptions: []string{
+					"A member borrows each copy at the desk.",
+					"Nobody reserves a copy before a member borrows it.",
+				},
+				Rules: []ruleAnswer{
+					{Slice: "Borrow Copy", Text: "a member holds at most five copies at one time."},
+					{Slice: "Borrowed Copies", Text: "a copy stays on the list until the member returns it."},
+				},
+				Diagnostics: []recordAnswer{},
+				Usage:       &usageAnswer{InputTokens: 3600, OutputTokens: 1250},
+			}, answer)
+		})
+
+		t.Run("sends the model a user turn that holds the description, each answered question with its answer, and each open question with its choices", func(t *testing.T) {
+			configFileInHome(t, localOpenAI)
+			model := llm.NewFake(llm.Response{Text: "```emod\n" + libraryDraft + "```\n"})
+			service := desktop.NewAIService(environment(map[string]string{}), (&connection{model: model}).connect, nil, nil)
+
+			draftOf(t, service, draftRequestOf(t, libraryDescription, libraryQuestions(), []answerGiven{
+				{Number: 1, Letter: "B"},
+				{Number: 2, Text: "Up to five copies"},
+			}))
+
+			require.Len(t, model.Requests(), 1)
+			turn := model.Requests()[0].Messages[0].Content
+			for _, sent := range []string{
+				libraryDescription,
+				"Who records a loan at the desk?", "The member scans the copy at a kiosk",
+				"How many copies can a member hold at one time?", "Up to five copies",
+				"What happens when a member returns a copy late?", "The library charges a fine", "Nothing happens",
+			} {
+				require.Contains(t, turn, sent)
+			}
+			for _, notSent := range []string{"A librarian scans the copy", "Up to three copies", "Any number of copies"} {
+				require.NotContains(t, turn, notSent)
+			}
+		})
+
+		t.Run("drafts a request with no questions and no answers", func(t *testing.T) {
+			cases := []struct {
+				name    string
+				request string
+			}{
+				{name: "with neither key", request: `{"description": "` + libraryDescription + `"}`},
+				{name: "with two empty lists", request: `{"description": "` + libraryDescription + `", "questions": [], "answers": []}`},
+			}
+
+			for _, tc := range cases {
+				t.Run(tc.name, func(t *testing.T) {
+					configFileInHome(t, localOpenAI)
+					model := llm.NewFake(llm.Response{Text: "```emod\n" + libraryDraft + "```\n"})
+					service := desktop.NewAIService(environment(map[string]string{}), (&connection{model: model}).connect, nil, nil)
+
+					answer := draftOf(t, service, tc.request)
+
+					require.Empty(t, answer.Error)
+					require.True(t, answer.Converged)
+					require.Equal(t, libraryDraft, answer.Source)
+				})
+			}
+		})
+
+		t.Run("answers converged false, the diagnostics of the last of four attempts as records with their rule names, and the source as the model wrote it, for a draft that does not pass the check", func(t *testing.T) {
+			configFileInHome(t, localOpenAI)
+			failing := llm.Response{Text: "```emod\n" + processedLibraryDraft + "```\n", Usage: llm.Usage{InputTokens: 10, OutputTokens: 2}}
+			lent := llm.Response{Text: "```emod\n" + lentLibraryDraft + "```\n", Usage: llm.Usage{InputTokens: 10, OutputTokens: 2}}
+			model := llm.NewFake(failing, failing, failing, lent)
+			service := desktop.NewAIService(environment(map[string]string{}), (&connection{model: model}).connect, nil, nil)
+
+			answer := draftOf(t, service, draftRequestOf(t, libraryDescription, nil, nil))
+
+			require.False(t, answer.Converged)
+			require.Equal(t, 4, answer.Attempts)
+			require.Equal(t, lentLibraryDraft, answer.Source)
+			require.ElementsMatch(t, []recordAnswer{
+				{File: "generated.emod", Line: 31, Severity: "error", Message: `event "CopyLent" does not exist`},
+				{File: "generated.emod", Line: 14, Rule: "command-past-tense", Severity: "warning", Message: `command "CopyProcessed" appears to be past tense; commands should use imperative form (e.g. PlaceOrder, not OrderPlaced)`},
+			}, answer.Diagnostics)
+			require.Equal(t, &usageAnswer{InputTokens: 40, OutputTokens: 8}, answer.Usage)
+			require.Len(t, model.Requests(), 4)
+		})
+
+		t.Run("drafts at the high effort, whatever effort the settings name, and connects with the configuration that the config file names at the call", func(t *testing.T) {
+			path := configFileInHome(t, "")
+			model := llm.NewFake(
+				llm.Response{Text: "```emod\n" + processedLibraryDraft + "```\n"},
+				llm.Response{Text: "```emod\n" + libraryDraft + "```\n"},
+			)
+			connection := &connection{model: model}
+			service := desktop.NewAIService(environment(map[string]string{}), connection.connect, nil, nil)
+			require.NoError(t, os.WriteFile(path, []byte(localOpenAI+"EMOD_AI_EFFORT=low\n"), 0o600))
+
+			answer := draftOf(t, service, draftRequestOf(t, libraryDescription, nil, nil))
+
+			require.Equal(t, 2, answer.Attempts)
+			require.Equal(t, []config.Config{{
+				Provider:   "openai",
+				Model:      "llama3.1",
+				CheapModel: "llama3.1",
+				Effort:     llm.EffortLow,
+				Endpoint:   "http://localhost:11434/v1",
+			}}, connection.configs)
+			require.Len(t, model.Requests(), 2)
+			for _, request := range model.Requests() {
+				require.Equal(t, llm.EffortHigh, request.Effort)
+			}
+		})
+
+		t.Run("answers exactly the keys of a draft, with an empty list and not null for each list that the draft has no item of", func(t *testing.T) {
+			configFileInHome(t, localOpenAI)
+			uncommented := strings.NewReplacer(
+				"# Assumption 1: A member borrows each copy at the desk.\n", "",
+				"# Assumption 2: Nobody reserves a copy before a member borrows it.\n", "",
+				"    # Rule: a member holds at most five copies at one time.\n", "",
+				"    # Rule: a copy stays on the list until the member returns it.\n", "",
+			).Replace(libraryDraft)
+			model := llm.NewFake(llm.Response{Text: "```emod\n" + uncommented + "```\n"})
+			service := desktop.NewAIService(environment(map[string]string{}), (&connection{model: model}).connect, nil, nil)
+
+			raw := service.GenerateDraft(context.Background(), draftRequestOf(t, libraryDescription, nil, nil))
+
+			var keys map[string]json.RawMessage
+			require.NoError(t, json.Unmarshal([]byte(raw), &keys))
+			require.ElementsMatch(t, []string{"source", "converged", "attempts", "assumptions", "rules", "diagnostics", "usage"}, mapKeys(keys))
+			require.JSONEq(t, `true`, string(keys["converged"]))
+			for _, list := range []string{"assumptions", "rules", "diagnostics"} {
+				require.JSONEq(t, `[]`, string(keys[list]), list)
+			}
+		})
+
+		t.Run("answers", func(t *testing.T) {
+			cases := []struct {
+				name    string
+				answers []answerGiven
+				refusal string
+			}{
+				{name: "an answer that names no question", answers: []answerGiven{{Number: 9, Letter: "A"}}, refusal: "an answer names question 9, and no question has that number"},
+				{name: "two answers to one question", answers: []answerGiven{{Number: 1, Letter: "A"}, {Number: 1, Letter: "B"}}, refusal: "question 1 has more than one answer"},
+				{name: "a letter that is not a choice of its question", answers: []answerGiven{{Number: 1, Letter: "E"}}, refusal: `question 1 has no choice "E"`},
+				{name: "an answer with both a letter and a text", answers: []answerGiven{{Number: 1, Letter: "A", Text: "A librarian"}}, refusal: "the answer to question 1 has both a letter and a text"},
+			}
+
+			for _, tc := range cases {
+				t.Run("answers the error of the generator for "+tc.name+", and the model gets no call", func(t *testing.T) {
+					configFileInHome(t, localOpenAI)
+					model := llm.NewFake(llm.Response{Text: "```emod\n" + libraryDraft + "```\n"})
+					service := desktop.NewAIService(environment(map[string]string{}), (&connection{model: model}).connect, nil, nil)
+
+					answer := draftOf(t, service, draftRequestOf(t, libraryDescription, libraryQuestions(), tc.answers))
+
+					require.Equal(t, draftAnswer{Error: tc.refusal, Usage: &usageAnswer{}}, answer)
+					require.Empty(t, model.Requests())
+				})
+			}
+		})
+
+		t.Run("refusals", func(t *testing.T) {
+			cases := []struct {
+				name    string
+				config  string
+				request func(t *testing.T) string
+				refusal string
+			}{
+				{name: "no AI configured", config: "", request: func(t *testing.T) string {
+					return draftRequestOf(t, libraryDescription, nil, nil)
+				}, refusal: "AI is not configured"},
+				{name: "the anthropic provider with no API key", config: "EMOD_AI_PROVIDER=anthropic\n", request: func(t *testing.T) string {
+					return draftRequestOf(t, libraryDescription, nil, nil)
+				}, refusal: "an API key is required"},
+				{name: "a request with a key that the service does not read", config: localOpenAI, request: func(*testing.T) string {
+					return `{"description": "A member borrows copies.", "source": "emod = 1\n"}`
+				}, refusal: "reading the draft request"},
+				{name: "a question with a key that the service does not read", config: localOpenAI, request: func(*testing.T) string {
+					return `{"description": "A member borrows copies.", "questions": [{"number": 1, "topic": "actors", "text": "Who lends a copy?", "choices": [], "answer": "A"}]}`
+				}, refusal: "reading the draft request"},
+				{name: "an answer with a key that the service does not read", config: localOpenAI, request: func(*testing.T) string {
+					return `{"description": "A member borrows copies.", "answers": [{"number": 1, "choice": "A"}]}`
+				}, refusal: "reading the draft request"},
+				{name: "a call number that is not a number", config: localOpenAI, request: func(*testing.T) string {
+					return `{"description": "A member borrows copies.", "call_number": "seven"}`
+				}, refusal: "reading the draft request"},
+				{name: "a request that is not valid JSON", config: localOpenAI, request: func(*testing.T) string {
+					return `{"description": "A member borrows copies."`
+				}, refusal: "reading the draft request"},
+				{name: "an empty description", config: localOpenAI, request: func(t *testing.T) string {
+					return draftRequestOf(t, "", nil, nil)
+				}, refusal: "the description is empty"},
+				{name: "a description of spaces", config: localOpenAI, request: func(t *testing.T) string {
+					return draftRequestOf(t, " \n\t", nil, nil)
+				}, refusal: "the description is empty"},
+			}
+
+			for _, tc := range cases {
+				t.Run("answers the error envelope for "+tc.name+" and connects to no model", func(t *testing.T) {
+					configFileInHome(t, tc.config)
+					model := llm.NewFake(llm.Response{Text: "```emod\n" + libraryDraft + "```\n"})
+					connection := &connection{model: model}
+					service := desktop.NewAIService(environment(map[string]string{}), connection.connect, nil, nil)
+
+					answer := draftOf(t, service, tc.request(t))
+
+					require.Contains(t, answer.Error, tc.refusal)
+					require.Equal(t, draftAnswer{Error: answer.Error}, answer)
+					require.Empty(t, connection.configs)
+					require.Empty(t, model.Requests())
+				})
+			}
+		})
+
+		t.Run("errors", func(t *testing.T) {
+			t.Run("answers the error envelope of a connection that fails", func(t *testing.T) {
+				configFileInHome(t, localOpenAI)
+				service := desktop.NewAIService(environment(map[string]string{}), (&connection{err: errors.New("no model for the OpenAI-compatible API")}).connect, nil, nil)
+
+				answer := draftOf(t, service, draftRequestOf(t, libraryDescription, nil, nil))
+
+				require.Equal(t, draftAnswer{Error: "no model for the OpenAI-compatible API"}, answer)
+			})
+
+			t.Run("answers the error and the tokens of both calls when the model call after the first attempt fails", func(t *testing.T) {
+				configFileInHome(t, localOpenAI)
+				model := llm.NewFake(llm.Response{
+					Text:  "```emod\n" + processedLibraryDraft + "```\n",
+					Usage: llm.Usage{InputTokens: 1000, OutputTokens: 200},
+				}).WithError(errors.New("the provider is unavailable")).WithUsage(llm.Usage{InputTokens: 300, OutputTokens: 5})
+				service := desktop.NewAIService(environment(map[string]string{}), (&connection{model: model}).connect, nil, nil)
+
+				answer := draftOf(t, service, draftRequestOf(t, libraryDescription, nil, nil))
+
+				require.Equal(t, draftAnswer{Error: "the provider is unavailable", Usage: &usageAnswer{InputTokens: 1300, OutputTokens: 205}}, answer)
+			})
+		})
+
+		t.Run("deadline", func(t *testing.T) {
+			t.Run("answers that the provider did not answer when the model does not answer in ten minutes", func(t *testing.T) {
+				configFileInHome(t, localOpenAI)
+				synctest.Test(t, func(t *testing.T) {
+					service := desktop.NewAIService(environment(map[string]string{}), (&connection{model: llm.NewUnresponsive()}).connect, nil, nil)
+					start := time.Now()
+
+					answer := draftOf(t, service, draftRequestOf(t, libraryDescription, nil, nil))
+
+					require.Equal(t, draftAnswer{Error: "the provider did not answer in 10m0s", Usage: &usageAnswer{}}, answer)
+					require.Equal(t, 10*time.Minute, time.Since(start))
+				})
+			})
+
+			t.Run("stops the call when its context is cancelled before the deadline", func(t *testing.T) {
+				configFileInHome(t, localOpenAI)
+				synctest.Test(t, func(t *testing.T) {
+					service := desktop.NewAIService(environment(map[string]string{}), (&connection{model: llm.NewUnresponsive()}).connect, nil, nil)
+					request := draftRequestOf(t, libraryDescription, nil, nil)
+					ctx, cancel := context.WithCancel(context.Background())
+					answered := make(chan string, 1)
+					go func() { answered <- service.GenerateDraft(ctx, request) }()
+					synctest.Wait()
+
+					cancel()
+					answer := draftAnswerOf(t, <-answered)
+
+					require.Equal(t, draftAnswer{Error: "context canceled", Usage: &usageAnswer{}}, answer)
+				})
+			})
+		})
+
+		t.Run("hides the API key", func(t *testing.T) {
+			cases := []struct {
+				name  string
+				model llm.Model
+				shown func(draftAnswer) string
+			}{
+				{name: "that the model writes in the source of its draft", model: llm.NewFake(llm.Response{Text: "```emod\n" + strings.Replace(libraryDraft, "at the desk\"", "with sk-ant-key-4417\"", 1) + "```\n"}), shown: func(answer draftAnswer) string {
+					return answer.Source
+				}},
+				{name: "in the error of a failed call", model: llm.NewBroken().WithError(errors.New("the gateway refused the key sk-ant-key-4417")), shown: func(answer draftAnswer) string {
+					return answer.Error
+				}},
+			}
+
+			for _, tc := range cases {
+				t.Run(tc.name, func(t *testing.T) {
+					configFileInHome(t, "EMOD_AI_PROVIDER=anthropic\n")
+					service := desktop.NewAIService(environment(map[string]string{"ANTHROPIC_API_KEY": "sk-ant-key-4417"}), (&connection{model: tc.model}).connect, nil, nil)
+
+					raw := service.GenerateDraft(context.Background(), draftRequestOf(t, libraryDescription, nil, nil))
+
+					require.Contains(t, tc.shown(draftAnswerOf(t, raw)), "[API key]")
+					require.NotContains(t, raw, "4417")
+				})
+			}
+		})
+	})
+
 	t.Run("status", func(t *testing.T) {
 		t.Run("answers that AI is not configured with no AI setting in the environment or the config file", func(t *testing.T) {
 			configFileInHome(t, "# no AI setting\n")
@@ -2993,6 +3325,105 @@ func questionnaireAnswerOf(t *testing.T, raw string) questionnaireAnswer {
 	t.Helper()
 
 	var answer questionnaireAnswer
+	require.NoError(t, json.Unmarshal([]byte(raw), &answer))
+
+	return answer
+}
+
+const libraryDescription = "A member borrows copies of books at the desk of the library, and a librarian reads which copies each member holds."
+
+const libraryDraft = `emod = 1
+
+# Assumption 1: A member borrows each copy at the desk.
+# Assumption 2: Nobody reserves a copy before a member borrows it.
+model "Library" {
+}
+
+context "Lending" {
+  aggregate "Copy" {
+    # Rule: a member holds at most five copies at one time.
+    slice "Borrow Copy" {
+      description = "A member borrows a copy at the desk"
+
+      command "BorrowCopy" {
+        fields {
+          copyId   = required(string)
+          memberId = required(string)
+        }
+      }
+
+      event "CopyBorrowed" {
+        fields {
+          copyId     = required(string)
+          memberId   = required(string)
+          borrowedAt = required(datetime)
+        }
+      }
+
+      flow = <<-FLOW
+        command -> event:    BorrowCopy -> CopyBorrowed
+      FLOW
+    }
+
+    # Rule: a copy stays on the list until the member returns it.
+    slice "Borrowed Copies" {
+      description = "A librarian reads the copies that each member holds"
+
+      view "BorrowedCopiesView" {
+        subscribes = [CopyBorrowed]
+
+        fields {
+          copyId   = required(string)
+          memberId = required(string)
+        }
+      }
+    }
+  }
+}
+`
+
+var (
+	processedLibraryDraft = strings.ReplaceAll(libraryDraft, "BorrowCopy", "CopyProcessed")
+	lentLibraryDraft      = strings.Replace(processedLibraryDraft, "        command -> event:    CopyProcessed -> CopyBorrowed\n",
+		"        command -> event:    CopyProcessed -> CopyBorrowed\n        command -> event:    CopyProcessed -> CopyLent\n", 1)
+)
+
+func libraryQuestions() []askedQuestion {
+	return []askedQuestion{
+		{Number: 1, Topic: "actors", Text: "Who records a loan at the desk?", Choices: []offeredChoice{
+			{Letter: "A", Text: "A librarian scans the copy"},
+			{Letter: "B", Text: "The member scans the copy at a kiosk"},
+		}},
+		{Number: 2, Topic: "consistency", Text: "How many copies can a member hold at one time?", Choices: []offeredChoice{
+			{Letter: "A", Text: "Up to three copies"},
+			{Letter: "B", Text: "Any number of copies"},
+		}},
+		{Number: 3, Topic: "failures", Text: "What happens when a member returns a copy late?", Choices: []offeredChoice{
+			{Letter: "A", Text: "The library charges a fine"},
+			{Letter: "B", Text: "Nothing happens"},
+		}},
+	}
+}
+
+func draftRequestOf(t *testing.T, description string, questions []askedQuestion, answers []answerGiven) string {
+	t.Helper()
+
+	b, err := json.Marshal(map[string]any{"description": description, "questions": questions, "answers": answers})
+	require.NoError(t, err)
+
+	return string(b)
+}
+
+func draftOf(t *testing.T, service *desktop.AIService, request string) draftAnswer {
+	t.Helper()
+
+	return draftAnswerOf(t, service.GenerateDraft(context.Background(), request))
+}
+
+func draftAnswerOf(t *testing.T, raw string) draftAnswer {
+	t.Helper()
+
+	var answer draftAnswer
 	require.NoError(t, json.Unmarshal([]byte(raw), &answer))
 
 	return answer
