@@ -1,0 +1,195 @@
+{
+  "story": "`emod ai specs --format json` prints the result of a run as one JSON document",
+  "story_id": "spec-suggestions/US-006",
+  "tasks_file": "tasks/us-006-read-the-suggestions-as-json/specs-json/tasks.md",
+  "tasks": [
+    {
+      "n": 1,
+      "done": false,
+      "title": "Print a run of emod ai specs as one JSON document with --format json, and refuse any other format",
+      "language": "Go",
+      "testable": true,
+      "certainty": "medium",
+      "blast_radius": "high",
+      "patterns_to_follow": [
+        "internal/cli/lint.go:93-100",
+        "internal/cli/validate_test.go:1280-1300",
+        "internal/cli/references.go:55-62",
+        "internal/mcp/server.go:533-541",
+        "internal/cli/ai_specs.go:14-89",
+        "internal/cli/ai.go:13-23",
+        "internal/ai/suggest/suggest.go:56-66",
+        "internal/desktop/ai_service.go:826-841",
+        "internal/cli/glossary_test.go:215-235",
+        "internal/cli/ai_specs_test.go:334-365",
+        "internal/cli/ai_specs_test.go:429-440",
+        "internal/cli/ai_specs_test.go:909-920",
+        "internal/cli/ai_specs_test.go:984-1033",
+        "tasks/learnings.md:1452-1457"
+      ],
+      "depends_on": [],
+      "affected_files": [
+        "internal/cli/ai_specs.go",
+        "internal/cli/ai_specs_json.go",
+        "internal/cli/app.go",
+        "internal/cli/ai_specs_test.go",
+        "internal/cli/ai_specs_json_test.go",
+        "site/content/docs/ai.md"
+      ]
+    },
+    {
+      "n": 2,
+      "done": false,
+      "title": "Give each slice result of the document its gaps",
+      "language": "Go",
+      "testable": true,
+      "certainty": "high",
+      "blast_radius": "high",
+      "patterns_to_follow": [
+        "internal/specs/gaps.go:40-54",
+        "internal/specs/gaps_test.go:2202-2232",
+        "internal/diagnostic/record.go:3-23",
+        "internal/cli/ai_specs_test.go:105-174",
+        "tasks/learnings.md:1438-1443",
+        "tasks/learnings.md:2330-2335",
+        "task:1"
+      ],
+      "depends_on": [
+        1
+      ],
+      "affected_files": [
+        "internal/cli/ai_specs_json.go",
+        "internal/cli/ai_specs_json_test.go",
+        "site/content/docs/ai.md"
+      ]
+    },
+    {
+      "n": 3,
+      "done": false,
+      "title": "Write one spec block as emod fmt writes it",
+      "language": "Go",
+      "testable": true,
+      "certainty": "high",
+      "blast_radius": "low",
+      "patterns_to_follow": [
+        "internal/formatter/formatter.go:15-41",
+        "internal/formatter/formatter.go:125-129",
+        "internal/formatter/formatter.go:213-232",
+        "internal/formatter/formatter_test.go:60-67",
+        "tasks/learnings.md:26-29",
+        "tasks/learnings.md:2414-2419"
+      ],
+      "depends_on": [],
+      "affected_files": [
+        "internal/formatter/formatter.go",
+        "internal/formatter/formatter_test.go"
+      ]
+    },
+    {
+      "n": 4,
+      "done": false,
+      "title": "Give one spec the JSON object that emod export writes for it",
+      "language": "Go",
+      "testable": true,
+      "certainty": "high",
+      "blast_radius": "low",
+      "patterns_to_follow": [
+        "internal/export/json.go:209-238",
+        "internal/export/json.go:316-319",
+        "internal/export/json.go:456-552",
+        "internal/export/export_test.go:1248-1330",
+        "tasks/learnings.md:96-99",
+        "tasks/learnings.md:581-584",
+        "tasks/learnings.md:1515-1520"
+      ],
+      "depends_on": [],
+      "affected_files": [
+        "internal/export/json.go",
+        "internal/export/export_test.go"
+      ]
+    },
+    {
+      "n": 5,
+      "done": false,
+      "title": "Give each slice result of the document its suggested specs as data and as emod source",
+      "language": "Go",
+      "testable": true,
+      "certainty": "high",
+      "blast_radius": "high",
+      "patterns_to_follow": [
+        "internal/cli/ai_specs_test.go:25-77",
+        "internal/cli/ai_specs_test.go:219-229",
+        "internal/cli/ai_specs_test.go:255-273",
+        "internal/cli/ai_specs_test.go:677-696",
+        "tasks/learnings.md:101-104",
+        "task:2",
+        "task:3",
+        "task:4"
+      ],
+      "depends_on": [
+        2,
+        3,
+        4
+      ],
+      "affected_files": [
+        "internal/cli/ai_specs_json.go",
+        "internal/cli/ai_specs_json_test.go",
+        "site/content/docs/ai.md"
+      ]
+    },
+    {
+      "n": 6,
+      "done": false,
+      "title": "Give the document the diagnostics of a slice that does not converge and the error of a failed call",
+      "language": "Go",
+      "testable": true,
+      "certainty": "medium",
+      "blast_radius": "high",
+      "patterns_to_follow": [
+        "internal/cli/ai_specs_test.go:711-732",
+        "internal/cli/ai_specs_test.go:772-784",
+        "internal/cli/ai_specs.go:50-88",
+        "internal/ai/suggest/suggest.go:91-95",
+        "site/content/docs/ai.md:296-306",
+        "tasks/learnings.md:1156-1161",
+        "tasks/learnings.md:2505-2510",
+        "task:5"
+      ],
+      "depends_on": [
+        5
+      ],
+      "affected_files": [
+        "internal/cli/ai_specs_json.go",
+        "internal/cli/ai_specs.go",
+        "internal/cli/ai_specs_json_test.go",
+        "site/content/docs/ai.md"
+      ]
+    },
+    {
+      "n": 7,
+      "done": false,
+      "title": "Print the document after the write of --apply",
+      "language": "Go",
+      "testable": true,
+      "certainty": "medium",
+      "blast_radius": "high",
+      "patterns_to_follow": [
+        "internal/cli/ai_specs.go:53-88",
+        "internal/cli/fmt.go:33-39",
+        "internal/mcp/root_test.go:739-761",
+        "tasks/learnings.md:2135-2140",
+        "task:6"
+      ],
+      "depends_on": [
+        6
+      ],
+      "affected_files": [
+        "internal/cli/ai_specs.go",
+        "internal/cli/ai_specs_json.go",
+        "internal/cli/ai_specs_json_test.go",
+        "site/content/docs/ai.md"
+      ]
+    }
+  ],
+  "design_file": "tasks/us-006-read-the-suggestions-as-json/specs-json/design.yaml"
+}

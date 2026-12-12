@@ -1,0 +1,102 @@
+design: planned
+# Time: nothing waits, and nothing reads the clock. The document is a calculation over suggest.Result; RunAISpecs
+# takes the context of its caller and sets no deadline on the calls.
+# No exported name of internal/ai/suggest, internal/specs or internal/llm changes. The document types are private to
+# internal/cli; the two functions that a desktop card can reuse are in internal/formatter and internal/export.
+# Tests: the leaves of the JSON output are the group "json" of TestAISpecs, the one umbrella of RunAISpecs.
+# TestAISpecs runs it as t.Run("json", testAISpecsJSON), and testAISpecsJSON is in internal/cli/ai_specs_json_test.go,
+# which has no Test function of its own.
+types:
+  - name: AISpecsOption
+    package: internal/cli   # ai_specs.go
+    change: changed   # new in the approved US-005 plan (apply-suggestions); this run adds it with that spelling if it is not on main
+    does: sets one flag of a run of emod ai specs for RunAISpecs
+    owns:
+      - a flag of emod ai specs reaches RunAISpecs as an option, so a new flag changes no existing call of RunAISpecs
+  - name: aiSpecsOptions
+    package: internal/cli   # ai_specs.go
+    change: changed
+    does: holds the flags that the options of one run of emod ai specs set
+    owns:
+      - format is text when no WithFormat is given; a format other than text or json stops the run before it loads the configuration, with the error of the other commands that take --format
+    fields: [apply, format]
+  - name: specsDocument
+    package: internal/cli   # ai_specs_json.go
+    change: new
+    does: holds the result of one configured run of emod ai specs as the JSON document that --format json prints
+    owns:
+      - slices, source, diff and usage are the fields of suggest.Result, in that order, after configured and notice
+      - slices is a list also when no slice has a gap
+      - notice is left out for a model of the tested tier
+      - written is true when --apply wrote the file in this run, and left out otherwise
+      - error holds the error of a model call that fails or of the write of --apply, beside the slices that the result keeps; it is left out when the run has no such error
+    fields: [Configured, Notice, Slices, Source, Diff, Usage, Written, Error]
+  - name: setupDocument
+    package: internal/cli   # ai_specs_json.go
+    change: new
+    does: holds the answer of a run with no AI configured as the JSON document that --format json prints
+    owns:
+      - setup is the text that emod ai prints with no AI configured, the same constant
+    fields: [Configured, Setup]
+  - name: sliceResultRecord
+    package: internal/cli   # ai_specs_json.go
+    change: new
+    does: holds the result of one slice in the document
+    owns:
+      - its keys are the fields of suggest.SliceResult, in that order
+      - specs is an empty list for a slice that does not converge, and diagnostics an empty list for a slice that converges
+      - the line of each diagnostic counts lines of the file as emod fmt writes it with the specs of the last attempt added, as the text output prints it, and its file is the path of the user's file
+    fields: [Name, Gaps, Specs, Converged, Attempts, Diagnostics, Usage]
+  - name: gapRecord
+    package: internal/cli   # ai_specs_json.go
+    change: new
+    does: holds one gap of a slice in the document, each element as its name
+    owns:
+      - a key for each field of specs.Gap; slice, context and aggregate come from its SliceRef, and aggregate is empty for a slice of a context
+      - kind, slice, context, aggregate, boundary and findings are in each gap; a key of an element that the kind of the gap does not name is left out
+      - findings is an empty list for a gap that no lint rule reports
+    fields: [Kind, Slice, Context, Aggregate, Command, Invariants, Event, OutcomeEvents, View, Automation, OnEvent, Boundary, Findings]
+  - name: specRecord
+    package: internal/cli   # ai_specs_json.go
+    change: new
+    does: holds one suggested spec in the document, as data and as emod source
+    owns:
+      - spec is the object that emod export --format json writes for the spec, from export.ExportSpecJSON
+      - source is the spec block from formatter.FormatSpec
+    fields: [Spec, Source]
+  - name: usageRecord
+    package: internal/cli   # ai_specs_json.go
+    change: new
+    does: holds the tokens of the calls in the document
+    owns:
+      - the keys are input_tokens and output_tokens, as the usage of the answers of the desktop service
+    fields: [InputTokens, OutputTokens]
+functions:
+  - cli.RunAISpecs(ctx context.Context, path string, slices []string, attempts int, loadConfig func() (config.Config, error), connect func(context.Context, config.Config) (llm.Model, error), opts ...cli.AISpecsOption) error   # internal/cli/ai_specs.go; changed; refuses a format other than text or json first; with json, prints the setup document with no AI configured, prints no notice and no progress line, and after the calls and the write of --apply prints the document and returns the error that the text output returns
+  - cli.WithFormat(format string) cli.AISpecsOption   # internal/cli/ai_specs.go; new; app.go passes the value of --format
+  - formatter.FormatSpec(spec *ast.Spec) string   # internal/formatter/formatter.go; new; the spec block as Format writes it inside its slice, with its comments, at column 0, ending with a line break
+  - export.ExportSpecJSON(spec *ast.Spec) ([]byte, error)   # internal/export/json.go; new; the JSON object that ExportJSON writes for the spec in its slice; a spec with no positions has no position key; fails as ExportJSON does on a payload number that a JSON number cannot hold
+  - specsDocumentOf(result suggest.Result, notice string) (specsDocument, error)   # internal/cli/ai_specs_json.go; new; private; the document of a result, with configured true; fails only when ExportSpecJSON fails
+  - printSpecsDocument(document any) error   # internal/cli/ai_specs_json.go; new; private; writes one JSON value and a line break to stdout with the HTML escape off
+words:
+  - concept: the one JSON value that emod ai specs --format json prints on stdout
+    word: document
+    not: [report, envelope, output, payload]   # the glossary calls its JSON shape a document; payload is the data of a spec element
+  - concept: one JSON object inside the document for a slice, a gap, a spec or the tokens
+    word: record
+    not: [entry, item, row]   # as diagnostic.Record; an entry is a diagnostic.Entry
+  - concept: the result of one slice inside the document
+    word: slice result
+    not: [slice record, slice entry]   # ast.SliceRecord is a slice as emod slices list lists it
+  - concept: the emod text of one spec block or of the whole file
+    word: source
+    not: [text, emod text, code]   # suggest.Result.Source names the file; a spec block is source too
+  - concept: the output of the command, text or json
+    word: format
+    not: [mode, style, output type]   # the --format of the other commands; style is the diagram style
+  - concept: the steps that emod ai prints when AI is not configured
+    word: setup
+    not: [instructions, help, hint]   # the constant aiSetup
+  - concept: the file holds the specs that --apply wrote in this run
+    word: written
+    not: [applied, saved, changed]   # changed is the word of a file that another program edited during the calls
