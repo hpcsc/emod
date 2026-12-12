@@ -162,6 +162,33 @@ type askAnswer struct {
 	Error string       `json:"error"`
 }
 
+type elementAnswer struct {
+	Kind  string `json:"kind"`
+	Name  string `json:"name"`
+	Scope string `json:"scope"`
+}
+
+type findingAnswer struct {
+	File       string        `json:"file"`
+	Line       int           `json:"line"`
+	Column     int           `json:"column"`
+	Severity   string        `json:"severity"`
+	Message    string        `json:"message"`
+	RuleName   string        `json:"rule_name"`
+	Confidence float64       `json:"confidence"`
+	Direction  string        `json:"direction"`
+	Evidence   string        `json:"evidence"`
+	Element    elementAnswer `json:"element"`
+}
+
+type reviewAnswer struct {
+	Findings       []findingAnswer `json:"findings"`
+	Threshold      float64         `json:"threshold"`
+	BelowThreshold int             `json:"below_threshold"`
+	Usage          *usageAnswer    `json:"usage"`
+	Error          string          `json:"error"`
+}
+
 func TestAIService(t *testing.T) {
 	t.Run("settings", func(t *testing.T) {
 		t.Run("answers each setting of the config file in the home directory with its value, its variable and its defaults", func(t *testing.T) {
@@ -1569,6 +1596,251 @@ func TestAIService(t *testing.T) {
 		})
 	})
 
+	t.Run("review", func(t *testing.T) {
+		const localOpenAI = "EMOD_AI_PROVIDER=openai\nEMOD_AI_MODEL=llama3.1\nEMOD_AI_ENDPOINT=http://localhost:11434/v1\n"
+		const twoFindingsAboveTheThreshold = `{"findings": [
+			{"rule_id": "ai/hollow-event", "message": "event \"PaymentTaken\" names a step of the code", "element": {"kind": "event", "name": "PaymentTaken", "scope": "Take Payment"}, "severity": "info", "confidence": 0.95, "direction": "name the fact that the business records", "evidence": "the event repeats the name of its command"},
+			{"rule_id": "ai/weak-naming", "message": "slice \"Take Payment\" does not say what is paid", "element": {"kind": "slice", "name": "Take Payment", "scope": ""}, "severity": "info", "confidence": 0.5, "direction": "name the slice after the invoice it settles", "evidence": "the slice has no description"},
+			{"rule_id": "ai/missing-event", "message": "command \"TakePayment\" has only the success event \"PaymentTaken\"", "element": {"kind": "command", "name": "TakePayment", "scope": ""}, "severity": "warning", "confidence": 0.9, "direction": "add an event such as PaymentDeclined", "evidence": "a card payment can fail, and no event records it"}
+		]}`
+
+		t.Run("answers the findings above the threshold, the threshold, the number of findings below it and the tokens of the review", func(t *testing.T) {
+			configFileInHome(t, localOpenAI)
+			model := llm.NewFake(llm.Response{Text: twoFindingsAboveTheThreshold, Usage: llm.Usage{InputTokens: 2400, OutputTokens: 310}})
+			service := desktop.NewAIService(environment(map[string]string{}), (&connection{model: model}).connect, nil, nil)
+
+			answer := reviewOf(t, service, reviewRequestOf(t, paymentSource, "billing.emod"))
+
+			require.Equal(t, reviewAnswer{
+				Findings: []findingAnswer{
+					{
+						File: "billing.emod", Line: 9, Column: 15, Severity: "warning", RuleName: "ai/missing-event",
+						Message:    `command "TakePayment" has only the success event "PaymentTaken"`,
+						Confidence: 0.9, Direction: "add an event such as PaymentDeclined", Evidence: "a card payment can fail, and no event records it",
+						Element: elementAnswer{Kind: "command", Name: "TakePayment"},
+					},
+					{
+						File: "billing.emod", Line: 15, Column: 13, Severity: "info", RuleName: "ai/hollow-event",
+						Message:    `event "PaymentTaken" names a step of the code`,
+						Confidence: 0.95, Direction: "name the fact that the business records", Evidence: "the event repeats the name of its command",
+						Element: elementAnswer{Kind: "event", Name: "PaymentTaken", Scope: "Take Payment"},
+					},
+				},
+				Threshold:      0.7,
+				BelowThreshold: 1,
+				Usage:          &usageAnswer{InputTokens: 2400, OutputTokens: 310},
+			}, answer)
+		})
+
+		t.Run("answers exactly the keys findings, threshold, below_threshold and usage, and on each finding the keys of a diagnostic of the viewer's parse with confidence, direction, evidence and element", func(t *testing.T) {
+			configFileInHome(t, localOpenAI)
+			model := llm.NewFake(llm.Response{Text: twoFindingsAboveTheThreshold})
+			service := desktop.NewAIService(environment(map[string]string{}), (&connection{model: model}).connect, nil, nil)
+
+			raw := service.Review(context.Background(), reviewRequestOf(t, paymentSource, "billing.emod"))
+
+			var keys map[string]json.RawMessage
+			require.NoError(t, json.Unmarshal([]byte(raw), &keys))
+			require.ElementsMatch(t, []string{"findings", "threshold", "below_threshold", "usage"}, mapKeys(keys))
+			var findings []map[string]json.RawMessage
+			require.NoError(t, json.Unmarshal(keys["findings"], &findings))
+			require.Len(t, findings, 2)
+			findingKeys := append(keysOfALintDiagnosticOfTheViewersParse(t), "confidence", "direction", "evidence", "element")
+			for _, finding := range findings {
+				require.ElementsMatch(t, findingKeys, mapKeys(finding))
+				var element map[string]json.RawMessage
+				require.NoError(t, json.Unmarshal(finding["element"], &element))
+				require.ElementsMatch(t, []string{"kind", "name", "scope"}, mapKeys(element))
+			}
+		})
+
+		t.Run("answers an empty list and not null for a review with no finding", func(t *testing.T) {
+			configFileInHome(t, localOpenAI)
+			model := llm.NewFake(llm.Response{Text: `{"findings": []}`})
+			service := desktop.NewAIService(environment(map[string]string{}), (&connection{model: model}).connect, nil, nil)
+
+			raw := service.Review(context.Background(), reviewRequestOf(t, paymentSource, "billing.emod"))
+
+			var keys map[string]json.RawMessage
+			require.NoError(t, json.Unmarshal([]byte(raw), &keys))
+			require.JSONEq(t, `[]`, string(keys["findings"]))
+		})
+
+		t.Run("names the file input.emod in each finding of a request with no file name, as the viewer's parse names pasted source", func(t *testing.T) {
+			configFileInHome(t, localOpenAI)
+			model := llm.NewFake(llm.Response{Text: twoFindingsAboveTheThreshold})
+			service := desktop.NewAIService(environment(map[string]string{}), (&connection{model: model}).connect, nil, nil)
+			request, err := json.Marshal(map[string]string{"source": paymentSource})
+			require.NoError(t, err)
+
+			answer := reviewOf(t, service, string(request))
+
+			require.Len(t, answer.Findings, 2)
+			for _, finding := range answer.Findings {
+				require.Equal(t, "input.emod", finding.File)
+			}
+			require.Contains(t, model.Requests()[0].Messages[0].Content, "input.emod")
+		})
+
+		t.Run("reads the configuration at the call", func(t *testing.T) {
+			path := configFileInHome(t, "")
+			model := llm.NewFake(llm.Response{Text: `{"findings": []}`})
+			connection := &connection{model: model}
+			service := desktop.NewAIService(environment(map[string]string{}), connection.connect, nil, nil)
+			require.NoError(t, os.WriteFile(path, []byte(localOpenAI), 0o600))
+
+			answer := reviewOf(t, service, reviewRequestOf(t, paymentSource, "billing.emod"))
+
+			require.Empty(t, answer.Error)
+			require.Equal(t, []config.Config{{
+				Provider:   "openai",
+				Model:      "llama3.1",
+				CheapModel: "llama3.1",
+				Effort:     llm.EffortMedium,
+				Endpoint:   "http://localhost:11434/v1",
+			}}, connection.configs)
+		})
+
+		t.Run("sends the model the source and the diagnostics of the checks with the file name of the request", func(t *testing.T) {
+			configFileInHome(t, localOpenAI)
+			model := llm.NewFake(llm.Response{Text: `{"findings": []}`})
+			service := desktop.NewAIService(environment(map[string]string{}), (&connection{model: model}).connect, nil, nil)
+			warnedSource := strings.ReplaceAll(paymentSource, "PaymentTaken", "PaymentUpdated")
+
+			reviewOf(t, service, reviewRequestOf(t, warnedSource, "march-payments.emod"))
+
+			require.Len(t, model.Requests(), 1)
+			content := model.Requests()[0].Messages[0].Content
+			require.Contains(t, content, `event "PaymentUpdated" {`)
+			require.Contains(t, content, "march-payments.emod")
+		})
+
+		t.Run("refusals", func(t *testing.T) {
+			cases := []struct {
+				name    string
+				config  string
+				request func(t *testing.T) string
+				refusal string
+			}{
+				{name: "no AI configured", config: "", request: func(t *testing.T) string {
+					return reviewRequestOf(t, paymentSource, "billing.emod")
+				}, refusal: "AI is not configured"},
+				{name: "the anthropic provider with no API key", config: "EMOD_AI_PROVIDER=anthropic\n", request: func(t *testing.T) string {
+					return reviewRequestOf(t, paymentSource, "billing.emod")
+				}, refusal: "an API key is required"},
+				{name: "a request with a key that the service does not read", config: localOpenAI, request: func(*testing.T) string {
+					return `{"source": "emod = 1\n", "filename": "billing.emod", "threshold": 0.5}`
+				}, refusal: "reading the review request"},
+				{name: "a request that is not valid JSON", config: localOpenAI, request: func(*testing.T) string {
+					return `{"source": "emod = 1\n"`
+				}, refusal: "reading the review request"},
+				{name: "an empty source", config: localOpenAI, request: func(t *testing.T) string {
+					return reviewRequestOf(t, "", "billing.emod")
+				}, refusal: "the model source is empty"},
+				{name: "a source of spaces", config: localOpenAI, request: func(t *testing.T) string {
+					return reviewRequestOf(t, "\n  \t\n", "billing.emod")
+				}, refusal: "the model source is empty"},
+			}
+
+			for _, tc := range cases {
+				t.Run("answers the error envelope for "+tc.name+" and connects to no model", func(t *testing.T) {
+					configFileInHome(t, tc.config)
+					model := llm.NewFake(llm.Response{Text: `{"findings": []}`})
+					connection := &connection{model: model}
+					service := desktop.NewAIService(environment(map[string]string{}), connection.connect, nil, nil)
+
+					answer := reviewOf(t, service, tc.request(t))
+
+					require.Contains(t, answer.Error, tc.refusal)
+					require.Equal(t, reviewAnswer{Error: answer.Error}, answer)
+					require.Empty(t, connection.configs)
+					require.Empty(t, model.Requests())
+				})
+			}
+		})
+
+		t.Run("errors", func(t *testing.T) {
+			t.Run("answers the error envelope of a connection that fails", func(t *testing.T) {
+				configFileInHome(t, localOpenAI)
+				service := desktop.NewAIService(environment(map[string]string{}), (&connection{err: errors.New("no model for the OpenAI-compatible API")}).connect, nil, nil)
+
+				answer := reviewOf(t, service, reviewRequestOf(t, paymentSource, "billing.emod"))
+
+				require.Equal(t, reviewAnswer{Error: "no model for the OpenAI-compatible API"}, answer)
+			})
+
+			t.Run("answers the error envelope of a model call that fails, with no finding and no tokens", func(t *testing.T) {
+				configFileInHome(t, localOpenAI)
+				model := llm.NewBroken().WithError(errors.New("the provider is unavailable")).WithUsage(llm.Usage{InputTokens: 300, OutputTokens: 5})
+				service := desktop.NewAIService(environment(map[string]string{}), (&connection{model: model}).connect, nil, nil)
+
+				answer := reviewOf(t, service, reviewRequestOf(t, paymentSource, "billing.emod"))
+
+				require.Equal(t, reviewAnswer{Error: "the provider is unavailable"}, answer)
+			})
+		})
+
+		t.Run("deadline", func(t *testing.T) {
+			t.Run("answers that the provider did not answer when the model does not answer in five minutes", func(t *testing.T) {
+				configFileInHome(t, localOpenAI)
+				synctest.Test(t, func(t *testing.T) {
+					service := desktop.NewAIService(environment(map[string]string{}), (&connection{model: llm.NewUnresponsive()}).connect, nil, nil)
+					start := time.Now()
+
+					answer := reviewOf(t, service, reviewRequestOf(t, paymentSource, "billing.emod"))
+
+					require.Equal(t, reviewAnswer{Error: "the provider did not answer in 5m0s"}, answer)
+					require.Equal(t, 5*time.Minute, time.Since(start))
+				})
+			})
+
+			t.Run("stops the call when its context is cancelled before the deadline", func(t *testing.T) {
+				configFileInHome(t, localOpenAI)
+				synctest.Test(t, func(t *testing.T) {
+					service := desktop.NewAIService(environment(map[string]string{}), (&connection{model: llm.NewUnresponsive()}).connect, nil, nil)
+					request := reviewRequestOf(t, paymentSource, "billing.emod")
+					ctx, cancel := context.WithCancel(context.Background())
+					answered := make(chan string, 1)
+					go func() { answered <- service.Review(ctx, request) }()
+					synctest.Wait()
+
+					cancel()
+					answer := reviewAnswerOf(t, <-answered)
+
+					require.Equal(t, reviewAnswer{Error: "context canceled"}, answer)
+				})
+			})
+		})
+
+		t.Run("hides the API key", func(t *testing.T) {
+			cases := []struct {
+				name  string
+				model llm.Model
+				shown func(t *testing.T, answer reviewAnswer) string
+			}{
+				{name: "that the model writes in a finding", model: llm.NewFake(llm.Response{Text: `{"findings": [{"rule_id": "ai/other", "message": "the key sk-ant-key-4417 is in the model", "element": {"kind": "command", "name": "TakePayment", "scope": ""}, "severity": "warning", "confidence": 0.9, "direction": "remove sk-ant-key-4417", "evidence": "sk-ant-key-4417"}]}`}), shown: func(t *testing.T, answer reviewAnswer) string {
+					require.Len(t, answer.Findings, 1)
+					return answer.Findings[0].Message + answer.Findings[0].Direction + answer.Findings[0].Evidence
+				}},
+				{name: "in the error of a failed call", model: llm.NewBroken().WithError(errors.New("the gateway refused the key sk-ant-key-4417")), shown: func(_ *testing.T, answer reviewAnswer) string {
+					return answer.Error
+				}},
+			}
+
+			for _, tc := range cases {
+				t.Run(tc.name, func(t *testing.T) {
+					configFileInHome(t, "EMOD_AI_PROVIDER=anthropic\n")
+					service := desktop.NewAIService(environment(map[string]string{"ANTHROPIC_API_KEY": "sk-ant-key-4417"}), (&connection{model: tc.model}).connect, nil, nil)
+
+					raw := service.Review(context.Background(), reviewRequestOf(t, paymentSource, "billing.emod"))
+
+					require.Contains(t, tc.shown(t, reviewAnswerOf(t, raw)), "[API key]")
+					require.NotContains(t, raw, "4417")
+				})
+			}
+		})
+	})
+
 	t.Run("status", func(t *testing.T) {
 		t.Run("answers that AI is not configured with no AI setting in the environment or the config file", func(t *testing.T) {
 			configFileInHome(t, "# no AI setting\n")
@@ -2374,6 +2646,44 @@ func askAnswerOf(t *testing.T, raw string) askAnswer {
 	t.Helper()
 
 	var answer askAnswer
+	require.NoError(t, json.Unmarshal([]byte(raw), &answer))
+
+	return answer
+}
+
+func reviewRequestOf(t *testing.T, source, filename string) string {
+	t.Helper()
+
+	b, err := json.Marshal(map[string]string{"source": source, "filename": filename})
+	require.NoError(t, err)
+
+	return string(b)
+}
+
+func keysOfALintDiagnosticOfTheViewersParse(t *testing.T) []string {
+	t.Helper()
+
+	warnedSource := strings.ReplaceAll(paymentSource, "PaymentTaken", "PaymentUpdated")
+	var parsed struct {
+		Diagnostics []map[string]json.RawMessage `json:"diagnostics"`
+	}
+	require.NoError(t, json.Unmarshal([]byte((&desktop.ModelService{}).ParseEmod(sourceEnvelope(t, warnedSource))), &parsed))
+	require.NotEmpty(t, parsed.Diagnostics)
+	require.Contains(t, parsed.Diagnostics[0], "rule_name", "the diagnostic must come from a lint rule, as each finding does")
+
+	return mapKeys(parsed.Diagnostics[0])
+}
+
+func reviewOf(t *testing.T, service *desktop.AIService, request string) reviewAnswer {
+	t.Helper()
+
+	return reviewAnswerOf(t, service.Review(context.Background(), request))
+}
+
+func reviewAnswerOf(t *testing.T, raw string) reviewAnswer {
+	t.Helper()
+
+	var answer reviewAnswer
 	require.NoError(t, json.Unmarshal([]byte(raw), &answer))
 
 	return answer

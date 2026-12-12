@@ -5,7 +5,7 @@
   "tasks": [
     {
       "n": 1,
-      "done": false,
+      "done": true,
       "title": "Review the source that the page sends through AIService.Review",
       "language": "Go",
       "testable": true,
@@ -111,7 +111,7 @@
     {
       "n": 5,
       "done": false,
-      "title": "Add AI ▸ Review Model, which opens the panel and starts the review",
+      "title": "Add AI \u25b8 Review Model, which opens the panel and starts the review",
       "language": "JavaScript",
       "testable": true,
       "certainty": "high",

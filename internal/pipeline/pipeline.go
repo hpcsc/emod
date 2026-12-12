@@ -40,10 +40,15 @@ func ExtractRequest(input string) (Request, error) {
 	if req.Source == "" {
 		return Request{}, fmt.Errorf("missing source field")
 	}
-	if req.Filename == "" {
-		req.Filename = pastedSourceFilename
-	}
+	req.Filename = ReportedFilename(req.Filename)
 	return req, nil
+}
+
+func ReportedFilename(filename string) string {
+	if filename == "" {
+		return pastedSourceFilename
+	}
+	return filename
 }
 
 // runPipeline runs the full emod pipeline (lex → parse → validate → lint)

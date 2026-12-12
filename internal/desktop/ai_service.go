@@ -10,6 +10,7 @@ import (
 
 	"github.com/hpcsc/emod/internal/ai/ask"
 	"github.com/hpcsc/emod/internal/ai/edit"
+	"github.com/hpcsc/emod/internal/ai/review"
 	"github.com/hpcsc/emod/internal/diagnostic"
 	"github.com/hpcsc/emod/internal/llm"
 	"github.com/hpcsc/emod/internal/llm/config"
@@ -17,10 +18,11 @@ import (
 )
 
 const (
-	checkPrompt  = "Say hello in five words or fewer."
-	checkTimeout = 2 * time.Minute
-	editTimeout  = 10 * time.Minute
-	askTimeout   = 5 * time.Minute
+	checkPrompt   = "Say hello in five words or fewer."
+	checkTimeout  = 2 * time.Minute
+	editTimeout   = 10 * time.Minute
+	askTimeout    = 5 * time.Minute
+	reviewTimeout = 5 * time.Minute
 
 	shortestAPIKeyToHide = 8
 )
@@ -274,6 +276,43 @@ func (s *AIService) Ask(ctx context.Context, request string) string {
 	return string(b)
 }
 
+func (s *AIService) Review(ctx context.Context, request string) string {
+	sent, err := s.reviewRequestIn(request)
+	if err != nil {
+		return pipeline.ErrorJSON(err.Error())
+	}
+
+	cfg, err := s.configForCall()
+	if err != nil {
+		return pipeline.ErrorJSON(err.Error())
+	}
+
+	ctx, cancel := context.WithTimeout(ctx, reviewTimeout)
+	defer cancel()
+
+	model, err := s.connect(ctx, cfg)
+	if err != nil {
+		return pipeline.ErrorJSON(err.Error())
+	}
+
+	reviewed, err := review.Review(ctx, model, sent.Source, sent.Filename)
+	if err != nil {
+		if errors.Is(ctx.Err(), context.DeadlineExceeded) {
+			return pipeline.ErrorJSON(fmt.Sprintf("the provider did not answer in %s", reviewTimeout))
+		}
+		return pipeline.ErrorJSON(err.Error())
+	}
+
+	b, _ := json.Marshal(reviewReport{
+		Findings:       s.findingsOf(reviewed.Findings),
+		Threshold:      reviewed.Threshold,
+		BelowThreshold: reviewed.BelowThreshold,
+		Usage:          usage{InputTokens: reviewed.Usage.InputTokens, OutputTokens: reviewed.Usage.OutputTokens},
+	})
+
+	return string(b)
+}
+
 func (s *AIService) APIKeySource(request string) string {
 	values, err := s.fieldValuesIn(request)
 	if err != nil {
@@ -366,6 +405,21 @@ func (s *AIService) askRequestIn(request string) (askRequest, error) {
 	return sent, nil
 }
 
+func (s *AIService) reviewRequestIn(request string) (reviewRequest, error) {
+	var sent reviewRequest
+	decoder := json.NewDecoder(strings.NewReader(request))
+	decoder.DisallowUnknownFields()
+	if err := decoder.Decode(&sent); err != nil {
+		return reviewRequest{}, fmt.Errorf("reading the review request: %w", err)
+	}
+	if strings.TrimSpace(sent.Source) == "" {
+		return reviewRequest{}, errors.New("the model source is empty: there is no model to review")
+	}
+	sent.Filename = pipeline.ReportedFilename(sent.Filename)
+
+	return sent, nil
+}
+
 func (s *AIService) changesOf(proposed []edit.Change) []change {
 	changes := make([]change, 0, len(proposed))
 	for _, c := range proposed {
@@ -382,6 +436,26 @@ func (s *AIService) answerPartsOf(parts []ask.Part) []answerPart {
 	}
 
 	return answered
+}
+
+func (s *AIService) findingsOf(reviewed []review.Finding) []finding {
+	findings := make([]finding, 0, len(reviewed))
+	for _, f := range reviewed {
+		findings = append(findings, finding{
+			File:       f.Filename,
+			Line:       f.Line,
+			Column:     f.Column,
+			Severity:   f.Severity.String(),
+			Message:    f.Message,
+			RuleName:   f.RuleName,
+			Confidence: f.Confidence,
+			Direction:  f.Direction,
+			Evidence:   f.Evidence,
+			Element:    findingElement{Kind: f.Element.Kind, Name: f.Element.Name, Scope: f.Element.Scope},
+		})
+	}
+
+	return findings
 }
 
 func (s *AIService) reportAttempt(callNumber int, attempt edit.Attempt) {
@@ -627,6 +701,37 @@ type answerPart struct {
 type answer struct {
 	Parts []answerPart `json:"parts"`
 	Usage usage        `json:"usage"`
+}
+
+type reviewRequest struct {
+	Source   string `json:"source"`
+	Filename string `json:"filename"`
+}
+
+type findingElement struct {
+	Kind  string `json:"kind"`
+	Name  string `json:"name"`
+	Scope string `json:"scope"`
+}
+
+type finding struct {
+	File       string         `json:"file"`
+	Line       int            `json:"line"`
+	Column     int            `json:"column"`
+	Severity   string         `json:"severity"`
+	Message    string         `json:"message"`
+	RuleName   string         `json:"rule_name"`
+	Confidence float64        `json:"confidence"`
+	Direction  string         `json:"direction"`
+	Evidence   string         `json:"evidence"`
+	Element    findingElement `json:"element"`
+}
+
+type reviewReport struct {
+	Findings       []finding `json:"findings"`
+	Threshold      float64   `json:"threshold"`
+	BelowThreshold int       `json:"below_threshold"`
+	Usage          usage     `json:"usage"`
 }
 
 type attemptReport struct {

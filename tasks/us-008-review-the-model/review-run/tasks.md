@@ -114,24 +114,24 @@ source with the configured model through `review.Review`, and answers the findin
 findings below the threshold and the tokens of the call.
 
 **Acceptance Criteria:**
-- [ ] A review that succeeds answers `findings`, `threshold`, `below_threshold` and `usage` (`input_tokens`,
+- [x] A review that succeeds answers `findings`, `threshold`, `below_threshold` and `usage` (`input_tokens`,
   `output_tokens`). Each finding has `file`, `line`, `column`, `severity`, `message`, `rule_name`, `confidence`,
   `direction`, `evidence` and `element` with `kind`, `name` and `scope`, the keys and the spelling of a diagnostic
   that the viewer's parse answers.
-- [ ] A review that finds nothing answers an empty list of findings, not null.
-- [ ] With a model answer that holds one finding at a confidence of 0.5 and two at 0.9, the answer holds the two
+- [x] A review that finds nothing answers an empty list of findings, not null.
+- [x] With a model answer that holds one finding at a confidence of 0.5 and two at 0.9, the answer holds the two
   findings, `below_threshold` 1 and `threshold` 0.7.
-- [ ] A request with no file name answers findings whose `file` is `input.emod`, the name that the viewer's parse
+- [x] A request with no file name answers findings whose `file` is `input.emod`, the name that the viewer's parse
   gives pasted source.
-- [ ] A request with an unknown key, a request that is not JSON, and a source that is empty or only spaces each answer
+- [x] A request with an unknown key, a request that is not JSON, and a source that is empty or only spaces each answer
   the error envelope and make no model call.
-- [ ] A source that does not parse answers the error envelope with each parse error on its own line, and makes no
+- [x] A source that does not parse answers the error envelope with each parse error on its own line, and makes no
   model call.
-- [ ] With AI not configured, or with no API key for the provider, the review answers the error envelope that `Edit`
+- [x] With AI not configured, or with no API key for the provider, the review answers the error envelope that `Edit`
   and `Ask` answer, and makes no model call.
-- [ ] A model that does not answer in 5 minutes gives `the provider did not answer in 5m0s`; a cancel of the context
+- [x] A model that does not answer in 5 minutes gives `the provider did not answer in 5m0s`; a cancel of the context
   gives `context canceled`.
-- [ ] No answer holds the API key, also when the model echoes it.
+- [x] No answer holds the API key, also when the model echoes it.
 
 **Affected Files/Modules:**
 - `internal/desktop/ai_service.go` — `Review`, `reviewTimeout`, the request reader, and the wire types
