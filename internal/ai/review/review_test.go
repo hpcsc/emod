@@ -883,6 +883,40 @@ func TestReview(t *testing.T) {
 			require.Equal(t, []string{"ai/missing-event command OrderCancelled warning 0.9"}, summaries(got.Findings))
 		})
 
+		t.Run("an ai/command-overloaded finding on the command PlaceOrder, where lint reports left-chair, is dropped, and an ai/missing-event finding there stays", func(t *testing.T) {
+			model := llm.NewFake(answer(answerOf(
+				findingText("ai/command-overloaded", "command", "PlaceOrder", "warning", "0.9"),
+				findingText("ai/missing-event", "command", "PlaceOrder", "warning", "0.9"),
+			), 5200, 300))
+
+			got, err := review.Review(context.Background(), model, source, ordersFile)
+			require.NoError(t, err)
+
+			require.Equal(t, []string{"ai/missing-event command PlaceOrder warning 0.9"}, summaries(got.Findings))
+		})
+
+		t.Run("an ai/command-overloaded finding on the command OrderCancelled stays, while lint reports command-past-tense and spec/no-rejection-path on it", func(t *testing.T) {
+			model := llm.NewFake(answer(answerOf(
+				findingText("ai/command-overloaded", "command", "OrderCancelled", "warning", "0.9"),
+			), 5200, 300))
+
+			got, err := review.Review(context.Background(), model, source, ordersFile)
+			require.NoError(t, err)
+
+			require.Equal(t, []string{"ai/command-overloaded command OrderCancelled warning 0.9"}, summaries(got.Findings))
+		})
+
+		t.Run("an ai/weak-naming finding on the command PlaceOrder stays, while lint reports left-chair and spec/command-without-spec on it", func(t *testing.T) {
+			model := llm.NewFake(answer(answerOf(
+				findingText("ai/weak-naming", "command", "PlaceOrder", "info", "0.9"),
+			), 5200, 300))
+
+			got, err := review.Review(context.Background(), model, source, ordersFile)
+			require.NoError(t, err)
+
+			require.Equal(t, []string{"ai/weak-naming command PlaceOrder info 0.9"}, summaries(got.Findings))
+		})
+
 		t.Run("an answer whose every finding repeats a lint finding gives an empty list of findings, the threshold and the tokens of the call", func(t *testing.T) {
 			model := llm.NewFake(answer(answerOf(
 				findingText("ai/hollow-event", "event", "OrderUpdated", "warning", "0.9"),

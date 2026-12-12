@@ -35,7 +35,7 @@
     },
     {
       "n": 2,
-      "done": false,
+      "done": true,
       "title": "Drop an overloaded-command finding on a command that lint reports as left-chair",
       "language": "Go",
       "testable": true,

@@ -224,13 +224,13 @@ finding stays on a command where lint reports `left-chair`, because `left-chair`
 `ai/command-overloaded`.
 
 **Acceptance Criteria:**
-- [ ] An `ai/command-overloaded` finding on the command `PlaceOrder`, where lint reports `left-chair`, is dropped,
+- [x] An `ai/command-overloaded` finding on the command `PlaceOrder`, where lint reports `left-chair`, is dropped,
   and a finding of another review rule in the same answer stays.
-- [ ] An `ai/command-overloaded` finding on the command `OrderCancelled` stays, while lint reports
+- [x] An `ai/command-overloaded` finding on the command `OrderCancelled` stays, while lint reports
   `command-past-tense` and `spec/no-rejection-path` on it.
-- [ ] An `ai/weak-naming` finding on the command `PlaceOrder` stays, while lint reports `left-chair` and
+- [x] An `ai/weak-naming` finding on the command `PlaceOrder` stays, while lint reports `left-chair` and
   `spec/command-without-spec` on it.
-- [ ] The leaves are in the group "lint repeats" of `TestReview`, with the fixture and the helpers that the group
+- [x] The leaves are in the group "lint repeats" of `TestReview`, with the fixture and the helpers that the group
   already uses, and each finding has the confidence 0.9.
 
 **Affected Files/Modules:**

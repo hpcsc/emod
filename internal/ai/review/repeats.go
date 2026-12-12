@@ -9,8 +9,9 @@ import (
 )
 
 var relatedLintRules = map[string][]string{
-	"ai/weak-naming":  {"state-obsession", "property-sourcing", "command-in-disguise", "command-past-tense", "view-naming"},
-	"ai/hollow-event": {"state-obsession", "property-sourcing", "command-in-disguise", "command-past-tense", "view-naming"},
+	"ai/weak-naming":        {"state-obsession", "property-sourcing", "command-in-disguise", "command-past-tense", "view-naming"},
+	"ai/hollow-event":       {"state-obsession", "property-sourcing", "command-in-disguise", "command-past-tense", "view-naming"},
+	"ai/command-overloaded": {"left-chair"},
 }
 
 func withoutLintRepeats(findings []Finding, model *ast.Model) []Finding {
