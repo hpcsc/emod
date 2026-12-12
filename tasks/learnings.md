@@ -2370,11 +2370,10 @@ in this repo; append only learnings that generalise beyond the task that surface
 
 ## A desktop module that reads or writes a new field of the page store, or a new key of an answer, also changes the hand-built stores of ai-panel.test.js and platform.desktop.test.js
 - Type: convention
-- Recorded: 2026-12-11
-- Observed: task 4 — us-011-dcb-conversion
-- Learning: ai-chat.test.js, ai-panel.test.js and platform.desktop.test.js each build their own hotelStore and their own stub answers, and the panel and the platform mount the real chat and the real panel. In us-004-change-list a chat that read store.interaction failed both other suites; in us-011-dcb-conversion AIPanel.mount wrote store.addedItemsForContexts, a field of createStore, and platform.desktop.test.js needed it too. No task listed that file, so clerk fixup mark refused it as untouched and the fix needed a hand-made fixup! commit.
-- Apply when: decomposing or building a task that makes internal/frontend/desktop/ai-chat.js or ai-panel.js read or write a new field of the page store, or read a new key of an AIService answer; list platform.desktop.test.js and ai-panel.test.js in its files
-
+- Recorded: 2026-12-12
+- Observed: task 4 — desktop-ai-panel/US-008 finding-marks
+- Learning: ai-chat.test.js, ai-panel.test.js and platform.desktop.test.js each build their own hotelStore and their own stub answers, and the panel and the platform mount the real chat, the real panel and AIFindings. In us-004-change-list a chat that read store.interaction failed both other suites; in us-011-dcb-conversion AIPanel.mount wrote store.addedItemsForContexts, a field of createStore, and platform.desktop.test.js needed it too; in us-008-finding-marks AIFindings called UI.setAddedMarks, which reads store.addedMarks and store.dom.svg, a field that the hand-built stores never had. A field that a UI function called from a desktop module reads counts too. When no task lists the file, clerk fixup mark refuses it as untouched and the fix needs a hand-made fixup! commit.
+- Apply when: decomposing or building a task that makes internal/frontend/desktop/ai-chat.js, ai-panel.js or ai-findings.js read or write a field of the page store, call a UI function that reads one (store.dom.svg included), or read a new key of an AIService answer; list platform.desktop.test.js and ai-panel.test.js in its files
 ## slices.SortFunc is stable for 12 items or fewer, so a test that a sort keeps the order of equal items needs 13 or more
 - Type: constraint
 - Recorded: 2026-12-12
@@ -2666,3 +2665,24 @@ in this repo; append only learnings that generalise beyond the task that surface
 - Observed: task 1 — semantic-model-review/US-003
 - Learning: The parser refuses a second declaration on the line of a block ('argument definition required' after an opening brace, 'missing newline after block definition' after a closing one), and the review returns a ParseError for such a source, so a join of a lint finding to a review finding at the name of a declaration cannot tell the line alone from the line and the column. clerk mutants keeps the line-only mutant of withoutLintRepeats alive, and the run accepted it with this reason.
 - Apply when: joining two diagnostics or findings by the position of a declaration name (internal/ai/review, the finding marks of the desktop, the LSP), or closing a LIVED mutant that drops the column from such a match
+
+## A layer drawn over the diagram outside the render sits after #viewport-group, follows its transform and joins the stale rule
+- Type: constraint
+- Recorded: 2026-12-12
+- Observed: task 3 — desktop-ai-panel/US-008 finding-marks
+- Learning: A slice drag lifts the blocks and the arrows of the slice to the end of #viewport-group, and a drop with no reorder (revertSliceDrag) puts neither back and renders nothing, so a layer appended inside the group ends under the blocks until the next render. In us-008-finding-marks the added marks moved to a sibling after the group that copies its transform on viewport:changed, and then needed their own selector in the #diagram-canvas.stale rule of viewer.html, which dims only #viewport-group.
+- Apply when: drawing anything over the diagram in internal/frontend/static that Renderer.buildSVG does not draw (marks, overlays, a highlight layer), or changing the slice drag in interaction.js or the stale rule in viewer.html
+
+## A viewer reaction to a bus event is wired in viewer.js, so its task lists viewer.js and a viewer.test.js leaf
+- Type: convention
+- Recorded: 2026-12-12
+- Observed: task 3 — desktop-ai-panel/US-008 finding-marks
+- Learning: The JS development workflow puts each event subscription in the entry point, and the final-pass guidelines lens of us-008-finding-marks raised a diagram:rendered subscription that the breakdown had planned inside ui.js. The wiring moved to viewer.js with a leaf in viewer.test.js (the leaf takes the store from the platform.mountAIPanel mock); no task listed either file, so clerk fixup mark refused them as untouched and the fix needed a hand-made fixup! commit.
+- Apply when: decomposing or building a task in internal/frontend/static that redraws, recomputes or reacts on a bus event (diagram:rendered, viewport:changed, model:updated); list viewer.js and viewer.test.js in its files
+
+## clerk mutants stops on a range that changes internal/frontend JS, because the vitest project has no coverage provider
+- Type: constraint
+- Recorded: 2026-12-12
+- Observed: desktop-ai-panel/US-008 finding-marks
+- Learning: clerk mutants with --base or --since-last-run reads every changed file, and a changed .js file under internal/frontend stops it with 'the vitest project in internal/frontend has no @vitest/coverage-v8', so the Go lines of the same range get no run and clerk audit accept refuses. In us-008-finding-marks the JS fixes went into a fixup! commit first, and a plain clerk mutants against HEAD then read only the uncommitted Go changes.
+- Apply when: running clerk mutants after audit fixes on a branch that changes both Go and internal/frontend JS, or closing the mutants check of clerk audit accept on such a branch
