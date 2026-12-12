@@ -1838,6 +1838,28 @@ context "Lending" {
 	})
 }
 
+func TestKind(t *testing.T) {
+	t.Run("then form", func(t *testing.T) {
+		t.Run("each kind of a rejection asks for a rejection, and the kind of an outcome event asks for a list of events", func(t *testing.T) {
+			forms := make(map[specs.Kind]specs.ThenForm)
+			for _, kind := range []specs.Kind{specs.RejectionWithoutSpec, specs.InvariantNeverExercised, specs.NoRejectionPath, specs.OutcomeWithoutSpec} {
+				forms[kind] = kind.ThenForm()
+			}
+
+			require.Equal(t, map[specs.Kind]specs.ThenForm{
+				specs.RejectionWithoutSpec:    specs.RejectedForm,
+				specs.InvariantNeverExercised: specs.RejectedForm,
+				specs.NoRejectionPath:         specs.RejectedForm,
+				specs.OutcomeWithoutSpec:      specs.EventsForm,
+			}, forms)
+		})
+
+		t.Run("a kind that the package does not declare has no form, not the form of a rejection", func(t *testing.T) {
+			require.Empty(t, specs.Kind("no-such-kind").ThenForm())
+		})
+	})
+}
+
 var gapRules = []string{"flow/rejection-without-spec", "spec/invariant-never-exercised", "spec/no-rejection-path", "spec/outcome-without-spec"}
 
 var rejectionKinds = []specs.Kind{specs.RejectionWithoutSpec, specs.InvariantNeverExercised, specs.NoRejectionPath}

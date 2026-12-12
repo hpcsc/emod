@@ -22,9 +22,6 @@ func groupBySlice(gaps []specs.Gap) []sliceGaps {
 	var grouped []sliceGaps
 	positions := make(map[*ast.Slice]int)
 	for _, gap := range gaps {
-		if gap.Kind == specs.OutcomeWithoutSpec {
-			continue
-		}
 		position, found := positions[gap.Slice]
 		if !found {
 			position = len(grouped)
@@ -36,6 +33,10 @@ func groupBySlice(gaps []specs.Gap) []sliceGaps {
 	}
 
 	return grouped
+}
+
+func (s sliceGaps) asksFor(form specs.ThenForm) bool {
+	return slices.ContainsFunc(s.numbered, func(gap numberedGap) bool { return gap.Kind.ThenForm() == form })
 }
 
 func (s sliceGaps) gap(number int) (numberedGap, bool) {
@@ -69,6 +70,15 @@ func (s sliceGaps) boundary() []*ast.Event {
 	var events []*ast.Event
 	for _, gap := range s.numbered {
 		events = append(events, gap.Boundary...)
+	}
+
+	return uniqueByName(events, func(event *ast.Event) string { return event.Name })
+}
+
+func (s sliceGaps) outcomeEvents() []*ast.Event {
+	var events []*ast.Event
+	for _, gap := range s.numbered {
+		events = append(events, gap.OutcomeEvents...)
 	}
 
 	return uniqueByName(events, func(event *ast.Event) string { return event.Name })

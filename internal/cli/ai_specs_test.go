@@ -41,6 +41,16 @@ const workedExampleAnswer = `{"specs": [
     ],
     "when": {"name": "BorrowCopy", "payload": {"memberId": "M-1042", "copyId": "C-10006", "dueOn": "2026-12-04"}},
     "then": {"rejected": "FiveLoansPerMember"}
+  },
+  {
+    "gap": 3,
+    "name": "collects a copy the member reserved",
+    "given": [{"name": "CopyReserved", "payload": {"reservationId": "6f1c2a8e-4b7d-4e0a-9c3f-2d5b8a1e7f40", "memberId": "M-1042", "copyId": "C-93204"}}],
+    "when": {"name": "BorrowCopy", "payload": {"memberId": "M-1042", "copyId": "C-93204", "dueOn": "2026-12-04"}},
+    "then": {"events": [
+      {"name": "CopyBorrowed", "payload": {"memberId": "M-1042", "copyId": "C-93204", "dueOn": "2026-12-04"}},
+      {"name": "ReservationCollected", "payload": {"reservationId": "6f1c2a8e-4b7d-4e0a-9c3f-2d5b8a1e7f40", "memberId": "M-1042", "copyId": "C-93204"}}
+    ]}
   }
 ]}`
 
@@ -55,6 +65,12 @@ const workedExampleBlocks = `
         given = [CopyBorrowed({ memberId = "M-1042" }), CopyBorrowed({ memberId = "M-1042" }), CopyBorrowed({ memberId = "M-1042" }), CopyBorrowed({ memberId = "M-1042" }), CopyBorrowed({ memberId = "M-1042" })]
         when  = BorrowCopy({ memberId = "M-1042", copyId = "C-10006", dueOn = "2026-12-04" })
         then  = rejected(FiveLoansPerMember)
+      }
+
+      spec "collects a copy the member reserved" {
+        given = [CopyReserved({ reservationId = "6f1c2a8e-4b7d-4e0a-9c3f-2d5b8a1e7f40", memberId = "M-1042", copyId = "C-93204" })]
+        when  = BorrowCopy({ memberId = "M-1042", copyId = "C-93204", dueOn = "2026-12-04" })
+        then  = [CopyBorrowed({ memberId = "M-1042", copyId = "C-93204", dueOn = "2026-12-04" }), ReservationCollected({ reservationId = "6f1c2a8e-4b7d-4e0a-9c3f-2d5b8a1e7f40", memberId = "M-1042", copyId = "C-93204" })]
       }
 `
 
@@ -576,8 +592,8 @@ func TestAISpecs(t *testing.T) {
 			})
 
 			require.Equal(t, []string{
-				`slice "Borrow a Copy": 2 gaps`,
-				`  attempt 1: closes 2 gaps, adds no diagnostic`,
+				`slice "Borrow a Copy": 3 gaps`,
+				`  attempt 1: closes 3 gaps, adds no diagnostic`,
 			}, progressLines(output))
 		})
 
@@ -619,9 +635,9 @@ func TestAISpecs(t *testing.T) {
 
 			lines := progressLines(output)
 			require.Len(t, lines, 3)
-			require.Equal(t, `slice "Borrow a Copy": 2 gaps`, lines[0])
+			require.Equal(t, `slice "Borrow a Copy": 3 gaps`, lines[0])
 			require.Regexp(t, `^  attempt 1: the answer is not JSON in the form of the request: \S`, lines[1])
-			require.Equal(t, `  attempt 2: closes 2 gaps, adds no diagnostic`, lines[2])
+			require.Equal(t, `  attempt 2: closes 3 gaps, adds no diagnostic`, lines[2])
 		})
 
 		t.Run("a model with gaps in two slices prints the line of each slice before the lines of its attempts", func(t *testing.T) {
@@ -633,9 +649,9 @@ func TestAISpecs(t *testing.T) {
 			})
 
 			require.Equal(t, []string{
-				`slice "Borrow a Copy": 2 gaps`,
+				`slice "Borrow a Copy": 3 gaps`,
 				`  attempt 1: closes 1 gap, adds no diagnostic`,
-				`  attempt 2: closes 2 gaps, adds no diagnostic`,
+				`  attempt 2: closes 3 gaps, adds no diagnostic`,
 				`slice "Reserve a Copy": 1 gap`,
 				`  attempt 1: closes 1 gap, adds no diagnostic`,
 			}, progressLines(output))
@@ -658,7 +674,7 @@ func TestAISpecs(t *testing.T) {
 	})
 
 	t.Run("result", func(t *testing.T) {
-		t.Run("the answer of the worked example prints the diff of the two specs, 2 suggestions and the tokens of each call, and succeeds", func(t *testing.T) {
+		t.Run("the answer of the worked example prints the diff of the three specs, 3 suggestions and the tokens of each call, and succeeds", func(t *testing.T) {
 			path := writeTemp(t, "library.emod", test.SpecGapLibraryLending)
 			model := llm.NewFake(usedAnswer(firstGapOnlyAnswer, 1000, 200), usedAnswer(workedExampleAnswer, 500, 100))
 
@@ -671,10 +687,11 @@ func TestAISpecs(t *testing.T) {
 			require.Equal(t, addedLines(workedExampleBlocks), linesWithPrefix(output, "+"))
 			require.Empty(t, linesWithPrefix(output, "-"))
 			requireInOrder(t, output,
-				"  attempt 2: closes 2 gaps, adds no diagnostic\n",
+				"  attempt 2: closes 3 gaps, adds no diagnostic\n",
 				"\n@@ ",
 				`+      spec "refuses a sixth copy to one member" {`,
-				"\n2 suggestions.\nTokens: 1500 input, 300 output\n")
+				`+      spec "collects a copy the member reserved" {`,
+				"\n3 suggestions.\nTokens: 1500 input, 300 output\n")
 		})
 
 		t.Run("the file holds the same bytes after the command, also when every slice converges", func(t *testing.T) {
@@ -701,6 +718,7 @@ func TestAISpecs(t *testing.T) {
 
 			requireInOrder(t, output,
 				`slice "Borrow a Copy" has no suggestion after 2 attempts. The last attempt has these diagnostics:`+"\n",
+				"  "+path+`:41: [spec/outcome-without-spec] command "BorrowCopy" can produce event "ReservationCollected", but no spec on this slice states that outcome`+"\n",
 				"  "+path+`:43: [flow/rejection-without-spec] command "BorrowCopy" can be rejected by invariant "FiveLoansPerMember", but no spec on this slice exercises that rejection`+"\n",
 				"\n@@ ",
 				`+      spec "refuses a reservation to a member who holds five copies" {`,
@@ -776,7 +794,7 @@ func TestAISpecs(t *testing.T) {
 	})
 
 	t.Run("request", func(t *testing.T) {
-		t.Run("emod ai specs through the Anthropic Messages API sends one request with the schema of the slice and the effort, and prints the diff of the two specs", func(t *testing.T) {
+		t.Run("emod ai specs through the Anthropic Messages API sends one request with the schema of the slice and the effort, and prints the diff of the three specs", func(t *testing.T) {
 			gateway := withAnthropicGateway(t, workedExampleAnswer)
 			path := writeTemp(t, "library.emod", test.SpecGapLibraryLending)
 
@@ -795,7 +813,7 @@ func TestAISpecs(t *testing.T) {
 			require.NoError(t, sent.Check(workedExampleAnswer))
 			require.Error(t, sent.Check(reserveACopyAnswer))
 			require.Equal(t, addedLines(workedExampleBlocks), linesWithPrefix(output, "+"))
-			require.Contains(t, output, "\n2 suggestions.\nTokens: 1000 input, 200 output\n")
+			require.Contains(t, output, "\n3 suggestions.\nTokens: 1000 input, 200 output\n")
 		})
 
 		t.Run("emod ai specs through the OpenAI chat API sends the schema as response_format and prints the notice of the tested tier", func(t *testing.T) {
@@ -837,7 +855,7 @@ func TestAISpecs(t *testing.T) {
 			reason, found := strings.CutPrefix(lines[1], "  attempt 1: ")
 			require.True(t, found, lines[1])
 			require.Contains(t, reason, "the structured output does not conform to the request schema")
-			require.Equal(t, "  attempt 2: closes 2 gaps, adds no diagnostic", lines[2])
+			require.Equal(t, "  attempt 2: closes 3 gaps, adds no diagnostic", lines[2])
 			require.Len(t, gateway.bodies, 2)
 			retry := wireMessages(t, gateway.bodies[1])
 			require.Equal(t, "user", retry[len(retry)-1].Role)
@@ -940,7 +958,7 @@ func TestAISpecs(t *testing.T) {
 				require.NoError(t, cli.RunAISpecs(context.Background(), path, nil, 3, configLoader(configured, nil), connectTo(llm.NewFake(usedAnswer(workedExampleAnswer, 10, 5)))))
 			})
 
-			require.Contains(t, output, `slice "Borrow a Copy": 2 gaps`)
+			require.Contains(t, output, `slice "Borrow a Copy": 3 gaps`)
 			require.NotContains(t, output, "Notice:")
 		})
 	})

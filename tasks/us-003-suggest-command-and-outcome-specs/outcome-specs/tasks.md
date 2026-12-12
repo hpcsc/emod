@@ -222,23 +222,23 @@ outcome event of the gap, or does not hold the event of the gap, and the spec of
 not `rejected`. The prompt keeps its rejection text until Task 4.
 
 **Acceptance Criteria:**
-- [ ] For `test.SpecGapLibraryLending`, an answer with the three specs of the worked example of the proposal
+- [x] For `test.SpecGapLibraryLending`, an answer with the three specs of the worked example of the proposal
   ("collects a copy the member reserved", whose `given` names `CopyReserved` and whose `then` lists
   `CopyBorrowed` and `ReservationCollected`, and the two rejection specs) converges at attempt 1 with one request.
   Its slice holds 3 gaps and the 3 specs, the `reservationId` of each payload stays a string, the source holds the
   three blocks at the end of the slice, and the diff only adds their lines.
-- [ ] The existing leaves of `TestSpecs` and `TestAISpecs` that answer the worked example give gap 3 its spec too,
+- [x] The existing leaves of `TestSpecs` and `TestAISpecs` that answer the worked example give gap 3 its spec too,
   and their counts follow the proposal: `slice "Borrow a Copy": 3 gaps`, `attempt 1: closes 3 gaps, adds no diagnostic`
   and `3 suggestions.`. The leaves that answer one gap of the slice name the open findings that the check
   reports, the finding of `ReservationCollected` among them.
-- [ ] The spec of gap 3 is unusable, with a reason that names the spec and the event or the outcome, when its
+- [x] The spec of gap 3 is unusable, with a reason that names the spec and the event or the outcome, when its
   `then` names `CopyReserved`, leaves out `ReservationCollected`, or is `rejected(OneLoanPerCopy)`; a spec of a
   rejection gap whose `then` is a list of events is unusable; in each case a valid next answer converges.
-- [ ] A `then` event with a field that the event does not declare, or with a literal that the declared type does
+- [x] A `then` event with a field that the event does not declare, or with a literal that the declared type does
   not allow, goes to the check, which sends its diagnostic.
-- [ ] An answer that gives gap 3 no spec does not converge, and its last attempt reports the finding of
+- [x] An answer that gives gap 3 no spec does not converge, and its last attempt reports the finding of
   `ReservationCollected`.
-- [ ] The schema of "Borrow a Copy" passes the answer of the worked example; its `then` is an `anyOf` of the
+- [x] The schema of "Borrow a Copy" passes the answer of the worked example; its `then` is an `anyOf` of the
   `rejected` object and the `events` object; the items of `events` name `CopyBorrowed` and `ReservationCollected`
   with their fields; a slice with only rejection gaps keeps its one `rejected` object, and a slice with only
   outcome gaps has one `events` object. Each list of the schema is a JSON list, never null.

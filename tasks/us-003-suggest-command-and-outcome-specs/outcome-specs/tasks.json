@@ -55,7 +55,7 @@
     },
     {
       "n": 3,
-      "done": false,
+      "done": true,
       "title": "Accept a list of events as the then of the spec of an outcome gap",
       "language": "Go",
       "testable": true,

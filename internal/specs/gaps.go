@@ -8,6 +8,13 @@ import (
 	"github.com/hpcsc/emod/internal/linter"
 )
 
+type ThenForm string
+
+const (
+	RejectedForm ThenForm = "rejected"
+	EventsForm   ThenForm = "events"
+)
+
 // Kind names what a gap lacks, after the rule whose finding the gap carries
 // first.
 type Kind string
@@ -18,6 +25,17 @@ const (
 	NoRejectionPath         Kind = "no-rejection-path"
 	OutcomeWithoutSpec      Kind = "outcome-without-spec"
 )
+
+func (k Kind) ThenForm() ThenForm {
+	switch k {
+	case RejectionWithoutSpec, InvariantNeverExercised, NoRejectionPath:
+		return RejectedForm
+	case OutcomeWithoutSpec:
+		return EventsForm
+	}
+
+	return ""
+}
 
 // Gap is a spec that a model does not have, with the shape of the spec that
 // closes it: its given can name each of Boundary, its when names Command, and

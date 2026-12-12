@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/hpcsc/emod/internal/ast"
+	"github.com/hpcsc/emod/internal/specs"
 )
 
 type answer struct {
@@ -19,7 +20,7 @@ type answerSpec struct {
 	Name      string          `json:"name"`
 	Given     []answerElement `json:"given"`
 	When      answerElement   `json:"when"`
-	Then      answerOutcome   `json:"then"`
+	Then      answerThen      `json:"then"`
 }
 
 type answerElement struct {
@@ -27,8 +28,9 @@ type answerElement struct {
 	Payload map[string]json.RawMessage `json:"payload"`
 }
 
-type answerOutcome struct {
-	Rejected string `json:"rejected"`
+type answerThen struct {
+	Rejected string          `json:"rejected"`
+	Events   []answerElement `json:"events"`
 }
 
 func decodeAnswer(text string) (answer, error) {
@@ -70,8 +72,9 @@ func (s answerSpec) specFor(gap numberedGap) (*ast.Spec, error) {
 	if s.When.Name != gap.Command.Name {
 		return nil, fmt.Errorf("spec %q names %s in when, which is not %s, the command of gap %d", s.Name, s.When.Name, gap.Command.Name, gap.Number)
 	}
-	if !slices.ContainsFunc(gap.Invariants, func(invariant *ast.Invariant) bool { return invariant.Name == s.Then.Rejected }) {
-		return nil, fmt.Errorf("spec %q names %s in rejected, which is not an invariant of gap %d", s.Name, s.Then.Rejected, gap.Number)
+	then, err := s.thenFor(gap)
+	if err != nil {
+		return nil, err
 	}
 
 	given := make([]*ast.SpecElement, 0, len(s.Given))
@@ -91,7 +94,53 @@ func (s answerSpec) specFor(gap numberedGap) (*ast.Spec, error) {
 		return nil, err
 	}
 
-	return &ast.Spec{Name: s.Name, Given: given, When: when, Then: &ast.ThenRejected{InvariantName: s.Then.Rejected}}, nil
+	return &ast.Spec{Name: s.Name, Given: given, When: when, Then: then}, nil
+}
+
+func (s answerSpec) thenFor(gap numberedGap) (ast.ThenClause, error) {
+	switch gap.Kind.ThenForm() {
+	case specs.RejectedForm:
+		return s.rejectedFor(gap)
+	case specs.EventsForm:
+		return s.eventsFor(gap)
+	}
+
+	return nil, fmt.Errorf("gap %d is of the kind %s, which has no form of then", gap.Number, gap.Kind)
+}
+
+func (s answerSpec) rejectedFor(gap numberedGap) (*ast.ThenRejected, error) {
+	if s.Then.Events != nil {
+		return nil, fmt.Errorf("spec %q states a list of events in then, but gap %d needs a rejection by one of its invariants", s.Name, gap.Number)
+	}
+	if !slices.ContainsFunc(gap.Invariants, func(invariant *ast.Invariant) bool { return invariant.Name == s.Then.Rejected }) {
+		return nil, fmt.Errorf("spec %q names %s in rejected, which is not an invariant of gap %d", s.Name, s.Then.Rejected, gap.Number)
+	}
+
+	return &ast.ThenRejected{InvariantName: s.Then.Rejected}, nil
+}
+
+func (s answerSpec) eventsFor(gap numberedGap) (*ast.ThenEvents, error) {
+	if s.Then.Events == nil {
+		return nil, fmt.Errorf("spec %q states no list of events in then, but gap %d needs a list of events that holds %s", s.Name, gap.Number, gap.Event.Name)
+	}
+
+	events := make([]*ast.SpecElement, 0, len(s.Then.Events))
+	for _, element := range s.Then.Events {
+		index := slices.IndexFunc(gap.OutcomeEvents, func(event *ast.Event) bool { return event.Name == element.Name })
+		if index < 0 {
+			return nil, fmt.Errorf("spec %q names %s in then, which is not an event that %s produces in gap %d", s.Name, element.Name, gap.Command.Name, gap.Number)
+		}
+		event, err := element.specElement(s.Name, gap.OutcomeEvents[index].Fields)
+		if err != nil {
+			return nil, err
+		}
+		events = append(events, event)
+	}
+	if !slices.ContainsFunc(events, func(event *ast.SpecElement) bool { return event.Name == gap.Event.Name }) {
+		return nil, fmt.Errorf("spec %q does not state %s in then, the event of gap %d", s.Name, gap.Event.Name, gap.Number)
+	}
+
+	return &ast.ThenEvents{Events: events}, nil
 }
 
 func (e answerElement) specElement(specName string, declared []*ast.Field) (*ast.SpecElement, error) {

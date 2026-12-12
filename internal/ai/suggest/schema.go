@@ -7,6 +7,7 @@ import (
 	"slices"
 
 	"github.com/hpcsc/emod/internal/ast"
+	"github.com/hpcsc/emod/internal/specs"
 )
 
 func schemaOf(gaps sliceGaps) json.RawMessage {
@@ -21,11 +22,6 @@ func schemaOf(gaps sliceGaps) json.RawMessage {
 	for _, event := range gaps.boundary() {
 		events = append(events, elementSchema(event.Name, event.Fields))
 	}
-	var invariants []string
-	for _, invariant := range gaps.invariants() {
-		invariants = append(invariants, invariant.Name)
-	}
-
 	var givenItems any = false
 	if len(events) > 0 {
 		givenItems = map[string]any{"anyOf": events}
@@ -36,7 +32,7 @@ func schemaOf(gaps sliceGaps) json.RawMessage {
 		"name":  map[string]any{"type": "string"},
 		"given": map[string]any{"type": "array", "items": givenItems},
 		"when":  map[string]any{"anyOf": commands},
-		"then":  objectSchema(map[string]any{"rejected": map[string]any{"type": "string", "enum": invariants}}),
+		"then":  thenSchema(gaps),
 	})
 	encoded, err := json.Marshal(objectSchema(map[string]any{"specs": map[string]any{"type": "array", "items": spec}}))
 	if err != nil {
@@ -44,6 +40,29 @@ func schemaOf(gaps sliceGaps) json.RawMessage {
 	}
 
 	return encoded
+}
+
+func thenSchema(gaps sliceGaps) map[string]any {
+	var forms []any
+	if gaps.asksFor(specs.RejectedForm) {
+		var names []string
+		for _, invariant := range gaps.invariants() {
+			names = append(names, invariant.Name)
+		}
+		forms = append(forms, objectSchema(map[string]any{"rejected": map[string]any{"type": "string", "enum": names}}))
+	}
+	if gaps.asksFor(specs.EventsForm) {
+		var elements []any
+		for _, event := range gaps.outcomeEvents() {
+			elements = append(elements, elementSchema(event.Name, event.Fields))
+		}
+		forms = append(forms, objectSchema(map[string]any{"events": map[string]any{"type": "array", "items": map[string]any{"anyOf": elements}}}))
+	}
+	if len(forms) == 1 {
+		return forms[0].(map[string]any)
+	}
+
+	return map[string]any{"anyOf": forms}
 }
 
 func elementSchema(name string, fields []*ast.Field) map[string]any {
