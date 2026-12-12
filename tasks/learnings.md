@@ -1514,11 +1514,10 @@ in this repo; append only learnings that generalise beyond the task that surface
 
 ## The JSON export fails on a payload number that a JSON number cannot hold, also for a model that the check calls clean
 - Type: constraint
-- Recorded: 2026-11-07
-- Observed: task 1 — mcp-export
-- Learning: export.ExportJSON writes a spec payload number through json.Number, and canonicalNumber does not trim zeros after a minus sign, while the parser keeps a number expression as written, so a payload such as guests = -007 or guests = 1 + 2 gives zero diagnostics and still makes emod export --format json and emod_export fail with: cannot parse "-007" as JSON number. So the error branch after ExportJSONDiagnostics is reachable from a real source and needs a test, not an accepted mutant; internal/mcp/server_test.go has the leaf. The defect itself is in internal/export and is not fixed.
+- Recorded: 2026-12-12
+- Observed: task 4 — us-006-specs-json
+- Learning: export.ExportJSON writes a spec payload number through json.Number, and canonicalNumber trims leading zeros only from the digits before '.', 'e' or 'E', so it does not trim zeros after a minus sign. The parser keeps a number expression as written, so a payload such as guests = -007 or guests = 1 + 2 gives zero diagnostics and still makes emod export --format json and emod_export fail with: cannot parse "-007" as JSON number. So the error branch after ExportJSONDiagnostics is reachable from a real source and needs a test, not an accepted mutant; internal/mcp/server_test.go has the leaf. canonicalNumber keeps 0e5 as 0e5 (us-006-specs-json). export.ExportSpecJSON of a suggested spec cannot reach the error, because an answer number is JSON number text, so internal/cli accepts the mutants of that branch.
 - Apply when: accepting a mutant on an error branch after an internal/export call as unreachable, or working on number literals in spec payloads, canonicalNumber or the JSON and CUE exports
-
 ## task test runs no gofmt, so run gofmt -l on the files of a task before clerk finish
 - Type: convention
 - Recorded: 2026-11-07
@@ -2632,3 +2631,17 @@ in this repo; append only learnings that generalise beyond the task that surface
 - Observed: task 3 — us-005-apply-suggestions
 - Learning: TestAISpecsOnUnix in internal/cli/ai_specs_unix_test.go runs emod ai specs --apply in a child process of the test binary under RLIMIT_FSIZE 0, as internal/llm/config/write_unix_test.go does. The coverage of the parent process does not see the child, so clerk mutants lists the write-error arm of replaceFile as NOT COVERED, although the leaf fails when that arm is removed. Inject the mutant by hand, run the leaf, restore from a copy, and accept the row with the leaf named. The TestMain of package cli_test now lives in that file, so a later child-process leaf in internal/cli extends it instead of adding a second TestMain.
 - Apply when: reading a NOT COVERED row of clerk mutants in internal/cli or internal/llm/config, or adding a test in internal/cli that needs a child process (a resource limit, a signal, an exit)
+
+## A payload number of an answer is the JSON number text, exponent forms included, and an int field accepts 0e5
+- Type: constraint
+- Recorded: 2026-12-12
+- Observed: task 5 — us-006-specs-json
+- Learning: internal/ai/suggest/answer.go payloadField keeps the raw text of a JSON number of the answer as the literal (0e5, 1E5, -0), and an answer that gives 0e5 for an int field converges, so formatter.Format writes amount = 0e5. The breakdown of us-006 called a number of an answer harmless because it comes from valid JSON; export.canonicalNumber still turned 0e5 into e5 and made the JSON output of emod ai specs fail, which the audit reproduced.
+- Apply when: planning or building a writer of the number text of a suggested spec or of a parsed payload (an export, a desktop card, a diagram label), or calling a branch unreachable because the input is valid JSON
+
+## The leaves of a new flag go into the operation groups of the command's umbrella, not into one group for the feature
+- Type: recurring-finding
+- Recorded: 2026-12-12
+- Observed: task 1 — us-006-specs-json
+- Learning: The us-006 plan put every leaf of emod ai specs --format into one group json in its own file, to keep the shared test file free of conflicts; the guidelines lens of the final audit pass raised it, and the refusal of a format, the --help line and the exit-code row moved to the groups format, help and docs of TestAISpecs, where their siblings are. Only the leaves of the new output itself stay in the feature group.
+- Apply when: decomposing or building a story that adds a flag or an output format to a command whose umbrella test already has help, docs or flag groups
