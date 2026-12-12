@@ -1158,7 +1158,7 @@ context "Lending" {
 
       spec "borrows a copy no one holds" {
         when = BorrowCopy({ memberId = "M-40817", copyId = "C-93204", dueOn = "2024-07-19", shelfMark = "AURELIA" })
-        then = [CopyBorrowed({ loanId = "7c9e6679-7425-40de-944b-e07fc1f90ae7", borrowedAt = "2024-07-05T14:32:00Z", expedited = true })]
+        then = [CopyBorrowed({ loanId = "7c9e6679-7425-40de-944b-e07fc1f90ae7", borrowedAt = "2024-07-05T14:32:00Z", expedited = true }), LoanOpened]
       }
 
       spec "refuses a copy already on loan" {

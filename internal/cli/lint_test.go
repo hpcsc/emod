@@ -1066,8 +1066,9 @@ context "Orders" {
 		// invariants are declared and both are exercised by a rejection spec
 		// somewhere in the aggregate, so spec/invariant-never-exercised stays
 		// quiet; both commands carry a spec and a rejection scenario, so
-		// spec/command-without-spec and spec/no-rejection-path do too; and both
-		// have a flow, so neither command nor event is orphaned. What is missing
+		// spec/command-without-spec and spec/no-rejection-path do too; a spec of
+		// each command names its event, so spec/outcome-without-spec does too; and
+		// both have a flow, so neither command nor event is orphaned. What is missing
 		// is the one thing under test: nothing on "Borrow Copy" exercises the
 		// rejection its own flow block states.
 		const rejectionWithoutSpecEmod = `emod = 1
@@ -1103,6 +1104,11 @@ context "Lending" {
         command -> rejected: BorrowCopy -> FiveCopiesPerMember
       FLOW
 
+      spec "lends a copy to a member" {
+        when = BorrowCopy
+        then = [CopyBorrowed]
+      }
+
       spec "refuses a copy already on loan" {
         when = BorrowCopy
         then = rejected(OneCopyPerLoan)
@@ -1128,6 +1134,11 @@ context "Lending" {
       flow = <<-FLOW
         command -> event:    ReturnCopy -> CopyReturned
       FLOW
+
+      spec "takes a copy back" {
+        when = ReturnCopy
+        then = [CopyReturned]
+      }
 
       spec "refuses a return of a copy the member does not hold" {
         when = ReturnCopy

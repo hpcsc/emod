@@ -2734,8 +2734,10 @@ context "Reading Room" {
 // "Lending" context declares no invariant of its own: a rejection inside an
 // aggregate slice must name an invariant that aggregate declares, so a
 // context-level invariant is reachable only where slices hang off the context
-// directly, which is the DCB half. And its shows block reads MemberLoansView so
-// that view has a reader, keeping the fixture clean under view/never-read.
+// directly, which is the DCB half. And it keeps two lint rules quiet: its shows
+// block reads MemberLoansView so that view has a reader (view/never-read), and
+// the spec that borrows a copy names both events that BorrowCopy produces
+// (spec/outcome-without-spec).
 //
 // What it deliberately leaves to other fixtures, so a reader does not take it
 // for a whole-language witness: a context in aggregate or mixed mode (it states
@@ -2811,7 +2813,7 @@ context "Lending" {
 
       spec "borrows a copy no one holds" {
         when = BorrowCopy({ memberId = "M-40817", copyId = "C-93204", dueOn = "2024-07-19", shelfMark = "AURELIA" })
-        then = [CopyBorrowed({ loanId = "7c9e6679-7425-40de-944b-e07fc1f90ae7", borrowedAt = "2024-07-05T14:32:00Z", expedited = true })]
+        then = [CopyBorrowed({ loanId = "7c9e6679-7425-40de-944b-e07fc1f90ae7", borrowedAt = "2024-07-05T14:32:00Z", expedited = true }), LoanOpened]
       }
 
       spec "refuses a copy already on loan" {

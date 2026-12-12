@@ -4376,7 +4376,14 @@ func TestLint(t *testing.T) {
 			model := aggregateModel(&ast.Slice{
 				Name:  "Borrow Copy",
 				Flows: []*ast.Flow{{CommandName: "BorrowCopy", EventName: "CopyBorrowed"}},
-				Specs: []*ast.Spec{exercising("BorrowCopy", "OneCopyPerLoan")},
+				Specs: []*ast.Spec{
+					{
+						Name: "borrows a free copy",
+						When: &ast.SpecElement{Name: "BorrowCopy"},
+						Then: &ast.ThenEvents{Events: []*ast.SpecElement{{Name: "CopyBorrowed"}}},
+					},
+					exercising("BorrowCopy", "OneCopyPerLoan"),
+				},
 			})
 
 			require.Empty(t, linter.Lint(model))

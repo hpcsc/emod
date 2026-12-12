@@ -5,7 +5,7 @@
   "tasks": [
     {
       "n": 1,
-      "done": false,
+      "done": true,
       "title": "State each outcome of an exercised command in the models that the repository checks",
       "language": "Go",
       "testable": false,

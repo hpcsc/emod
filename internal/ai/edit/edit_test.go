@@ -143,6 +143,11 @@ const lendingInAggregateMode = `context "Lending" {
         command -> event:    BorrowCopy -> CopyBorrowed
       FLOW
 
+      spec "lends a copy that is on no loan" {
+        when = BorrowCopy({ copyId = "C-1", memberId = "M-7" })
+        then = [CopyBorrowed({ loanId = "L-1", copyId = "C-1", memberId = "M-7" })]
+      }
+
       spec "refuses a copy on loan" {
         given = [CopyBorrowed({ copyId = "C-1" })]
         when  = BorrowCopy({ copyId = "C-1" })
@@ -196,6 +201,11 @@ const lendingInDCBMode = `context "Lending" {
     flow = <<-FLOW
       command -> event:    BorrowCopy -> CopyBorrowed
     FLOW
+
+    spec "lends a copy that is on no loan" {
+      when = BorrowCopy({ copyId = "C-1", memberId = "M-7" })
+      then = [CopyBorrowed({ loanId = "L-1", copyId = "C-1", memberId = "M-7" })]
+    }
 
     spec "refuses a copy on loan" {
       given = [CopyBorrowed({ copyId = "C-1" })]

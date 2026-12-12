@@ -146,19 +146,19 @@ spec of that slice whose `when` names the command lists the event in its `then`.
 rule reads this yet, and each leaf that reads these models passes.
 
 **Acceptance Criteria:**
-- [ ] In each of the models above, each event entry whose command a spec of its slice exercises has a spec of that
+- [x] In each of the models above, each event entry whose command a spec of its slice exercises has a spec of that
   slice whose `when` names the command and whose `then` list names the event. The added spec or `then` entry
   states what the domain does, such as lending a copy, opening a loan or taking a copy back, and adds no event
   entry, no event and no command.
-- [ ] `test.EveryConstructLibraryLending` keeps each property that its comment (`internal/test/fixtures.go:2719-2743`)
+- [x] `test.EveryConstructLibraryLending` keeps each property that its comment (`internal/test/fixtures.go:2719-2743`)
   names as load-bearing, among them a payload short enough to stay on one line and one long enough to wrap, and
   the comment names the new rule beside `view/never-read` as a rule that the fixture keeps clean.
-- [ ] The paragraph of `internal/ai/dcb/brief.md` above its worked conversion stays true of each spec that the
+- [x] The paragraph of `internal/ai/dcb/brief.md` above its worked conversion stays true of each spec that the
   conversion holds, and each fenced block of the brief passes `oracle.Check` and equals what `emod fmt` prints for
   it. `lendingInAggregateMode` and `lendingInDCBMode` state the same specs as the worked conversion.
-- [ ] The `TestLint` leaf keeps its claim: a slice with no rejection entry reports no finding of
+- [x] The `TestLint` leaf keeps its claim: a slice with no rejection entry reports no finding of
   `flow/rejection-without-spec`, however many specs and event entries it has.
-- [ ] The only expected value that moves is `everyConstructFormattedEmod`, which restates the text of
+- [x] The only expected value that moves is `everyConstructFormattedEmod`, which restates the text of
   `test.EveryConstructLibraryLending`; each other leaf that reads these models passes with no change to its expected
   values.
 

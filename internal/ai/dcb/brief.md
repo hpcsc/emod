@@ -184,8 +184,8 @@ context "Fulfillment" {
 This model is the context "Lending" after a conversion to mode `dcb`, and it passes the check. Before the
 conversion, the aggregate "Loan" held the slice and the two invariants. Each invariant is about one entity, a
 copy or a member, so the event tags both entities. The command `BorrowCopy` protects both invariants, so it
-reads the loans of the copy or of the member, with `||`. Each spec stays, and the `when` of each spec gives
-the value of the field that its invariant routes on.
+reads the loans of the copy or of the member, with `||`. Each spec stays. The `when` of each rejection spec
+gives the value of the field that its invariant routes on, and the spec that lends a copy gives both values.
 
 ```emod
 emod = 1
@@ -232,6 +232,11 @@ context "Lending" {
       command -> rejected: BorrowCopy -> OneLoanPerCopy
       command -> rejected: BorrowCopy -> OneLoanPerMember
     FLOW
+
+    spec "lends a copy that is on no loan" {
+      when = BorrowCopy({ copyId = "C-1", memberId = "M-7" })
+      then = [CopyBorrowed({ loanId = "L-1", copyId = "C-1", memberId = "M-7" })]
+    }
 
     spec "refuses a copy on loan" {
       given = [CopyBorrowed({ copyId = "C-1" })]
