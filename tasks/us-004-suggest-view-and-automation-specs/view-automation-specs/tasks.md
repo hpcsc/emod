@@ -107,6 +107,26 @@ the suggestions into the file; the JSON output; the Suggest Specs action of the 
 
 ## Codebase Context
 
+- **What main holds from US-003 `outcome-specs`** (range `2fec8e5..b020041`, `decisions.md` entries 2 and 3). The line
+  numbers below are from before that range; the names in this list win where the two disagree.
+  - `specs.ThenForm` with `RejectedForm` and `EventsForm`, and `Kind.ThenForm()`, which answers "" for a kind that it
+    does not map (`internal/specs/gaps.go:11-38`). A view gap and an automation gap need a form each, `ViewForm` and
+    `CommandForm`, and a case in `Kind.ThenForm`. Four readers in `internal/ai/suggest` switch on the form:
+    `answerSpec.thenFor`, `thenOf`, and `systemPrompt` and `thenSchema` through `sliceGaps.asksFor(form)`; a new form
+    needs a case or a check in each (`tasks/learnings.md`, "Each gap kind maps to a form of then").
+  - `answerOutcome` of this plan is `answerThen` (`internal/ai/suggest/answer.go:31-34`), with `Rejected` and `Events`;
+    this plan adds `View` and `Command` to it.
+  - The outcome gap (`specs.OutcomeWithoutSpec`, `Gap.Event`, `Gap.OutcomeEvents`, `internal/specs/outcome_gaps.go`)
+    comes after the gaps of the rejection kinds of a slice; the view gaps and the automation gaps of this plan come
+    after the outcome gaps.
+  - The filter `rejectionGaps` over `rejectionKinds` is in `internal/specs/gaps_test.go`; the leaves of this plan keep
+    it and add no second filter.
+  - `emod ai specs` already says "gap" for a gap of any kind: the two lines of a run with no gap, the usage of `specs`,
+    the rows of `README.md` and of the AI page, the heading `## Suggest specs` and the row of exit code 0 are the words
+    that Task 6 asks for, and their leaves exist.
+  - Decisions for the design check of this run (`decisions.md` entry 2): (a) a `then` field typed by its form in
+    `Gap`, in place of flat fields; (b) one table entry for each form in `internal/ai/suggest`, in place of four
+    switches.
 - **The gap list.** `specs.Gaps` (`internal/specs/gaps.go:34-72`) builds the gaps of each slice in source order:
   the rejection entry and invariant gaps (`entryAndInvariantGaps`, `:74-92`), then the command gaps and the
   `spec/no-rejection-path` findings that join each gap of a command (`hasGapOfCommand` and `addToGapsOfCommand`,
@@ -180,13 +200,15 @@ leaves of `TestGaps` about the rejection gaps read only the rejection kinds.
 - [ ] For each view gap of `test.SlicePatternLibraryLending` with no spec (`test.WithoutSpecs`), a spec added to the
   slice of the gap whose `given` names each event of its boundary and whose `then` names its view adds no finding of
   `spec/given-outside-boundary` to `oracle.Check`.
-- [ ] Each leaf of the groups "rejection entries", "invariants", "commands" and "boundary" of `TestGaps` keeps its
-  expected values. A leaf whose model declares a view slice with no spec reads only the three rejection kinds of the
-  gap list, through a filter of the test, and `recordsOf` takes a gap with no command.
+- [ ] Each leaf of the groups "rejection entries", "invariants", "commands", "boundary" and "outcomes" of `TestGaps`
+  keeps its expected values. A leaf whose model declares a view slice with no spec reads only the kinds that it is
+  about, through the filter `rejectionGaps` of the test or the kind filter of its group, and `recordsOf` takes a gap
+  with no command.
+- [ ] `specs.ViewWithoutSpec.ThenForm()` is `specs.ViewForm`.
 
 **Affected Files/Modules:**
-- `internal/specs/gaps.go` — the kind `ViewWithoutSpec`, the field `View` of `Gap` and its doc comment, and the view
-  gaps of each slice after its other gaps in `Gaps`
+- `internal/specs/gaps.go` — the kind `ViewWithoutSpec`, the form `ViewForm` and its case in `Kind.ThenForm`, the
+  field `View` of `Gap` and its doc comment, and the view gaps of each slice after its other gaps in `Gaps`
 - `internal/specs/view_automation_gaps.go` — new; the view gaps of a slice that holds no spec, and the boundary of a
   view
 - `internal/specs/gaps_test.go` — a group "views" in `TestGaps`, the filter of the rejection leaves, and `recordsOf`
@@ -260,8 +282,9 @@ invariant gets the schema and the user turn that it gets today.
 **Affected Files/Modules:**
 - `internal/ai/suggest/slice_gaps.go` — `commands` holds only the gaps with a command; the views of the view gaps
 - `internal/ai/suggest/schema.go` — a `when` that a spec can leave out, and the view outcome
-- `internal/ai/suggest/answer.go` — a `when` that an answer can leave out, the view outcome, the `when` and the
-  `then` of a spec by the kind of its gap, and the refusal of a gap with no finding that the answer gives no spec
+- `internal/ai/suggest/answer.go` — a `when` that an answer can leave out, the field `View` of `answerThen` and its
+  case in `answerSpec.thenFor`, the `when` of a spec by the kind of its gap, and the refusal of a gap with no finding
+  that the answer gives no spec
 - `internal/ai/suggest/prompt.go` — the line of a view gap in the user turn
 - `internal/ai/suggest/suggest_test.go` — leaves in the groups "result", "unusable answer", "checked answer",
   "schema" and "prompt"
@@ -333,7 +356,8 @@ automations to each model of the repository.
   schedule, and it fails when the folder of examples yields no model.
 
 **Affected Files/Modules:**
-- `internal/specs/gaps.go` — the kind `AutomationWithoutSpec`, and the fields `Automation` and `OnEvent` of `Gap`
+- `internal/specs/gaps.go` — the kind `AutomationWithoutSpec`, the form `CommandForm` and its case in
+  `Kind.ThenForm`, and the fields `Automation` and `OnEvent` of `Gap`
 - `internal/specs/view_automation_gaps.go` — the automation gaps of a slice that holds no spec
 - `internal/specs/gaps_test.go` — a group "automations" in `TestGaps`, and a leaf for the models of the repository
 
@@ -400,7 +424,8 @@ the declaration of an on event from another slice.
 - `internal/ai/suggest/slice_gaps.go` — the on events of the automation gaps, and the commands that their automations
   issue
 - `internal/ai/suggest/schema.go` — the on events in `when`, and the command outcome
-- `internal/ai/suggest/answer.go` — the `when` and the `then` of the spec of an automation gap
+- `internal/ai/suggest/answer.go` — the `when` of the spec of an automation gap, and the field `Command` of
+  `answerThen` and its case in `answerSpec.thenFor`
 - `internal/ai/suggest/prompt.go` — the line of an automation gap, and the declaration of an on event from another
   slice
 - `internal/ai/suggest/suggest_test.go` — leaves for automation gaps in the groups of Task 2
@@ -487,6 +512,11 @@ names the gap of each view and of each automation of a slice that holds no spec,
 and that no lint rule reports them, so an answer that gives one of them no spec is a failed attempt. The paragraph
 of `emod ai specs` in "Data that leaves your machine" stays true against the request that the command builds.
 
+Main already holds the two lines, the usage, the rows of the README and the AI page, the heading `## Suggest specs`
+and the row of exit code 0, with their leaves; the first, third and fourth criteria below stay as guards that this
+task keeps green. The work of this task is the paragraph on the gaps of views and automations, its docs leaf, the
+paragraph on the data that leaves the machine, and the leaf of a view slice end to end.
+
 **Acceptance Criteria:**
 - [ ] A model with no gap prints `No slice of <path> has a gap, so emod makes no model call.` and `--slice` with
   slices with no gap prints `No slice that --slice names has a gap, so emod makes no model call.`; both exit with
@@ -507,13 +537,12 @@ of `emod ai specs` in "Data that leaves your machine" stays true against the req
   once.
 
 **Affected Files/Modules:**
-- `internal/cli/ai_specs.go` — the two lines of a run with no gap
-- `internal/cli/app.go` — the usage of `specs`
-- `internal/cli/ai_specs_test.go` — the leaves of the two lines, the help leaf, the docs leaves, and a leaf of a view
-  slice end to end
-- `README.md` — the row of `emod ai specs`
-- `site/content/docs/ai.md` — the row of `emod ai specs`, the section `## Suggest specs`, and the paragraph of
-  `emod ai specs` in "Data that leaves your machine"
+- `internal/cli/ai_specs_test.go` — the docs leaf of the paragraph on the gaps of views and automations, the guard
+  leaf of the data paragraph, and a leaf of a view slice end to end
+- `site/content/docs/ai.md` — the section `## Suggest specs` and the paragraph of `emod ai specs` in "Data that
+  leaves your machine"
+- `internal/cli/ai_specs.go`, `internal/cli/app.go` and `README.md` change only if a criterion above is not true on
+  main
 
 **Patterns to Follow:**
 - `internal/cli/ai_specs.go:58-65`

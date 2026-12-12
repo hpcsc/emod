@@ -13,13 +13,14 @@ types:
       - Command, Invariants and Findings are empty for a view gap and an automation gap; each reader of Gap.Command skips a gap with no command
       - the Boundary of a view gap is the events that View subscribes to, in the order of subscribes, each once; of an automation gap, the events that the view it reads subscribes to, and none when it reads no view; for a slice in an aggregate, only the events that the aggregate declares; for a slice on a context, each event resolved in the context of the slice first, else in the first context of the model that declares it
       - OnEvent, and the view that an automation reads, resolve as a subscribed event does
-    fields: [Kind, SliceRef, Command, Invariants, Boundary, Findings, View, Automation, OnEvent]
+    fields: [SliceRef, Kind, Command, Invariants, Boundary, Findings, Event, OutcomeEvents, View, Automation, OnEvent]
   - name: Kind
     package: internal/specs   # gaps.go
     change: changed
     does: names what a gap lacks, as a string that a JSON answer can print
     owns:
       - ViewWithoutSpec ("view-without-spec") and AutomationWithoutSpec ("automation-without-spec") name a gap that no lint rule reports, after the element whose spec the slice lacks
+      - ThenForm answers ViewForm for ViewWithoutSpec and CommandForm for AutomationWithoutSpec, beside RejectedForm and EventsForm
   - name: answerSpec
     package: internal/ai/suggest   # answer.go
     change: changed
@@ -27,13 +28,13 @@ types:
     owns:
       - When is absent for a spec that the answer gives no when
     fields: [GapNumber, Name, Given, When, Then]
-  - name: answerOutcome
+  - name: answerThen
     package: internal/ai/suggest   # answer.go
     change: changed
     does: holds the then of a spec of the answer, one outcome of the gap of the spec
     owns:
-      - Rejected names an invariant, View a view and Command the command that an automation issues; the render reads the one that the kind of the gap of the spec states
-    fields: [Rejected, View, Command]
+      - Rejected names an invariant, Events a list of events, View a view and Command the command that an automation issues; the render reads the one that the form of the kind of the gap of the spec states
+    fields: [Rejected, Events, View, Command]
   - name: sliceGaps
     package: internal/ai/suggest   # slice_gaps.go
     change: changed
@@ -41,7 +42,7 @@ types:
     owns:
       - commands holds the command of each gap that has one, and no entry for a view gap or an automation gap
       - closed does not change; a gap with no finding counts as closed for each answer that the render accepts, because the render refuses an answer that gives such a gap no spec
-    methods: [commands, views, onEvents, closed]
+    methods: [asksFor, commands, views, onEvents, closed]
 functions:
   - specs.Gaps(model *ast.Model) []specs.Gap   # internal/specs/gaps.go; changed; after every other gap of a slice that holds no spec, a view gap for each of its views and then an automation gap for each of its automations, in declaration order
   - viewGaps(model *ast.Model, ref ast.SliceRef) []specs.Gap   # internal/specs/view_automation_gaps.go; new; private; none for a slice that holds a spec
