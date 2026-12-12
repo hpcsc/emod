@@ -2585,3 +2585,24 @@ in this repo; append only learnings that generalise beyond the task that surface
 - Observed: task 1 — us-003-outcome-specs
 - Learning: The story of us-003-outcome-specs asked for a gap for each finding of spec/outcome-without-spec, and the breakdown resolved the command and the event of each entry in the context of the slice, as rejection gaps do. The audit raised a model that validates, with findings for entries that only another context declares, and no gap for them. The run declined it and stated the limit in the AI guide. A breakdown that narrows 'each finding' this way must say so in the criterion and in the docs from the start.
 - Apply when: decomposing a story whose criterion says that each finding of a lint rule gets a gap, a suggestion or a row, when the item resolves the names of the finding in one context
+
+## A save does not parse again, so after a Save As the nodes and the rows of the parse keep the old file name
+- Type: constraint
+- Recorded: 2026-12-12
+- Observed: task 4,5 — us-008-review-findings
+- Learning: viewer.js writeModel moves store.currentFile on a save and emits model:saved, but sends no parse, so store.nodes keep position.filename and the diagnostics of the parse keep the file name of the last parse until the next change of the text. In us-008-review-findings a rename of the AI rows to the new file on a Save As made handleDiagnosticClick find no node, and three audit rounds raised the same cause on three paths; the fix matches an added diagnostic to its node by the line alone and leaves the rows on the name of the last parse.
+- Apply when: building anything in internal/frontend that puts a file name on an entry and later matches it against store.nodes (added diagnostics, marks on nodes, a selection by place), or that renames something on model:saved; also when decomposing finding-marks or another surface that follows a Save As
+
+## Every AIService request reader that takes a source refuses an empty one
+- Type: convention
+- Recorded: 2026-12-12
+- Observed: task 2 — us-008-review-findings
+- Learning: editRequestIn, askRequestIn, reviewRequestIn and moveRequestIn answer the error envelope for a source that strings.TrimSpace makes empty, because oracle.Parse gives a blank source no diagnostic and an empty model would otherwise answer as if every element were gone. The first build of MoveFindings accepted it, so a select-all and delete in the source panel dropped every finding; audit round 1 raised it.
+- Apply when: adding a method to desktop.AIService whose request carries the text of the source panel, or writing the criteria of such a method in a breakdown
+
+## A clerk audit run --dry-run with placeholder --brief and --request gives them to the real round that follows
+- Type: constraint
+- Recorded: 2026-12-12
+- Observed: us-008-review-findings
+- Learning: In us-008-review-findings a dry run with --brief x --request y before the final pass printed 'no agent was spawned; record a phase to advance', and the lenses of the real run that followed reported that the brief and the request were the placeholders x and y, so no lens judged the branch against the request. The reports and audit.json do not keep the brief, so the only sign is a coverage gap.
+- Apply when: checking with --dry-run whether clerk audit run will start a round or a final pass; pass the real --brief and --request to the dry run too
