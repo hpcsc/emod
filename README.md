@@ -103,7 +103,7 @@ emod diagram reservation.emod --format svg     # write reservation.svg
 | `emod mcp` | Starts an MCP server for agents such as Claude Code |
 | `emod lsp` | Starts the language server for editors |
 | `emod ai` | Checks the setup of the optional AI features |
-| `emod ai specs` | Asks the model for the rejection specs that the slices of a model lack, and prints them as a diff. It never changes the file |
+| `emod ai specs` | Asks the model for the specs that the slices of a model lack, and prints them as a diff. It never changes the file |
 | `emod update` | Installs the latest release |
 
 `emod <command> --help` shows the options of a command.

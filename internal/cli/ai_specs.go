@@ -57,9 +57,9 @@ func RunAISpecs(ctx context.Context, path string, slices []string, attempts int,
 
 	if len(result.Slices) == 0 {
 		if len(slices) == 0 {
-			fmt.Printf("No slice of %s has a rejection gap, so emod makes no model call.\n", path)
+			fmt.Printf("No slice of %s has a gap, so emod makes no model call.\n", path)
 		} else {
-			fmt.Println("No slice that --slice names has a rejection gap, so emod makes no model call.")
+			fmt.Println("No slice that --slice names has a gap, so emod makes no model call.")
 		}
 		return nil
 	}

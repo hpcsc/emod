@@ -16,7 +16,7 @@ These commands use AI:
 | --- | --- |
 | `emod ai status` | Shows the AI settings and the source of the API key, but not the key. It calls no model. |
 | `emod ai` | Checks the setup with one round of model calls: the model writes a small model, and the check of emod repairs it. |
-| `emod ai specs` | Asks the model for the rejection specs that the slices of a model lack, and prints them as a diff. It never changes the file. |
+| `emod ai specs` | Asks the model for the specs that the slices of a model lack, and prints them as a diff. It never changes the file. |
 
 ## Choose a provider
 
@@ -211,10 +211,10 @@ Tokens: 2860 input, 730 output
 | 0 | An answer passes the check, or AI is not configured. With no configuration, `emod ai` prints the setup steps. |
 | 1 | No answer passes the check after 3 attempts, a setting is not valid, or a model call fails |
 
-## Suggest rejection specs
+## Suggest specs
 
-`emod ai specs <file>` finds the rejection specs that each slice of a model lacks, and asks the model to
-write them. A slice has a gap when the lint reports one of these findings for it:
+`emod ai specs <file>` finds the specs that each slice of a model lacks, and asks the model to write them.
+A slice has a gap when the lint reports one of these findings for it:
 
 - `flow/rejection-without-spec`: the flow of the slice says that an invariant rejects a command, and no spec
   of the slice shows that rejection.
@@ -223,6 +223,15 @@ write them. A slice has a gap when the lint reports one of these findings for it
 - `spec/no-rejection-path`: specs exercise a command of the slice, and none of them states a rejection.
   A scope that declares no invariant gets no gap for this finding, because no rejection spec can name an
   invariant there.
+- `spec/outcome-without-spec`: a spec of the slice names a command in its `when`, and no spec of the slice
+  states an event that a `command -> event:` entry of the slice gives that command. This is an outcome gap:
+  its spec names the command in `when`, and its `then` is a list of events that holds the event. The list
+  names only the outcome events of the gap, the events of the `command -> event:` entries of that command in
+  the slice.
+
+A `command -> rejected:` or `command -> event:` entry gets no gap when the context of its slice does not
+declare its command or its event, or when the scope of the slice does not declare its invariant. A
+declaration in another context does not count, because a name is unique only inside one context.
 
 emod sends one call for each slice with a gap. It checks the file with the specs of the answer added, as
 the check of emod checks each answer. A suggestion counts only when it closes each gap of its slice and
@@ -240,7 +249,7 @@ The command also takes the `--ai-*` flags of `emod ai`. These cases stop the com
 - A file that does not exist or does not parse stops the command with the error or the diagnostics of the
   parse.
 - A `--slice` that names no slice of the model stops the command, and the error names the slice.
-- A model with no rejection gap gets no call. The command says so in one line.
+- A model with no gap gets no call. The command says so in one line.
 
 While the calls run, the command prints a line for each slice with its gaps, and a line for each attempt:
 the gaps that the attempt closes and the diagnostics that it adds, or the reason why emod cannot use the
@@ -248,10 +257,10 @@ answer. Then it prints the diff of the specs of each slice that converges, the n
 the tokens of the calls. For example:
 
 ```text
-slice "Borrow a Copy": 2 gaps
-  attempt 1: closes 2 gaps, adds no diagnostic
+slice "Borrow a Copy": 3 gaps
+  attempt 1: closes 3 gaps, adds no diagnostic
 
-@@ -47,6 +47,18 @@
+@@ -47,6 +47,24 @@
          when = BorrowCopy({ memberId = "M-1042", copyId = "C-93204", dueOn = "2026-12-04" })
          then = [CopyBorrowed({ memberId = "M-1042", copyId = "C-93204", dueOn = "2026-12-04" })]
        }
@@ -267,11 +276,17 @@ slice "Borrow a Copy": 2 gaps
 +        when  = BorrowCopy({ memberId = "M-1042", copyId = "C-10006", dueOn = "2026-12-04" })
 +        then  = rejected(FiveLoansPerMember)
 +      }
++
++      spec "collects a copy the member reserved" {
++        given = [CopyReserved({ reservationId = "6f1c2a8e-4b7d-4e0a-9c3f-2d5b8a1e7f40", memberId = "M-1042", copyId = "C-93204" })]
++        when  = BorrowCopy({ memberId = "M-1042", copyId = "C-93204", dueOn = "2026-12-04" })
++        then  = [CopyBorrowed({ memberId = "M-1042", copyId = "C-93204", dueOn = "2026-12-04" }), ReservationCollected({ reservationId = "6f1c2a8e-4b7d-4e0a-9c3f-2d5b8a1e7f40", memberId = "M-1042", copyId = "C-93204" })]
++      }
      }
 
      slice "Reserve a Copy" {
 
-2 suggestions.
+3 suggestions.
 Tokens: 3120 input, 840 output
 ```
 
@@ -287,7 +302,7 @@ does not print that file, so a line number can point at other text in your file 
 
 | Exit code | When |
 | --- | --- |
-| 0 | Each slice with a gap converges, the model has no rejection gap, or AI is not configured |
+| 0 | Each slice with a gap converges, the model has no gap, or AI is not configured |
 | 1 | A slice does not converge, the file does not exist or does not parse, a `--slice` names no slice of the model, `--attempts` is below 1, a setting is not valid, or a model call fails |
 
 ## Set up AI in the desktop app
@@ -558,12 +573,13 @@ the host that the header of the AI panel names. It sends them with the API key f
 with the API key for that host. A request holds the names of the context and the aggregate of the slice,
 and the source of the slice as the file writes it: its description, its comments and the specs that the
 slice already has. It also holds its gaps, with the lint findings that each gap closes and the path of the
-file in each finding, each invariant in scope with its statement, and the boundary of each gap. From the
-other slices, it holds the whole declaration of each event and command that the slice can name, as the
-file writes it: its description, the comments inside it, its declared fields, and the tags of each event
-in a DCB context. The schema of the answer names these events and commands, their fields and the
-invariants in scope. When an attempt fails, the request of the next attempt also holds each earlier answer
-and its diagnostics. A request holds no other slice and no spec of another slice.
+file in each finding, each invariant in scope with its statement, the boundary of each gap, and the event
+and the outcome events of each outcome gap. From the other slices, it holds the whole declaration of each
+event and command that the slice can name, as the file writes it: its description, the comments inside it,
+its declared fields, and the tags of each event in a DCB context. The schema of the answer names these
+events and commands, their fields and the invariants in scope. When an attempt fails, the request of the
+next attempt also holds each earlier answer and its diagnostics. A request holds no other slice and no spec
+of another slice.
 
 ## Tested and compatible models
 

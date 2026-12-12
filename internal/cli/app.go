@@ -386,7 +386,7 @@ func NewApp() *urfave.Command {
 					},
 					{
 						Name:                      "specs",
-						Usage:                     "Suggest the rejection specs that each slice lacks and print them as a diff; the file does not change",
+						Usage:                     "Suggest the specs that each slice lacks and print them as a diff; the file does not change",
 						ArgsUsage:                 "<file>",
 						DisableSliceFlagSeparator: true,
 						Flags: []urfave.Flag{

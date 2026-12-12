@@ -350,17 +350,17 @@ example with 3 gaps and 3 specs, and its exit code 0 row says "the model has no 
 changes only where they send something that it does not name.
 
 **Acceptance Criteria:**
-- [ ] The two lines of a run with no gap are exactly the two texts above; the leaves that pin them read the new
+- [x] The two lines of a run with no gap are exactly the two texts above; the leaves that pin them read the new
   texts.
-- [ ] `emod ai specs --help` shows the usage above.
-- [ ] The README row and the row of the command table of the AI guide describe `emod ai specs` with no word
+- [x] `emod ai specs --help` shows the usage above.
+- [x] The README row and the row of the command table of the AI guide describe `emod ai specs` with no word
   "rejection".
-- [ ] The docs leaves of `TestAISpecs` read the section `## Suggest specs`, which names the flags, says that the
+- [x] The docs leaves of `TestAISpecs` read the section `## Suggest specs`, which names the flags, says that the
   command never changes the file, names `spec/outcome-without-spec` once in its list of findings, and has the
   exit code rows; the exit code 0 row says that the model has no gap.
-- [ ] The example of the section shows `slice "Borrow a Copy": 3 gaps`, `attempt 1: closes 3 gaps, adds no diagnostic`,
+- [x] The example of the section shows `slice "Borrow a Copy": 3 gaps`, `attempt 1: closes 3 gaps, adds no diagnostic`,
   the three specs and `3 suggestions.`, as the leaf of the worked example through the stand-in gateway prints them.
-- [ ] Each item that `userTurn`, `systemPrompt` and `schemaOf` copy from the file is named once in the data
+- [x] Each item that `userTurn`, `systemPrompt` and `schemaOf` copy from the file is named once in the data
   paragraph, and the leaf of that paragraph passes.
 
 **Affected Files/Modules:**
