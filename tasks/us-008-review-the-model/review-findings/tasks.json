@@ -53,7 +53,7 @@
     },
     {
       "n": 3,
-      "done": false,
+      "done": true,
       "title": "Show the findings of a review in the diagnostics panel with the AI label and the confidence",
       "language": "JavaScript",
       "testable": true,

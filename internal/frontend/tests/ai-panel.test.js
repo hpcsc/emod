@@ -45,6 +45,7 @@ function hotelStore() {
     interaction: { selectedNodeId: null },
     nodeById: new Map(),
     addedItemsForContexts: [],
+    addedDiagnostics: [],
   };
 }
 
@@ -1034,6 +1035,98 @@ describe('the AI panel', () => {
       await flush();
 
       expect({ openBefore: openBefore, open: isOpen(), reviews: service.reviews, asks: service.asks.length }).toEqual({ openBefore: false, open: true, reviews: [], asks: 1 });
+    });
+  });
+
+  describe('the findings of a review', () => {
+    function storeWithDiagnosticsPanel() {
+      document.body.insertAdjacentHTML('beforeend',
+        '<div id="diagnostics-badge" style="display:none"></div><div id="diagnostics-panel" class="hidden"><div id="diagnostics-list"></div></div>');
+      const store = hotelStore();
+      store.dom.diagnosticsBadge = document.getElementById('diagnostics-badge');
+      store.dom.diagnosticsPanel = document.getElementById('diagnostics-panel');
+      store.dom.diagnosticsList = document.getElementById('diagnostics-list');
+
+      return store;
+    }
+
+    function diagnosticsRows(store) {
+      return [...store.dom.diagnosticsList.querySelectorAll('.diag-item')].map((row) => row.textContent);
+    }
+
+    function openPanelOn(store, service) {
+      AIPanel.mount(store, service);
+      AIPanel.showStatus(configuredStatus());
+      AIPanel.toggle();
+    }
+
+    function otherReviewReport() {
+      const report = reviewReport();
+      report.findings[0].message = 'model "Hotel" names no room';
+
+      return report;
+    }
+
+    it('shows the findings of a review that answers in the diagnostics panel, with the label AI and the confidence', async () => {
+      const store = storeWithDiagnosticsPanel();
+      openPanelOn(store, recordingService(proposalAnswer()));
+
+      clickReview();
+      await flush();
+
+      const rows = diagnosticsRows(store);
+      expect(rows).toHaveLength(1);
+      ['AI', '[ai/missing-slice]', 'model "Hotel" has no context', 'confidence 0.82'].forEach((part) => expect(rows[0]).toContain(part));
+    });
+
+    it('a review that answers an error shows the error in the chat and leaves the findings of the last review as they are', async () => {
+      const store = storeWithDiagnosticsPanel();
+      const service = recordingService(proposalAnswer());
+      openPanelOn(store, service);
+      clickReview();
+      await flush();
+      const rowsBefore = diagnosticsRows(store);
+
+      service.reviewAnswer = { error: 'the provider is unavailable' };
+      clickReview();
+      await flush();
+
+      expect({ rowsBefore: rowsBefore.length, rows: diagnosticsRows(store), chat: chatLines() }).toEqual({
+        rowsBefore: 1,
+        rows: rowsBefore,
+        chat: ['the provider is unavailable'],
+      });
+    });
+
+    it.each([
+      ['a review that is stopped', async (service) => {
+        let release;
+        service.reviewAnswer = new Promise((resolve) => { release = resolve; });
+        clickReview();
+        await flush();
+        clickCancel();
+        await flush();
+        release(otherReviewReport());
+        await flush();
+      }],
+      ['a review that is refused because AI is not configured', async (service) => {
+        service.statusAnswer = notConfiguredStatus();
+        service.reviewAnswer = otherReviewReport();
+        clickReview();
+        await flush();
+      }],
+    ])('%s leaves the findings of the last review as they are', async (_, reviewAgain) => {
+      const store = storeWithDiagnosticsPanel();
+      const service = recordingService(proposalAnswer());
+      openPanelOn(store, service);
+      clickReview();
+      await flush();
+      const rowsBefore = diagnosticsRows(store);
+
+      await reviewAgain(service);
+
+      expect(rowsBefore).toHaveLength(1);
+      expect(diagnosticsRows(store)).toEqual(rowsBefore);
     });
   });
 

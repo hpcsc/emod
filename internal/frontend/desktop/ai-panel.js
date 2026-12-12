@@ -1,4 +1,5 @@
 import { AIChat } from './ai-chat.js';
+import { AIFindings } from './ai-findings.js';
 import { CtxActions } from '../static/ctx-actions.js';
 
 const STYLE = `
@@ -83,6 +84,7 @@ function mount(store, service) {
   panel.appendChild(header);
   const whereModelSourceGoes = element('p', { className: 'ai-panel-model-source' });
   panel.appendChild(whereModelSourceGoes);
+  const findings = AIFindings.mount(store);
   const chat = AIChat.mount(panel, store, function(request, signal) {
     return callAfterStatus(service, signal, 'AI is not configured, so the instruction was not sent.', function() {
       return service.edit(request, signal);
@@ -92,8 +94,16 @@ function mount(store, service) {
       return service.ask(request, signal);
     });
   }, function(request, signal) {
+    const reviewed = { source: request.source, file: store.currentFile };
+
     return callAfterStatus(service, signal, 'AI is not configured, so the review was not started.', function() {
-      return service.review(request, signal);
+      return service.review(request, signal).then(function(reviewReport) {
+        if (!reviewReport.error && !signal.aborted) {
+          findings.show(reviewReport, reviewed);
+        }
+
+        return reviewReport;
+      });
     });
   });
   row.appendChild(panel);

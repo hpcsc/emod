@@ -97,6 +97,7 @@ function hotelStore() {
     interaction: { selectedNodeId: null },
     nodeById: new Map(),
     addedItemsForContexts: [],
+    addedDiagnostics: [],
   };
 }
 
@@ -2291,6 +2292,23 @@ describe('Review Model', () => {
         calls: ['Review'],
         runtime: [],
       });
+    });
+
+    it('shows the findings of the review in the diagnostics panel of the page, with the label AI and the confidence', async () => {
+      const store = hotelStore();
+      await mountOpenPage(store);
+      document.body.insertAdjacentHTML('beforeend',
+        '<div id="diagnostics-badge" style="display:none"></div><div id="diagnostics-panel" class="hidden"><div id="diagnostics-list"></div></div>');
+      store.dom.diagnosticsBadge = document.getElementById('diagnostics-badge');
+      store.dom.diagnosticsPanel = document.getElementById('diagnostics-panel');
+      store.dom.diagnosticsList = document.getElementById('diagnostics-list');
+
+      clickInPanel('Review');
+      await flush();
+
+      const rows = [...store.dom.diagnosticsList.querySelectorAll('.diag-item')].map((row) => row.textContent);
+      expect({ rows: rows.length, panelOpen: !store.dom.diagnosticsPanel.classList.contains('hidden') }).toEqual({ rows: 1, panelOpen: true });
+      ['info', 'hotel.emod:3:7', 'AI', '[ai/missing-slice]', 'model "Hotel" has no context', 'confidence 0.82'].forEach((part) => expect(rows[0]).toContain(part));
     });
 
     it('adds the tokens of the review report to the session, and ends the statement about the host', async () => {

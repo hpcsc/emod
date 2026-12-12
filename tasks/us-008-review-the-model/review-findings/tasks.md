@@ -196,18 +196,18 @@ diagnostics panel as added diagnostics with the label `AI` and the confidence. `
 each review that answers.
 
 **Acceptance Criteria:**
-- [ ] A review that answers two findings, at the confidences 0.9 and 0.856, shows two added diagnostics with the label
+- [x] A review that answers two findings, at the confidences 0.9 and 0.856, shows two added diagnostics with the label
   `AI` and the details `confidence 0.90` and `confidence 0.86`, with the severity, the location, the rule and the
   message of each finding.
-- [ ] A review that answers opens a diagnostics panel that the user closed.
-- [ ] A second review replaces the findings of the first; a review with no findings clears them.
-- [ ] A review that answers an error, a review that is stopped, and a review that is refused for AI not configured
+- [x] A review that answers opens a diagnostics panel that the user closed.
+- [x] A second review replaces the findings of the first; a review with no findings clears them.
+- [x] A review that answers an error, a review that is stopped, and a review that is refused for AI not configured
   leave the findings as they are.
 - [ ] `AIFindings` remembers the text and the file that each review was sent for.
-- [ ] `build:desktop` copies `ai-findings.js`, and `TestFrontendAssembly` passes.
-- [ ] `TestServiceWireKeys` requires each field that `ai-findings.js` reads off a finding to be a key that `finding`
+- [x] `build:desktop` copies `ai-findings.js`, and `TestFrontendAssembly` passes.
+- [x] `TestServiceWireKeys` requires each field that `ai-findings.js` reads off a finding to be a key that `finding`
   writes.
-- [ ] The hand-built stores of `ai-panel.test.js` and `platform.desktop.test.js` carry `addedDiagnostics`, and both
+- [x] The hand-built stores of `ai-panel.test.js` and `platform.desktop.test.js` carry `addedDiagnostics`, and both
   suites pass.
 
 **Affected Files/Modules:**
