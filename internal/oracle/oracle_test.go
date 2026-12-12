@@ -185,12 +185,13 @@ func TestCheck(t *testing.T) {
 		})
 	})
 
-	t.Run("rejection specs that a slice lacks", func(t *testing.T) {
-		t.Run("names the two rejection entries and the command of the slice that lacks their specs", func(t *testing.T) {
+	t.Run("specs that a slice lacks", func(t *testing.T) {
+		t.Run("names the two rejection entries, the outcome and the command of the slice that lacks their specs", func(t *testing.T) {
 			diagnostics := oracle.Check(test.SpecGapLibraryLending, "spec-gaps.emod")
 
 			require.Equal(t, []string{
 				`spec-gaps.emod:15: [spec/no-rejection-path] command "BorrowCopy" is exercised by specs but none states a rejection`,
+				`spec-gaps.emod:41: [spec/outcome-without-spec] command "BorrowCopy" can produce event "ReservationCollected", but no spec on this slice states that outcome`,
 				`spec-gaps.emod:42: [flow/rejection-without-spec] command "BorrowCopy" can be rejected by invariant "OneLoanPerCopy", but no spec on this slice exercises that rejection`,
 				`spec-gaps.emod:43: [flow/rejection-without-spec] command "BorrowCopy" can be rejected by invariant "FiveLoansPerMember", but no spec on this slice exercises that rejection`,
 			}, reportedLines(diagnostics))

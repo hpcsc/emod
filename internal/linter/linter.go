@@ -209,6 +209,11 @@ func checkSlice(model *ast.Model, slice *ast.Slice, aggregateName string, flowCo
 			diags = append(diags, d)
 		}
 	}
+	for _, flow := range slice.Flows {
+		if d := OutcomeWithoutSpec(slice, flow); d != nil {
+			diags = append(diags, d)
+		}
+	}
 	for _, view := range slice.Views {
 		if d := checkViewNaming(view); d != nil {
 			diags = append(diags, d)
@@ -252,6 +257,47 @@ func exercisesRejection(slice *ast.Slice, rejection *ast.Rejection) bool {
 		}
 		if rejected, isRejection := spec.Then.(*ast.ThenRejected); isRejection &&
 			rejected.InvariantName == rejection.InvariantName {
+			return true
+		}
+	}
+
+	return false
+}
+
+// OutcomeWithoutSpec answers the finding of spec/outcome-without-spec for one
+// event entry of slice, or nil when no spec of that slice exercises the command
+// of the entry, or when one that does lists the event in its then.
+func OutcomeWithoutSpec(slice *ast.Slice, flow *ast.Flow) *diagnostic.Entry {
+	if flow.CommandName == "" || flow.EventName == "" {
+		return nil
+	}
+
+	exercised := false
+	for _, spec := range slice.Specs {
+		if spec.When == nil || spec.When.Name != flow.CommandName {
+			continue
+		}
+		exercised = true
+		if statesEvent(spec, flow.EventName) {
+			return nil
+		}
+	}
+	if !exercised {
+		return nil
+	}
+
+	return info(flow.EventPos, "spec/outcome-without-spec",
+		fmt.Sprintf("command %q can produce event %q, but no spec on this slice states that outcome",
+			flow.CommandName, flow.EventName))
+}
+
+func statesEvent(spec *ast.Spec, event string) bool {
+	events, isEvents := spec.Then.(*ast.ThenEvents)
+	if !isEvents {
+		return false
+	}
+	for _, element := range events.Events {
+		if element.Name == event {
 			return true
 		}
 	}

@@ -34,7 +34,7 @@
     },
     {
       "n": 2,
-      "done": false,
+      "done": true,
       "title": "Report each event entry whose command a spec of its slice exercises and whose event no `then` of those specs names",
       "language": "Go",
       "testable": true,

@@ -1192,6 +1192,113 @@ context "Lending" {
 
 	})
 
+	t.Run("spec/outcome-without-spec", func(t *testing.T) {
+		// Written to fire spec/outcome-without-spec and nothing else. The one
+		// invariant has a rejection entry and a rejection spec, so
+		// flow/rejection-without-spec, spec/no-rejection-path and
+		// spec/invariant-never-exercised stay quiet; a spec exercises the one
+		// command, so spec/command-without-spec does too; and each event has a
+		// flow and fields beyond its identifier. What is missing is the one
+		// thing under test: no spec of BorrowCopy names ReservationCollected.
+		const outcomeWithoutSpecEmod = `emod = 1
+
+model "Library Lending" {
+}
+
+context "Lending" {
+  aggregate "Loan" {
+    invariants {
+      OneCopyPerLoan = "A copy is on at most one loan at a time"
+    }
+
+    slice "Borrow Copy" {
+      command "BorrowCopy" {
+        fields {
+          memberId = required(string)
+          copyId   = required(string)
+        }
+      }
+
+      event "CopyBorrowed" {
+        fields {
+          loanId   = required(string)
+          memberId = required(string)
+          copyId   = required(string)
+        }
+      }
+
+      event "ReservationCollected" {
+        fields {
+          reservationId = required(string)
+          memberId      = required(string)
+          copyId        = required(string)
+        }
+      }
+
+      flow = <<-FLOW
+        command -> event:    BorrowCopy -> CopyBorrowed
+        command -> event:    BorrowCopy -> ReservationCollected
+        command -> rejected: BorrowCopy -> OneCopyPerLoan
+      FLOW
+
+      spec "lends a copy that is on no loan" {
+        when = BorrowCopy
+        then = [CopyBorrowed]
+      }
+
+      spec "refuses a copy on loan" {
+        given = [CopyBorrowed]
+        when  = BorrowCopy
+        then  = rejected(OneCopyPerLoan)
+      }
+    }
+  }
+}
+`
+		const finding = `:38: [spec/outcome-without-spec] command "BorrowCopy" can produce event "ReservationCollected", but no spec on this slice states that outcome`
+
+		t.Run("text output prints the one finding at the line of the event entry and exits 1", func(t *testing.T) {
+			path := writeTemp(t, "outcome-without-spec.emod", outcomeWithoutSpecEmod)
+
+			err := cli.RunLint(path, "text")
+
+			var lintErr *cli.LintError
+			require.True(t, errors.As(err, &lintErr))
+			require.Equal(t, 1, lintErr.ExitCode)
+			require.Equal(t, path+finding, err.Error())
+		})
+
+		t.Run("json output gives one record at info severity, with the rule, the file and the line, and exits 1", func(t *testing.T) {
+			path := writeTemp(t, "outcome-without-spec.emod", outcomeWithoutSpecEmod)
+
+			var err error
+			output := captureStdout(t, func() {
+				err = cli.RunLint(path, "json")
+			})
+
+			var lintErr *cli.LintError
+			require.True(t, errors.As(err, &lintErr))
+			require.Equal(t, 1, lintErr.ExitCode)
+
+			var entries []map[string]interface{}
+			require.NoError(t, json.Unmarshal([]byte(output), &entries))
+			require.Len(t, entries, 1)
+			require.Equal(t, "info", entries[0]["severity"])
+			require.Equal(t, "spec/outcome-without-spec", entries[0]["rule"])
+			require.Equal(t, path, entries[0]["file"])
+			require.Equal(t, float64(38), entries[0]["line"])
+		})
+
+		t.Run("validate fails with the same line", func(t *testing.T) {
+			path := writeTemp(t, "outcome-without-spec.emod", outcomeWithoutSpecEmod)
+
+			err := cli.RunValidate(path, "text")
+
+			require.Error(t, err)
+			require.Equal(t, path+finding, err.Error())
+		})
+	})
+
 	t.Run("json format on clean file outputs empty array", func(t *testing.T) {
 		path := writeTemp(t, "clean.emod", validEmod)
 
@@ -1972,6 +2079,21 @@ func TestLintExplain(t *testing.T) {
 		require.Contains(t, output, "happy-path")
 	})
 
+	t.Run("outcome rule says when it reports, what stops it, and that a spec of another slice does not count", func(t *testing.T) {
+		output := captureStdout(t, func() {
+			require.NoError(t, cli.RunLintExplain("spec/outcome-without-spec"))
+		})
+
+		for _, phrase := range []string{
+			`"command -> event:"`,
+			`a spec on the same slice names the command in its "when"`,
+			`whose "when" names the command and whose "then" list names the event`,
+			`a spec in another slice does not count`,
+		} {
+			require.Contains(t, output, phrase)
+		}
+	})
+
 	t.Run("validator-emitted orphan rules print descriptions and return no error", func(t *testing.T) {
 		for _, rule := range []string{"orphan-command", "orphan-event"} {
 			output := captureStdout(t, func() {
@@ -2042,6 +2164,7 @@ func TestLintExplain(t *testing.T) {
 			"dcb/orphan-tag-key",
 			"automation/missing-todo-list",
 			"flow/rejection-without-spec",
+			"spec/outcome-without-spec",
 			"spec/command-without-spec",
 			"spec/no-rejection-path",
 			"spec/invariant-never-exercised",

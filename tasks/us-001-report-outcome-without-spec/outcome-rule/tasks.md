@@ -208,36 +208,36 @@ outcome`. `ruleDescriptions` describes the rule, so `emod lint --explain spec/ou
 `emod_explain_rule` and the `emod://rules` resource print it.
 
 **Acceptance Criteria:**
-- [ ] For `test.SpecGapLibraryLending`, `oracle.Check` reports exactly four lines, compared whole: the three of the
+- [x] For `test.SpecGapLibraryLending`, `oracle.Check` reports exactly four lines, compared whole: the three of the
   worked example and `spec-gaps.emod:41: [spec/outcome-without-spec] command "BorrowCopy" can produce event
   "ReservationCollected", but no spec on this slice states that outcome`. No line names `CopyBorrowed`.
-- [ ] The rule reports an event entry only when a spec of the same slice names its command in `when`, whatever the
+- [x] The rule reports an event entry only when a spec of the same slice names its command in `when`, whatever the
   `then` of that spec is; a slice whose only spec of the command is a rejection spec reports each event entry of the
   command. A command that no spec of the slice exercises gets no finding of this rule: in a model with a spec
   elsewhere it gets only the finding of `spec/command-without-spec`, and a model with no spec gets no finding of
   this rule.
-- [ ] A spec of the slice whose `when` names the command stops the finding when its `then` list names the event
+- [x] A spec of the slice whose `when` names the command stops the finding when its `then` list names the event
   alone, with other events, or with a payload. A spec of another slice, a spec of another command whose `then`
   names the event, and a spec whose `then` is `rejected(...)`, `view(...)` or `command(...)` do not stop it.
-- [ ] An event entry with an empty command name or an empty event name gets no finding, also beside a `then` list
+- [x] An event entry with an empty command name or an empty event name gets no finding, also beside a `then` list
   that holds an empty name, with the real parser output of a source that does not parse.
-- [ ] The rule reports in a slice of an aggregate and in a slice that a `mode dcb` context declares directly.
-- [ ] Each finding has the severity info. The leaves of the `spec/outcome-without-spec` group of `TestLint` in
+- [x] The rule reports in a slice of an aggregate and in a slice that a `mode dcb` context declares directly.
+- [x] Each finding has the severity info. The leaves of the `spec/outcome-without-spec` group of `TestLint` in
   internal/linter compare whole formatted lines, filtered by the rule name where another rule also reports.
-- [ ] For `test.SpecGapLibraryLending` and for each model of the group, the non-nil answers of
+- [x] For `test.SpecGapLibraryLending` and for each model of the group, the non-nil answers of
   `OutcomeWithoutSpec` over every event entry are, as whole lines, the findings of the rule that `Lint` reports.
-- [ ] `TestLint` in internal/cli has a group `spec/outcome-without-spec` with a fixture that trips this rule and no
+- [x] `TestLint` in internal/cli has a group `spec/outcome-without-spec` with a fixture that trips this rule and no
   other: `emod lint` in text prints the one whole line at the line of the entry and exits 1; `emod lint` in JSON
   gives one record with the severity info, the rule, the file and the line, and exits 1; `emod validate` fails with
   the same line.
-- [ ] `emod lint --explain spec/outcome-without-spec` prints a description that says when the rule reports (a spec
+- [x] `emod lint --explain spec/outcome-without-spec` prints a description that says when the rule reports (a spec
   of the slice names the command in `when`), what stops it (a spec of that command on the slice whose `then` lists
   the event), and that a spec of another slice does not count. The description writes DSL syntax as the parser
   reads it, and a leaf of `TestLintExplain` pins these phrases. The list of rules of that test names the rule, and
   `linter.Rules()` lists it.
-- [ ] The rule count of `cmd/emod/main_test.go` is 28, so the `emod://rules` resource lists the rule with the
+- [x] The rule count of `cmd/emod/main_test.go` is 28, so the `emod://rules` resource lists the rule with the
   description that `emod lint --explain` prints.
-- [ ] No code of the language server, the MCP server or the pipeline changes. Each other leaf of the repository
+- [x] No code of the language server, the MCP server or the pipeline changes. Each other leaf of the repository
   passes with no change to its expected values.
 
 **Affected Files/Modules:**

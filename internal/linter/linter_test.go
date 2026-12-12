@@ -4239,13 +4239,6 @@ func TestLint(t *testing.T) {
 				InvariantPos:  ast.Position{Filename: "lending.emod", Line: line, Column: 41},
 			}
 		}
-		exercising := func(command, invariant string) *ast.Spec {
-			return &ast.Spec{
-				Name: "refuses it",
-				When: &ast.SpecElement{Name: command},
-				Then: &ast.ThenRejected{InvariantName: invariant},
-			}
-		}
 		// The models below declare no invariant. This rule reads the edge's own
 		// two names and never the declarations, and declaring one that no spec
 		// rejects would additionally trip spec/invariant-never-exercised, which
@@ -4281,7 +4274,7 @@ func TestLint(t *testing.T) {
 			model := aggregateModel(&ast.Slice{
 				Name:       "Borrow Copy",
 				Rejections: []*ast.Rejection{rejectionAt("BorrowCopy", "OneCopyPerLoan", 12)},
-				Specs:      []*ast.Spec{exercising("BorrowCopy", "OneCopyPerLoan")},
+				Specs:      []*ast.Spec{rejecting("BorrowCopy", "OneCopyPerLoan")},
 			})
 
 			require.Empty(t, linter.Lint(model))
@@ -4292,7 +4285,7 @@ func TestLint(t *testing.T) {
 				model := aggregateModel(&ast.Slice{
 					Name:       "Borrow Copy",
 					Rejections: []*ast.Rejection{rejectionAt("BorrowCopy", "OneCopyPerLoan", 12)},
-					Specs:      []*ast.Spec{exercising("ReturnCopy", "OneCopyPerLoan")},
+					Specs:      []*ast.Spec{rejecting("ReturnCopy", "OneCopyPerLoan")},
 				})
 
 				diags := linter.Lint(model)
@@ -4305,7 +4298,7 @@ func TestLint(t *testing.T) {
 				model := aggregateModel(&ast.Slice{
 					Name:       "Borrow Copy",
 					Rejections: []*ast.Rejection{rejectionAt("BorrowCopy", "OneCopyPerLoan", 12)},
-					Specs:      []*ast.Spec{exercising("BorrowCopy", "FiveCopiesPerMember")},
+					Specs:      []*ast.Spec{rejecting("BorrowCopy", "FiveCopiesPerMember")},
 				})
 
 				diags := linter.Lint(model)
@@ -4341,7 +4334,7 @@ func TestLint(t *testing.T) {
 					},
 					&ast.Slice{
 						Name:  "Return Copy",
-						Specs: []*ast.Spec{exercising("BorrowCopy", "OneCopyPerLoan")},
+						Specs: []*ast.Spec{rejecting("BorrowCopy", "OneCopyPerLoan")},
 					},
 				)
 
@@ -4361,7 +4354,7 @@ func TestLint(t *testing.T) {
 					Mode: "dcb",
 					Slices: []*ast.Slice{{
 						Name:  "Claim Desk",
-						Specs: []*ast.Spec{exercising("BorrowCopy", "OneCopyPerLoan")},
+						Specs: []*ast.Spec{rejecting("BorrowCopy", "OneCopyPerLoan")},
 					}},
 				})
 
@@ -4382,7 +4375,7 @@ func TestLint(t *testing.T) {
 						When: &ast.SpecElement{Name: "BorrowCopy"},
 						Then: &ast.ThenEvents{Events: []*ast.SpecElement{{Name: "CopyBorrowed"}}},
 					},
-					exercising("BorrowCopy", "OneCopyPerLoan"),
+					rejecting("BorrowCopy", "OneCopyPerLoan"),
 				},
 			})
 
@@ -4425,6 +4418,405 @@ func TestLint(t *testing.T) {
 
 		t.Run("the shared rejection fixture exercises every edge it states", func(t *testing.T) {
 			require.Empty(t, linter.Lint(test.RejectionLibraryLendingModel(t)))
+		})
+	})
+
+	t.Run("spec/outcome-without-spec", func(t *testing.T) {
+		eventEntryAt := func(command, event string, line int) *ast.Flow {
+			return &ast.Flow{
+				CommandName: command,
+				EventName:   event,
+				EventPos:    ast.Position{Filename: "lending.emod", Line: line, Column: 37},
+			}
+		}
+		stating := func(command string, events ...*ast.SpecElement) *ast.Spec {
+			return &ast.Spec{
+				Name: "borrows a copy",
+				When: &ast.SpecElement{Name: command},
+				Then: &ast.ThenEvents{Events: events},
+			}
+		}
+		event := func(name string) *ast.SpecElement {
+			return &ast.SpecElement{Name: name}
+		}
+		aggregateModel := func(slices ...*ast.Slice) *ast.Model {
+			return &ast.Model{
+				Contexts: []*ast.Context{{
+					Name:       "Lending",
+					Aggregates: []*ast.Aggregate{{Name: "Loan", Slices: slices}},
+				}},
+			}
+		}
+		agreedFindings := func(t *testing.T, model *ast.Model) []string {
+			t.Helper()
+			var answers []string
+			for _, slice := range model.AllSlices() {
+				for _, flow := range slice.Flows {
+					if finding := linter.OutcomeWithoutSpec(slice, flow); finding != nil {
+						answers = append(answers, finding.String())
+					}
+				}
+			}
+			findings := linesReportedBy(linter.Lint(model), "spec/outcome-without-spec")
+			require.ElementsMatch(t, answers, findings,
+				"OutcomeWithoutSpec over every event entry answers the findings that Lint reports")
+
+			return findings
+		}
+
+		t.Run("reports an event entry that no spec of its exercised command names, at info, at the event name", func(t *testing.T) {
+			model := aggregateModel(&ast.Slice{
+				Name: "Borrow Copy",
+				Flows: []*ast.Flow{
+					eventEntryAt("BorrowCopy", "CopyBorrowed", 12),
+					eventEntryAt("BorrowCopy", "LoanOpened", 13),
+				},
+				Specs: []*ast.Spec{stating("BorrowCopy", event("CopyBorrowed"))},
+			})
+
+			require.Len(t, agreedFindings(t, model), 1)
+			require.Equal(t, []*diagnostic.Entry{{
+				Filename: "lending.emod",
+				Line:     13,
+				Column:   37,
+				Severity: diagnostic.Info,
+				RuleName: "spec/outcome-without-spec",
+				Message:  `command "BorrowCopy" can produce event "LoanOpened", but no spec on this slice states that outcome`,
+			}}, linter.Lint(model))
+		})
+
+		t.Run("the worked example of spec suggestions reports the outcome its happy-path spec leaves out", func(t *testing.T) {
+			require.Equal(t, []string{
+				`spec-gaps.emod:41: [spec/outcome-without-spec] command "BorrowCopy" can produce event "ReservationCollected", but no spec on this slice states that outcome`,
+			}, agreedFindings(t, test.SpecGapLibraryLendingModel(t)))
+		})
+
+		t.Run("a spec of the command on the slice states the outcome", func(t *testing.T) {
+			t.Run("when its then lists the event with other events", func(t *testing.T) {
+				model := aggregateModel(&ast.Slice{
+					Name: "Borrow Copy",
+					Flows: []*ast.Flow{
+						eventEntryAt("BorrowCopy", "CopyBorrowed", 12),
+						eventEntryAt("BorrowCopy", "LoanOpened", 13),
+						eventEntryAt("BorrowCopy", "ReservationCollected", 14),
+					},
+					Specs: []*ast.Spec{stating("BorrowCopy", event("CopyBorrowed"), event("LoanOpened"))},
+				})
+
+				require.Equal(t, []string{
+					`lending.emod:14: [spec/outcome-without-spec] command "BorrowCopy" can produce event "ReservationCollected", but no spec on this slice states that outcome`,
+				}, agreedFindings(t, model))
+			})
+
+			t.Run("when its then lists the event with a payload", func(t *testing.T) {
+				model := aggregateModel(&ast.Slice{
+					Name: "Borrow Copy",
+					Flows: []*ast.Flow{
+						eventEntryAt("BorrowCopy", "CopyBorrowed", 12),
+						eventEntryAt("BorrowCopy", "LoanOpened", 13),
+					},
+					Specs: []*ast.Spec{stating("BorrowCopy", &ast.SpecElement{
+						Name:    "CopyBorrowed",
+						Payload: []*ast.PayloadField{{Name: "copyId", Value: "C-1", Kind: ast.StringLiteral}},
+					})},
+				})
+
+				require.Equal(t, []string{
+					`lending.emod:13: [spec/outcome-without-spec] command "BorrowCopy" can produce event "LoanOpened", but no spec on this slice states that outcome`,
+				}, agreedFindings(t, model))
+			})
+
+			t.Run("when another spec of the command comes before it", func(t *testing.T) {
+				model := aggregateModel(&ast.Slice{
+					Name: "Borrow Copy",
+					Flows: []*ast.Flow{
+						eventEntryAt("BorrowCopy", "CopyBorrowed", 12),
+						eventEntryAt("BorrowCopy", "LoanOpened", 13),
+					},
+					Specs: []*ast.Spec{
+						rejecting("BorrowCopy", "OneCopyPerLoan"),
+						stating("BorrowCopy", event("CopyBorrowed")),
+					},
+				})
+
+				require.Equal(t, []string{
+					`lending.emod:13: [spec/outcome-without-spec] command "BorrowCopy" can produce event "LoanOpened", but no spec on this slice states that outcome`,
+				}, agreedFindings(t, model))
+			})
+		})
+
+		t.Run("a spec with no when, such as the spec of an automation, exercises no command", func(t *testing.T) {
+			model := aggregateModel(
+				&ast.Slice{
+					Name:  "Recall Overdue Copy",
+					Flows: []*ast.Flow{eventEntryAt("RecallCopy", "CopyRecalled", 12)},
+					Specs: []*ast.Spec{{Name: "recalls copies that are overdue", Then: &ast.ThenCommand{CommandName: "RecallCopy"}}},
+				},
+				&ast.Slice{
+					Name:  "Recall Lost Copy",
+					Flows: []*ast.Flow{eventEntryAt("RecallCopy", "CopyRecalled", 20)},
+					Specs: []*ast.Spec{rejecting("RecallCopy", "OneCopyPerLoan")},
+				},
+			)
+
+			require.Equal(t, []string{
+				`lending.emod:20: [spec/outcome-without-spec] command "RecallCopy" can produce event "CopyRecalled", but no spec on this slice states that outcome`,
+			}, agreedFindings(t, model))
+		})
+
+		t.Run("a spec that names the event does not state the outcome", func(t *testing.T) {
+			t.Run("when its when names another command", func(t *testing.T) {
+				model := aggregateModel(&ast.Slice{
+					Name:  "Borrow Copy",
+					Flows: []*ast.Flow{eventEntryAt("BorrowCopy", "CopyBorrowed", 12)},
+					Specs: []*ast.Spec{
+						rejecting("BorrowCopy", "OneCopyPerLoan"),
+						stating("RenewLoan", event("CopyBorrowed")),
+					},
+				})
+
+				require.Equal(t, []string{
+					`lending.emod:12: [spec/outcome-without-spec] command "BorrowCopy" can produce event "CopyBorrowed", but no spec on this slice states that outcome`,
+				}, agreedFindings(t, model))
+			})
+
+			t.Run("when it sits in a sibling slice of the same aggregate", func(t *testing.T) {
+				model := aggregateModel(
+					&ast.Slice{
+						Name:  "Borrow Copy",
+						Flows: []*ast.Flow{eventEntryAt("BorrowCopy", "CopyBorrowed", 12)},
+						Specs: []*ast.Spec{rejecting("BorrowCopy", "OneCopyPerLoan")},
+					},
+					&ast.Slice{
+						Name:  "Return Copy",
+						Specs: []*ast.Spec{stating("BorrowCopy", event("CopyBorrowed"))},
+					},
+				)
+
+				require.Equal(t, []string{
+					`lending.emod:12: [spec/outcome-without-spec] command "BorrowCopy" can produce event "CopyBorrowed", but no spec on this slice states that outcome`,
+				}, agreedFindings(t, model))
+			})
+
+			t.Run("when it sits in a slice of another context", func(t *testing.T) {
+				model := aggregateModel(&ast.Slice{
+					Name:  "Borrow Copy",
+					Flows: []*ast.Flow{eventEntryAt("BorrowCopy", "CopyBorrowed", 12)},
+					Specs: []*ast.Spec{rejecting("BorrowCopy", "OneCopyPerLoan")},
+				})
+				model.Contexts = append(model.Contexts, &ast.Context{
+					Name: "Reading Room",
+					Mode: "dcb",
+					Slices: []*ast.Slice{{
+						Name:  "Claim Desk",
+						Specs: []*ast.Spec{stating("BorrowCopy", event("CopyBorrowed"))},
+					}},
+				})
+
+				require.Equal(t, []string{
+					`lending.emod:12: [spec/outcome-without-spec] command "BorrowCopy" can produce event "CopyBorrowed", but no spec on this slice states that outcome`,
+				}, agreedFindings(t, model))
+			})
+		})
+
+		t.Run("a spec of the command whose then is not a list of events exercises the command and names no event", func(t *testing.T) {
+			for name, then := range map[string]ast.ThenClause{
+				"rejected": &ast.ThenRejected{InvariantName: "OneCopyPerLoan"},
+				"view":     &ast.ThenView{ViewName: "MemberLoansView"},
+				"command":  &ast.ThenCommand{CommandName: "RemindMember"},
+			} {
+				t.Run(name, func(t *testing.T) {
+					model := aggregateModel(&ast.Slice{
+						Name:  "Borrow Copy",
+						Flows: []*ast.Flow{eventEntryAt("BorrowCopy", "CopyBorrowed", 12)},
+						Specs: []*ast.Spec{{Name: "borrows a copy", When: &ast.SpecElement{Name: "BorrowCopy"}, Then: then}},
+					})
+
+					require.Equal(t, []string{
+						`lending.emod:12: [spec/outcome-without-spec] command "BorrowCopy" can produce event "CopyBorrowed", but no spec on this slice states that outcome`,
+					}, agreedFindings(t, model))
+				})
+			}
+		})
+
+		t.Run("a slice whose only spec of the command is a rejection spec reports each event entry of the command", func(t *testing.T) {
+			model := aggregateModel(&ast.Slice{
+				Name: "Borrow Copy",
+				Flows: []*ast.Flow{
+					eventEntryAt("BorrowCopy", "CopyBorrowed", 12),
+					eventEntryAt("BorrowCopy", "LoanOpened", 13),
+				},
+				Specs: []*ast.Spec{rejecting("BorrowCopy", "OneCopyPerLoan")},
+			})
+
+			require.Equal(t, []string{
+				`lending.emod:12: [spec/outcome-without-spec] command "BorrowCopy" can produce event "CopyBorrowed", but no spec on this slice states that outcome`,
+				`lending.emod:13: [spec/outcome-without-spec] command "BorrowCopy" can produce event "LoanOpened", but no spec on this slice states that outcome`,
+			}, agreedFindings(t, model))
+		})
+
+		t.Run("a command that no spec of the slice exercises", func(t *testing.T) {
+			t.Run("gets no finding when a spec of a sibling slice exercises it", func(t *testing.T) {
+				model := aggregateModel(
+					&ast.Slice{
+						Name:  "Borrow Copy",
+						Flows: []*ast.Flow{eventEntryAt("BorrowCopy", "CopyBorrowed", 12)},
+					},
+					&ast.Slice{
+						Name:  "Borrow Reserved Copy",
+						Flows: []*ast.Flow{eventEntryAt("BorrowCopy", "CopyBorrowed", 20)},
+						Specs: []*ast.Spec{stating("BorrowCopy", event("ReservationCollected"))},
+					},
+				)
+
+				require.Equal(t, []string{
+					`lending.emod:20: [spec/outcome-without-spec] command "BorrowCopy" can produce event "CopyBorrowed", but no spec on this slice states that outcome`,
+				}, agreedFindings(t, model))
+			})
+
+			t.Run("gets only the finding of spec/command-without-spec in a model with a spec elsewhere", func(t *testing.T) {
+				model := aggregateModel(
+					&ast.Slice{
+						Name:     "Borrow Copy",
+						Commands: []*ast.Command{{Name: "BorrowCopy", NamePos: ast.Position{Filename: "lending.emod", Line: 10, Column: 15}}},
+						Flows:    []*ast.Flow{eventEntryAt("BorrowCopy", "CopyBorrowed", 20)},
+						Specs: []*ast.Spec{
+							stating("BorrowCopy", event("CopyBorrowed")),
+							rejecting("BorrowCopy", "OneCopyPerLoan"),
+						},
+					},
+					&ast.Slice{
+						Name:     "Return Copy",
+						Commands: []*ast.Command{{Name: "ReturnCopy", NamePos: ast.Position{Filename: "lending.emod", Line: 30, Column: 15}}},
+						Flows:    []*ast.Flow{eventEntryAt("ReturnCopy", "CopyReturned", 40)},
+					},
+				)
+
+				require.Empty(t, agreedFindings(t, model))
+				require.Equal(t, []string{
+					`lending.emod:30: [spec/command-without-spec] command "ReturnCopy" is not exercised by any spec`,
+				}, reportedLines(linter.Lint(model)))
+			})
+
+			t.Run("gets no finding in a model with no spec", func(t *testing.T) {
+				model := aggregateModel(&ast.Slice{
+					Name:  "Borrow Copy",
+					Flows: []*ast.Flow{eventEntryAt("BorrowCopy", "CopyBorrowed", 12)},
+				})
+
+				require.Empty(t, agreedFindings(t, model))
+			})
+		})
+
+		t.Run("an event entry with no event name gets no finding, also beside a then list that holds an empty name", func(t *testing.T) {
+			model, diags := parser.Parse(`emod = 1
+
+model "Library Lending" {
+}
+
+context "Lending" {
+  aggregate "Loan" {
+    slice "Borrow Copy" {
+      flow = <<-FLOW
+        command -> event:    BorrowCopy ->
+        command -> event:    BorrowCopy -> LoanOpened
+      FLOW
+
+      spec "lends a copy" {
+        when = BorrowCopy
+        then = [CopyBorrowed]
+      }
+    }
+
+    slice "Return Copy" {
+      flow = <<-FLOW
+        command -> event:    ReturnCopy ->
+        command -> event:    ReturnCopy -> CopyReturned
+      FLOW
+
+      spec "takes a copy back" {
+        when = ReturnCopy
+        then = [1]
+      }
+    }
+  }
+}
+`, "lending.emod")
+			require.NotEmpty(t, diags)
+
+			require.Equal(t, []string{
+				`lending.emod:11: [spec/outcome-without-spec] command "BorrowCopy" can produce event "LoanOpened", but no spec on this slice states that outcome`,
+				`lending.emod:23: [spec/outcome-without-spec] command "ReturnCopy" can produce event "CopyReturned", but no spec on this slice states that outcome`,
+			}, agreedFindings(t, model))
+		})
+
+		t.Run("an event entry with no command name gets no finding, also beside a spec whose when holds an empty name", func(t *testing.T) {
+			model, diags := parser.Parse(`emod = 1
+
+model "Library Lending" {
+}
+
+context "Lending" {
+  aggregate "Loan" {
+    slice "Renew Loan" {
+      flow = <<-FLOW
+        command -> event:    -> LoanRenewed
+        command -> event:    RenewLoan -> LoanRenewed
+      FLOW
+
+      spec "extends a loan with no command" {
+        when = 1
+        then = [LoanExtended]
+      }
+
+      spec "extends a loan" {
+        when = RenewLoan
+        then = [LoanExtended]
+      }
+    }
+  }
+}
+`, "lending.emod")
+			require.NotEmpty(t, diags)
+
+			require.Equal(t, []string{
+				`lending.emod:11: [spec/outcome-without-spec] command "RenewLoan" can produce event "LoanRenewed", but no spec on this slice states that outcome`,
+			}, agreedFindings(t, model))
+		})
+
+		t.Run("reaches a slice of an aggregate and a slice of a dcb context, and reports in declaration order", func(t *testing.T) {
+			model := &ast.Model{
+				Contexts: []*ast.Context{
+					{
+						Name: "Lending",
+						Aggregates: []*ast.Aggregate{{
+							Name: "Loan",
+							Slices: []*ast.Slice{{
+								Name: "Borrow Copy",
+								Flows: []*ast.Flow{
+									eventEntryAt("BorrowCopy", "CopyBorrowed", 12),
+									eventEntryAt("BorrowCopy", "LoanOpened", 13),
+								},
+								Specs: []*ast.Spec{stating("BorrowCopy", event("CopyBorrowed"))},
+							}},
+						}},
+					},
+					{
+						Name: "Reading Room",
+						Mode: "dcb",
+						Slices: []*ast.Slice{{
+							Name:  "Claim Desk",
+							Flows: []*ast.Flow{eventEntryAt("ClaimDesk", "DeskClaimed", 40)},
+							Specs: []*ast.Spec{rejecting("ClaimDesk", "OneReaderPerDesk")},
+						}},
+					},
+				},
+			}
+
+			require.Equal(t, []string{
+				`lending.emod:13: [spec/outcome-without-spec] command "BorrowCopy" can produce event "LoanOpened", but no spec on this slice states that outcome`,
+				`lending.emod:40: [spec/outcome-without-spec] command "ClaimDesk" can produce event "DeskClaimed", but no spec on this slice states that outcome`,
+			}, agreedFindings(t, model))
 		})
 	})
 
@@ -7346,6 +7738,14 @@ func linesReportedBy(diags []*diagnostic.Entry, rule string) []string {
 	}
 
 	return lines
+}
+
+func rejecting(command, invariant string) *ast.Spec {
+	return &ast.Spec{
+		Name: "refuses it",
+		When: &ast.SpecElement{Name: command},
+		Then: &ast.ThenRejected{InvariantName: invariant},
+	}
 }
 
 func reportedLines(diags []*diagnostic.Entry) []string {
