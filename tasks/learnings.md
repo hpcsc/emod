@@ -2515,3 +2515,17 @@ in this repo; append only learnings that generalise beyond the task that surface
 - Observed: task 5 — us-002-ai-specs-command
 - Learning: The story listed what emod ai specs sends, and the paragraph written from that list left out that the user turn copies each declaration from another slice whole, as the file writes it, with its description and comments, and names the context and the aggregate; audit round 1 raised it as a wrong privacy claim. Read the functions that build the request (userTurn, systemPrompt and schemaOf in internal/ai/suggest) and list what each one copies from the file, including the path in each lint finding.
 - Apply when: writing or reviewing the paragraph of a feature in 'Data that leaves your machine' of site/content/docs/ai.md, or a story criterion that lists what a call sends
+
+## jsdom moves the focus into a hidden AI panel, so a leaf on document.activeElement cannot see a call started before the panel opens
+- Type: constraint
+- Recorded: 2026-12-12
+- Observed: task 5 — us-008-review-run
+- Learning: AIPanel.review must call setOpen(true) before the chat starts the review, because the chat focuses Cancel at the start and WebKit gives no focus to a control in a hidden panel, so Escape then does not stop the call. In us-008-review-run the swapped order passed every leaf, because jsdom focused Cancel inside the hidden aside; a focusin listener on the panel that records isOpen() at the moment the focus moves is the leaf that fails on it.
+- Apply when: adding an entry point that opens the AI panel and starts a call in one step (a native menu item such as AI ▸ Review Model, a context menu item, Send to AI panel of a finding, New Model from Description), or writing the focus and Escape leaves for one
+
+## clerk mutants gives no verdict on any file of a change that touches internal/frontend JS, Go files included
+- Type: constraint
+- Recorded: 2026-12-12
+- Observed: task 5 — us-008-review-run
+- Learning: The vitest project in internal/frontend has no @vitest/coverage-v8 or @vitest/coverage-istanbul, so clerk mutants exits 2 as soon as a JS file of internal/frontend is in the change, and clerk finish and clerk audit accept then pass with mutants 'not checked' for the Go files of the same change too. In us-008-review-run task 5 (cmd/emod-desktop/ai_menu.go with ai-panel.js) and the final --since-last-run (pipeline.ReportedFilename) got no mutant; each Go gate there was proved only by a hand mutation.
+- Apply when: building a desktop task or an audit fix that changes a Go file and a JS file of internal/frontend together, or reading a clerk finish or clerk audit accept reply that says mutants not checked; run clerk mutants while only the Go change is in the tree, or prove each Go gate by hand
