@@ -113,6 +113,9 @@ func RunAISpecs(ctx context.Context, path string, slices []string, attempts int,
 		if documentErr != nil {
 			return documentErr
 		}
+		if err != nil {
+			document.Error = err.Error()
+		}
 		if printErr := printSpecsDocument(document); printErr != nil {
 			return printErr
 		}

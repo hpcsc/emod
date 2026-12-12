@@ -139,7 +139,7 @@
     },
     {
       "n": 6,
-      "done": false,
+      "done": true,
       "title": "Give the document the diagnostics of a slice that does not converge and the error of a failed call",
       "language": "Go",
       "testable": true,

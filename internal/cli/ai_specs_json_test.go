@@ -6,6 +6,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io/fs"
 	"os"
@@ -351,7 +352,7 @@ func testAISpecsJSON(t *testing.T) {
 
 			slices := sliceResultsOf(t, stdout)
 			require.Len(t, slices, 1)
-			require.Equal(t, []string{"name", "gaps", "specs", "converged", "attempts", "usage"}, keysOf(t, slices[0]))
+			require.Equal(t, []string{"name", "gaps", "specs", "converged", "attempts", "diagnostics", "usage"}, keysOf(t, slices[0]))
 		})
 
 		t.Run("a model of the openai provider puts the notice of the tested tier that emod ai prints into notice, after configured", func(t *testing.T) {
@@ -646,6 +647,81 @@ func testAISpecsJSON(t *testing.T) {
 		})
 	})
 
+	t.Run("check result", func(t *testing.T) {
+		t.Run("a slice that does not converge holds no spec and the diagnostics of its last attempt that the text output prints, a slice that converges holds no diagnostic, and the run returns the error of the text output", func(t *testing.T) {
+			path := writeTemp(t, "library.emod", withGapInReserveACopy(t))
+			model := llm.NewFake(usedAnswer(firstGapOnlyAnswer, 10, 5), usedAnswer(firstGapOnlyAnswer, 10, 5), usedAnswer(reserveACopyAnswer, 10, 5))
+
+			var err error
+			stdout := captureStdout(t, func() {
+				err = cli.RunAISpecs(context.Background(), path, nil, 2, configLoader(configured, nil), connectTo(model), asJSON)
+			})
+
+			slices := listOf(t, requireOneDocument(t, stdout)["slices"])
+			require.Len(t, slices, 2)
+			require.Equal(t, map[string]any{
+				"name": "Borrow a Copy", "converged": false, "attempts": float64(2), "specs": []any{},
+				"diagnostics": []any{
+					map[string]any{"file": path, "line": float64(41), "rule": "spec/outcome-without-spec", "severity": "info",
+						"message": `command "BorrowCopy" can produce event "ReservationCollected", but no spec on this slice states that outcome`},
+					map[string]any{"file": path, "line": float64(43), "rule": "flow/rejection-without-spec", "severity": "info",
+						"message": `command "BorrowCopy" can be rejected by invariant "FiveLoansPerMember", but no spec on this slice exercises that rejection`},
+				},
+			}, only(t, slices[0], "name", "converged", "attempts", "specs", "diagnostics"))
+			require.Equal(t, map[string]any{"name": "Reserve a Copy", "converged": true, "diagnostics": []any{}},
+				only(t, slices[1], "name", "converged", "diagnostics"))
+			var lintErr *cli.LintError
+			require.ErrorAs(t, err, &lintErr)
+			require.Equal(t, 1, lintErr.ExitCode)
+			require.Equal(t, "AI did not converge for 1 slice, so emod suggests no spec for it", lintErr.Message)
+		})
+
+		t.Run("a model call that fails on the second slice prints the result of the first slice, its source and diff, the tokens of both calls and the error that names the second slice, and returns the error of the call", func(t *testing.T) {
+			path := writeTemp(t, "library.emod", withGapInReserveACopy(t))
+			model := llm.NewFake(usedAnswer(workedExampleAnswer, 1000, 200))
+
+			var err error
+			stdout := captureStdout(t, func() {
+				err = cli.RunAISpecs(context.Background(), path, nil, 3, configLoader(configured, nil), connectTo(model), asJSON)
+			})
+
+			require.ErrorIs(t, err, llm.ErrNoMoreResponses)
+			document := requireOneDocument(t, stdout)
+			require.Equal(t, []string{"configured", "slices", "source", "diff", "usage", "error"}, keysOf(t, []byte(stdout)))
+			slices := listOf(t, document["slices"])
+			require.Len(t, slices, 1)
+			require.Equal(t, "Borrow a Copy", only(t, slices[0], "name")["name"])
+			require.Len(t, specRecordsOf(t, slices[0]), 3)
+			require.Equal(t, withWorkedExampleSpecs(t, withGapInReserveACopy(t)), document["source"])
+			diff, ok := document["diff"].(string)
+			require.True(t, ok)
+			require.Equal(t, addedLines(workedExampleBlocks), linesWithPrefix(diff, "+"))
+			require.Equal(t, tokens(1000, 200), document["usage"])
+			require.Equal(t, err.Error(), document["error"])
+			require.Contains(t, document["error"], `slice "Reserve a Copy"`)
+		})
+
+		t.Run("a model call that fails on the first slice prints no slice result and the tokens of the call, and returns the error of the call", func(t *testing.T) {
+			path := writeTemp(t, "library.emod", withGapInReserveACopy(t))
+			model := llm.NewBroken().WithError(errors.New("the provider is unavailable")).WithUsage(llm.Usage{InputTokens: 40, OutputTokens: 9})
+
+			var err error
+			stdout := captureStdout(t, func() {
+				err = cli.RunAISpecs(context.Background(), path, nil, 3, configLoader(configured, nil), connectTo(model), asJSON)
+			})
+
+			require.ErrorContains(t, err, "the provider is unavailable")
+			require.Equal(t, map[string]any{
+				"configured": true,
+				"slices":     []any{},
+				"source":     "",
+				"diff":       "",
+				"usage":      tokens(40, 9),
+				"error":      err.Error(),
+			}, requireOneDocument(t, stdout))
+		})
+	})
+
 	t.Run("help", func(t *testing.T) {
 		t.Run("emod ai specs --help lists --format with its default text", func(t *testing.T) {
 			var err error
@@ -669,8 +745,8 @@ func testAISpecsJSON(t *testing.T) {
 			subsection := jsonSubsection(t)
 
 			require.Contains(t, words(subsection), "Stdout holds the document and nothing else.")
-			requireKeyRows(t, keyTable(t, subsection, "The document has these keys:"), "configured", "notice", "slices", "source", "diff", "usage")
-			requireKeyRows(t, keyTable(t, subsection, "Each slice result has these keys:"), "name", "gaps", "specs", "converged", "attempts", "usage")
+			requireKeyRows(t, keyTable(t, subsection, "The document has these keys:"), "configured", "notice", "slices", "source", "diff", "usage", "error")
+			requireKeyRows(t, keyTable(t, subsection, "Each slice result has these keys:"), "name", "gaps", "specs", "converged", "attempts", "diagnostics", "usage")
 			requireKeyRows(t, keyTable(t, subsection, "Each spec record has these keys:"), "spec", "source")
 		})
 
@@ -680,6 +756,19 @@ func testAISpecsJSON(t *testing.T) {
 			requireKeyRows(t, gapKeys, "kind", "slice", "context", "aggregate", "command", "invariants", "event", "outcome_events", "view", "automation", "on_event", "boundary", "findings")
 			for _, kind := range []string{"rejection-without-spec", "invariant-never-exercised", "no-rejection-path", "outcome-without-spec", "view-without-spec", "automation-without-spec"} {
 				require.Contains(t, gapKeys, "`"+kind+"`")
+			}
+		})
+
+		t.Run("the subsection says once what the lines of the diagnostics count and how a script matches them, what a failed model call gives, and that the exit codes are those of the text output", func(t *testing.T) {
+			subsection := words(jsonSubsection(t))
+
+			for _, token := range []string{
+				"with the specs of the last attempt added",
+				"matches a diagnostic by its `rule` and its `message`",
+				"`error` holds the message of the error",
+				"The exit codes are the exit codes of the text output",
+			} {
+				require.Equal(t, 1, strings.Count(subsection, token), "the subsection must say once: %s", token)
 			}
 		})
 

@@ -413,17 +413,17 @@ AI guide says what `diagnostics` holds and what its lines count, that a script m
 what a failed model call gives, and that the exit codes are those of the text output.
 
 **Acceptance Criteria:**
-- [ ] On the two-slice model of `withGapInReserveACopy` with the answers of the leaf "one of two slices that does not
+- [x] On the two-slice model of `withGapInReserveACopy` with the answers of the leaf "one of two slices that does not
   converge" of `TestAISpecs` and two attempts, the slice result of "Borrow a Copy" has `converged` false, `attempts` 2,
   `specs` an empty list, and `diagnostics` the records of the two diagnostics that the text output prints for it,
   with their path, line, rule, severity and message; the slice result of "Reserve a Copy" has `diagnostics` an empty
   list; stdout is one JSON value; the error is a `LintError` with exit code 1 and the message of the text output.
-- [ ] For a model call that fails on the second of two slices, the document holds the slice result of the first with
+- [x] For a model call that fails on the second of two slices, the document holds the slice result of the first with
   its specs, the source and the diff of those specs, the usage of both calls, and an `error` that names the second
   slice; `cli.RunAISpecs` returns the error of the call, and stdout is one JSON value. A call that fails on the first
   slice gives `slices` an empty list and the usage of the call.
-- [ ] A run in which each slice converges has no key `error`, and its error is nil.
-- [ ] A docs leaf reads in the subsection the sentence on the lines of the diagnostics and the sentence on a failed
+- [x] A run in which each slice converges has no key `error`, and its error is nil.
+- [x] A docs leaf reads in the subsection the sentence on the lines of the diagnostics and the sentence on a failed
   model call, each by a token that occurs once in the subsection.
 
 **Affected Files/Modules:**

@@ -20,6 +20,7 @@ type specsDocument struct {
 	Source     string              `json:"source"`
 	Diff       string              `json:"diff"`
 	Usage      usageRecord         `json:"usage"`
+	Error      string              `json:"error,omitempty"`
 }
 
 func specsDocumentOf(result suggest.Result, notice string) (specsDocument, error) {
@@ -43,20 +44,23 @@ func specsDocumentOf(result suggest.Result, notice string) (specsDocument, error
 }
 
 type sliceResultRecord struct {
-	Name      string       `json:"name"`
-	Gaps      []gapRecord  `json:"gaps"`
-	Specs     []specRecord `json:"specs"`
-	Converged bool         `json:"converged"`
-	Attempts  int          `json:"attempts"`
-	Usage     usageRecord  `json:"usage"`
+	Name        string              `json:"name"`
+	Gaps        []gapRecord         `json:"gaps"`
+	Specs       []specRecord        `json:"specs"`
+	Converged   bool                `json:"converged"`
+	Attempts    int                 `json:"attempts"`
+	Diagnostics []diagnostic.Record `json:"diagnostics"`
+	Usage       usageRecord         `json:"usage"`
 }
 
 func sliceResultRecordOf(slice suggest.SliceResult) (sliceResultRecord, error) {
 	record := sliceResultRecord{
-		Name:      slice.Name,
-		Converged: slice.Converged,
-		Attempts:  slice.Attempts,
-		Usage:     usageRecordOf(slice.Usage),
+		Name:        slice.Name,
+		Specs:       make([]specRecord, 0, len(slice.Specs)),
+		Converged:   slice.Converged,
+		Attempts:    slice.Attempts,
+		Diagnostics: diagnostic.Records(slice.Diagnostics),
+		Usage:       usageRecordOf(slice.Usage),
 	}
 	for _, gap := range slice.Gaps {
 		record.Gaps = append(record.Gaps, gapRecordOf(gap))

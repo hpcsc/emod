@@ -382,6 +382,7 @@ The document has these keys:
 | `source` | The whole file as `emod fmt` writes it, with the specs of each slice that converges. Empty when no slice converges. |
 | `diff` | The diff of `source` against the file, as the text output prints it. Empty when no slice converges. |
 | `usage` | The tokens of all calls, in `input_tokens` and `output_tokens` |
+| `error` | The message of the error of a model call that fails. Only a run with such an error has this key. |
 
 Each slice result has these keys:
 
@@ -389,9 +390,10 @@ Each slice result has these keys:
 | --- | --- |
 | `name` | The name of the slice |
 | `gaps` | The gaps of the slice, in the order that the call numbers them |
-| `specs` | A spec record for each suggestion of the slice, in the order of the answer |
+| `specs` | A spec record for each suggestion of the slice, in the order of the answer. An empty list for a slice that does not converge. |
 | `converged` | `true` when a suggestion closes each gap of the slice and adds no diagnostic |
 | `attempts` | The number of attempts for the slice |
+| `diagnostics` | The diagnostics of the last attempt of a slice that does not converge, as the records of `emod lint --format json`, in the order of the text output. An empty list for a slice that converges. |
 | `usage` | The tokens of the calls for the slice, in `input_tokens` and `output_tokens` |
 
 Each gap has these keys:
@@ -447,6 +449,17 @@ The first suggestion of the [example](#suggest-specs) has this spec record:
   "source": "spec \"refuses a copy already on loan\" {\n  given = [CopyBorrowed({ memberId = \"M-2207\", copyId = \"C-93204\" })]\n  when  = BorrowCopy({ memberId = \"M-1042\", copyId = \"C-93204\", dueOn = \"2026-12-04\" })\n  then  = rejected(OneLoanPerCopy)\n}\n"
 }
 ```
+
+The line of each diagnostic counts the lines of your file as `emod fmt` writes it, with the specs of the last
+attempt added, as the text output prints it. The `file` of each diagnostic is the path of your file. A line
+can point at other text in your file, so a script matches a diagnostic by its `rule` and its `message`, as the
+check of emod does.
+
+After a model call that fails, the document still holds the slices that end before that call, the `source`
+and the `diff` of their specs, and the `usage` of each call, the failed call included. `error` holds the
+message of the error, and the command also prints the error on stderr. The exit codes are the exit codes of the text output. A suggestion with a
+payload number that `emod export --format json` cannot write, such as `0e5`, is the exception: it stops the
+command with exit code 1, and stdout holds no document.
 
 With no AI configured, the document holds `configured` as `false` and `setup`, the setup steps that
 `emod ai` prints, and the exit code is 0:
