@@ -87,7 +87,7 @@
     },
     {
       "n": 4,
-      "done": false,
+      "done": true,
       "title": "Give one spec the JSON object that emod export writes for it",
       "language": "Go",
       "testable": true,

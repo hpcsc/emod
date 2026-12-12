@@ -1279,6 +1279,8 @@ func TestExport(t *testing.T) {
 				{name: "a leading zero ahead of a fraction is trimmed", literal: "00.5", kind: ast.DecimalLiteral, want: "0.5"},
 				{name: "a trailing zero survives", literal: "12.50", kind: ast.DecimalLiteral, want: "12.50"},
 				{name: "an integer wider than an int64 keeps every digit", literal: "99999999999999999999", kind: ast.IntegerLiteral, want: "99999999999999999999"},
+				{name: "a zero ahead of an exponent stays", literal: "0e5", kind: ast.IntegerLiteral, want: "0e5"},
+				{name: "a leading zero ahead of an exponent is trimmed to one zero", literal: "00E-2", kind: ast.DecimalLiteral, want: "0E-2"},
 			}
 
 			for _, tc := range tests {
@@ -1312,6 +1314,105 @@ func TestExport(t *testing.T) {
 
 		t.Run("files every spec of the slice-pattern fixture under its slice with all four outcomes", func(t *testing.T) {
 			require.Equal(t, slicePatternLibraryLendingSpecs, specsByOwner(modelDocOf(t, test.SlicePatternLibraryLendingModel(t))))
+		})
+
+		t.Run("one spec with no position is the object of its name, given, when and then, each payload value as its JSON type", func(t *testing.T) {
+			spec := &ast.Spec{
+				Name: "collects a reserved copy",
+				Given: []*ast.SpecElement{{Name: "CopyReserved", Payload: []*ast.PayloadField{
+					{Name: "reservationId", Value: "R-7", Kind: ast.StringLiteral},
+				}}},
+				When: &ast.SpecElement{Name: "BorrowCopy", Payload: []*ast.PayloadField{
+					{Name: "position", Value: "2", Kind: ast.IntegerLiteral},
+					{Name: "fee", Value: "12.50", Kind: ast.DecimalLiteral},
+					{Name: "express", Value: "true", Kind: ast.BooleanLiteral},
+				}},
+				Then: &ast.ThenEvents{Events: []*ast.SpecElement{
+					{Name: "CopyBorrowed"},
+					{Name: "ReservationCollected", Payload: []*ast.PayloadField{{Name: "waived", Value: "false", Kind: ast.BooleanLiteral}}},
+				}},
+			}
+
+			raw, err := export.ExportSpecJSON(spec)
+
+			require.NoError(t, err)
+			require.Equal(t, `{"name":"collects a reserved copy",`+
+				`"given":[{"name":"CopyReserved","payload":[{"name":"reservationId","value":"R-7"}]}],`+
+				`"when":{"name":"BorrowCopy","payload":[{"name":"position","value":2},{"name":"fee","value":12.50},{"name":"express","value":true}]},`+
+				`"then":{"events":[{"name":"CopyBorrowed"},{"name":"ReservationCollected","payload":[{"name":"waived","value":false}]}]}}`, string(raw))
+		})
+
+		t.Run("one spec names its rejection, its view or its command under then", func(t *testing.T) {
+			for _, tc := range []struct {
+				name string
+				then ast.ThenClause
+				want string
+			}{
+				{name: "a rejection", then: &ast.ThenRejected{InvariantName: "OneLoanPerCopy"}, want: `{"rejected":"OneLoanPerCopy"}`},
+				{name: "a view", then: &ast.ThenView{ViewName: "MemberLoansView"}, want: `{"view":"MemberLoansView"}`},
+				{name: "a command", then: &ast.ThenCommand{CommandName: "RemindMember"}, want: `{"command":"RemindMember"}`},
+			} {
+				t.Run(tc.name, func(t *testing.T) {
+					raw, err := export.ExportSpecJSON(&ast.Spec{Name: "states one outcome", Then: tc.then})
+
+					require.NoError(t, err)
+					require.Equal(t, `{"name":"states one outcome","then":`+tc.want+`}`, string(raw))
+				})
+			}
+		})
+
+		t.Run("each spec of a parsed model is the object that the model document files under its slice, positions included", func(t *testing.T) {
+			for name, model := range map[string]*ast.Model{
+				"every slice pattern": test.SlicePatternLibraryLendingModel(t),
+				"payloads":            test.PayloadLibraryLendingModel(t),
+			} {
+				t.Run(name, func(t *testing.T) {
+					var filed []map[string]any
+					for _, context := range objectsUnder(modelDocOf(t, model), "contexts") {
+						for _, aggregate := range objectsUnder(context, "aggregates") {
+							for _, slice := range objectsUnder(aggregate, "slices") {
+								filed = append(filed, objectsUnder(slice, "specs")...)
+							}
+						}
+						for _, slice := range objectsUnder(context, "slices") {
+							filed = append(filed, objectsUnder(slice, "specs")...)
+						}
+					}
+
+					var single []map[string]any
+					for _, context := range model.Contexts {
+						var slices []*ast.Slice
+						for _, aggregate := range context.Aggregates {
+							slices = append(slices, aggregate.Slices...)
+						}
+						for _, slice := range append(slices, context.Slices...) {
+							for _, spec := range slice.Specs {
+								raw, err := export.ExportSpecJSON(spec)
+								require.NoError(t, err)
+								var object map[string]any
+								require.NoError(t, json.Unmarshal(raw, &object))
+								single = append(single, object)
+							}
+						}
+					}
+
+					require.NotEmpty(t, filed)
+					require.Contains(t, filed[0], "position")
+					require.Equal(t, filed, single)
+				})
+			}
+		})
+
+		t.Run("one spec with a payload number that a JSON number cannot hold fails with an error that names the number", func(t *testing.T) {
+			spec := &ast.Spec{
+				Name: "seats a party",
+				When: &ast.SpecElement{Name: "ClaimTable", Payload: []*ast.PayloadField{{Name: "guests", Value: "-007", Kind: ast.IntegerLiteral}}},
+				Then: &ast.ThenRejected{InvariantName: "OnePartyPerTable"},
+			}
+
+			_, err := export.ExportSpecJSON(spec)
+
+			require.ErrorContains(t, err, `"-007"`)
 		})
 
 		t.Run("includes positions for spec name/when/outcome and braces", func(t *testing.T) {
@@ -4929,6 +5030,7 @@ func TestExport(t *testing.T) {
 				{name: "a double quote, which no emod source can hold", value: `the "quiet" room`, kind: ast.StringLiteral, want: `the "quiet" room`},
 				{name: "a leading zero, which is no CUE integer", value: "007", kind: ast.IntegerLiteral, want: float64(7)},
 				{name: "a trailing zero", value: "12.50", kind: ast.DecimalLiteral, want: 12.5},
+				{name: "a zero ahead of an exponent", value: "0e5", kind: ast.IntegerLiteral, want: float64(0)},
 			}
 
 			for _, tc := range tests {

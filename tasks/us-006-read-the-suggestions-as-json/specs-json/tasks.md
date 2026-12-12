@@ -80,7 +80,10 @@ How this change reads the criteria, where the story does not settle them:
 - The row of `emod ai specs` in the README, the usage line of the command, and the paragraph of `emod ai specs` in
   "Data that leaves your machine".
 - A JSON output of `emod ai` or of `emod ai status`.
-- Any change to the model document of `emod export --format json`.
+- Any change to the model document of `emod export --format json`, with one exception: `canonicalNumber` keeps the
+  zero before an exponent, so a payload number such as `0e5` exports as `0e5` in JSON and in CUE, where the JSON
+  export failed on it and the CUE export wrote `e5`. An answer of the language model can give such a number for an
+  `int` field, and the answer converges.
 - The spec export `emod specs export` and its JSON fixtures, the action Suggest Specs of the desktop app and its wire
   types, and the MCP prompt `suggest-specs`.
 
@@ -314,17 +317,18 @@ with a line break. It writes no version header. `formatter.Format` writes the sa
 slice: `name`, `given`, `when` and `then`, each payload a list of name and value, a number as a JSON number with its
 digits, a boolean as a boolean and a string as a string. A spec with no positions, as an answer of the language model
 gives it, has no position key. A payload number that a JSON number cannot hold fails, as `ExportJSON` fails on it.
-The model document of `emod export --format json` does not change.
+The model document of `emod export --format json` keeps its keys; a payload number such as `0e5` keeps the zero
+before its exponent.
 
 **Acceptance Criteria:**
-- [ ] For a spec built in the test with no positions, a `given`, a `when` and a list of events, with a string, an
+- [x] For a spec built in the test with no positions, a `given`, a `when` and a list of events, with a string, an
   integer, a decimal and a boolean in its payloads, `ExportSpecJSON` gives the JSON written out in the test, with its
   keys in the order `name`, `given`, `when`, `then`.
-- [ ] `then` is `events` for a list of events, `rejected` with the invariant, `view` with the view, and `command` with
+- [x] `then` is `events` for a list of events, `rejected` with the invariant, `view` with the view, and `command` with
   the command.
-- [ ] For each spec of a parsed model, the decoded object equals the decoded spec object under its slice in
+- [x] For each spec of a parsed model, the decoded object equals the decoded spec object under its slice in
   `ExportJSON` of that model, positions included.
-- [ ] A payload number `-007` gives an error that names the number.
+- [x] A payload number `-007` gives an error that names the number.
 
 **Affected Files/Modules:**
 - `internal/export/json.go` — `ExportSpecJSON`

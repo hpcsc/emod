@@ -318,6 +318,10 @@ func ExportJSON(model *ast.Model) ([]byte, error) {
 	return json.Marshal(j)
 }
 
+func ExportSpecJSON(spec *ast.Spec) ([]byte, error) {
+	return json.Marshal(convertSpec(spec))
+}
+
 func convertList[T, U any](items []T, convert func(T) U) []U {
 	if items == nil {
 		return nil
@@ -539,16 +543,16 @@ func payloadValue(field *ast.PayloadField) any {
 // is a legal payload value and an illegal JSON and CUE number, so a document
 // emitting it verbatim is one neither format can read back.
 func canonicalNumber(text string) string {
-	whole, fraction, hasFraction := strings.Cut(text, ".")
-	whole = strings.TrimLeft(whole, "0")
+	wholeEnd := strings.IndexAny(text, ".eE")
+	if wholeEnd < 0 {
+		wholeEnd = len(text)
+	}
+	whole := strings.TrimLeft(text[:wholeEnd], "0")
 	if whole == "" {
 		whole = "0"
 	}
-	if hasFraction {
-		return whole + "." + fraction
-	}
 
-	return whole
+	return whole + text[wholeEnd:]
 }
 
 func specElementPosition(element *ast.SpecElement) *jsonPosition {
