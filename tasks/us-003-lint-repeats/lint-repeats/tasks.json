@@ -12,17 +12,18 @@
       "certainty": "medium",
       "blast_radius": "low",
       "patterns_to_follow": [
-        "internal/ai/review/review.go:52-63",
-        "internal/ai/review/review.go:132-155",
-        "internal/ai/review/review.go:112-118",
+        "internal/ai/review/review.go:54-65",
+        "internal/ai/review/review.go:134-166",
+        "internal/ai/review/review.go:114-116",
+        "internal/ai/review/option.go:29-34",
         "internal/ai/review/prompt.go:17-32",
         "internal/ai/review/element.go:15-27",
-        "internal/linter/linter.go:517-599",
-        "internal/ai/review/review_test.go:101-109",
-        "internal/ai/review/review_test.go:413-426",
-        "internal/ai/review/review_test.go:641-655",
-        "tasks/learnings.md:106-110",
-        "tasks/learnings.md:2175-2180"
+        "internal/linter/linter.go:540-635",
+        "internal/ai/review/review_test.go:101-116",
+        "internal/ai/review/review_test.go:420-433",
+        "internal/ai/review/review_test.go:830-844",
+        "tasks/learnings.md:101-104",
+        "tasks/learnings.md:2163-2168"
       ],
       "depends_on": [],
       "affected_files": [
@@ -42,7 +43,7 @@
       "blast_radius": "low",
       "patterns_to_follow": [
         "task:1",
-        "internal/linter/linter.go:684-689"
+        "internal/linter/linter.go:720-725"
       ],
       "depends_on": [
         1

@@ -7,16 +7,16 @@ types:
   - name: Report
     package: internal/ai/review   # review.go
     change: changed
-    does: holds the findings of one review of a model, with the tokens of the model call
+    does: holds the findings of one review of a model, the confidence threshold, the count of the findings below it, and the tokens of the model call
     owns:
       - no finding of ai/weak-naming or ai/hollow-event is at the position of a lint finding of state-obsession, property-sourcing, command-in-disguise, command-past-tense or view-naming
       - no finding of ai/command-overloaded is at the position of a lint finding of left-chair
       - a finding stays at the position of a lint finding of a rule that does not relate to its own rule, and at a position where lint reports nothing
       - the drop of a repeat is the last filter of the findings; each other check and filter reads the findings before it, so a filter that counts what it drops counts the same findings whether lint reports a related rule or not
       - an answer whose every finding repeats a lint finding gives an empty list of findings, not a missing one
-    fields: [Findings, Usage]
+    fields: [Findings, Usage, Threshold, BelowThreshold]
 functions:
-  - review.Review(ctx context.Context, model llm.Model, source string, filename string) (review.Report, error)   # internal/ai/review/review.go; changed in its last statement only; the findings of the report are those that withoutLintRepeats keeps
+  - review.Review(ctx context.Context, model llm.Model, source string, filename string, opts ...review.Option) (review.Report, error)   # internal/ai/review/review.go; changed in its last statement only; the findings of the report are those of the confidence threshold that withoutLintRepeats keeps
 # Unexported, in the new file repeats.go:
 #   relatedLintRules, one list of lint rule names for each review rule ID that has a related lint rule:
 #     ai/weak-naming and ai/hollow-event to state-obsession, property-sourcing, command-in-disguise,

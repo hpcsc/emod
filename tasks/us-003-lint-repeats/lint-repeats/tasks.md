@@ -60,13 +60,14 @@ How this change reads the criteria, where the story does not settle them:
 
 **Out of scope:**
 - A surface: no CLI command, no desktop service or button, no MCP prompt, no LSP command, and no change to
-  `site/content/docs/ai.md`. Nothing outside the package calls `review.Review`.
+  `site/content/docs/ai.md`. `AIService.Review` of the desktop (`internal/desktop/ai_service.go`) is the one caller
+  outside the package, and it shows the findings that stay with no change.
 - A count of the findings that repeat a lint finding, in the report or anywhere else. `Report` and `Finding`
-  keep their fields, and `review.Review` keeps its signature.
+  keep their fields, and `review.Review` keeps its signature, the options of the confidence threshold included.
 - A change to the system prompt, the user turn, the finding schema, or the checks of the rule ID, the kind, the
   confidence, the severity and the element of a finding.
-- A confidence threshold: this change keeps each finding that does not repeat a lint finding, whatever its
-  confidence.
+- A change to the confidence threshold: the drop of a repeat reads the findings that the threshold keeps, and keeps
+  each of them that does not repeat a lint finding.
 - A relation that a caller or a surface sets. The relations are fixed in the package.
 - A lint finding that is not at the declaration of an element, such as a finding at an entry of a flow. The drop
   reads a lint finding only at the position of a finding.
@@ -84,10 +85,11 @@ How this change reads the criteria, where the story does not settle them:
 
 ## Codebase Context
 
-- **The review.** `internal/ai/review/review.go`: `Review` (lines 132-155) parses the source, exports it, makes
-  one call, and in its last statement gives `Report{Findings, Usage}` with the findings of
-  `findingsOutput.findingsIn` (lines 52-63). `findingsIn` keeps each finding for which `outputFinding.findingIn`
-  (lines 75-98) answers true: the rule ID is a review rule, the confidence is from 0.0 to 1.0, the severity is
+- **The review.** `internal/ai/review/review.go`: `Review` (lines 134-166) checks the confidence threshold of its
+  options, parses the source, exports it, makes one call, keeps the findings of `findingsOutput.findingsIn` (lines
+  54-65) at or above the threshold with `options.dropBelowThreshold` (`internal/ai/review/option.go:29-34`), and in
+  its last statement gives `Report{Findings, Usage, Threshold, BelowThreshold}`. `findingsIn` keeps each finding for
+  which `outputFinding.findingIn` (lines 77-100) answers true: the rule ID is a review rule, the confidence is from 0.0 to 1.0, the severity is
   known, and `Element.PositionIn` finds the element. It then sorts the findings by position. A `Finding` embeds
   `diagnostic.Entry`, so its `Line`, `Column` and `RuleName` are the position and the rule ID. The parsed model is
   in scope in the last statement of `Review`.
@@ -96,13 +98,13 @@ How this change reads the criteria, where the story does not settle them:
 - **The positions.** `Element.PositionIn` (`internal/ai/review/element.go:15-27`) gives the `NamePos` of the
   one declaration that the element names. Each related lint rule reports at the `NamePos` of its declaration:
   `state-obsession`, `property-sourcing` and `command-in-disguise` at an event
-  (`internal/linter/linter.go:517-550`, also for the event of a translation, lines 182-192),
-  `command-past-tense` at a command (lines 581-592), `view-naming` at a view (lines 594-599) and `left-chair` at a
-  command (lines 684-689). `spec/no-rejection-path` reports at the command too (line 728). A prototype over the
+  (`internal/linter/linter.go:540-586`), `command-past-tense` at a command (lines 617-628), `view-naming` at a view
+  (lines 630-635) and `left-chair` at a command (lines 720-725). `spec/no-rejection-path` reports at the command too
+  (line 761). A prototype over the
   model that `orders.emod` describes below gave each lint finding at the line and column that `PositionIn`
   gives for its element.
-- **The lint findings.** `oracle.Check` (`internal/oracle/oracle.go:24-48`) is the parse, the validator and
-  `linter.Lint` of the same parse. The user turn lists them (`internal/ai/review/review.go:132-155`).
+- **The lint findings.** `oracle.Check` (`internal/oracle/oracle.go`) is the parse, the validator and
+  `linter.Lint` of the same parse. The user turn lists them (`internal/ai/review/review.go:151-156`).
 - **The fixture.** `internal/ai/review/testdata/orders.emod` does not exist. A model of one context "Sales"
   with an aggregate "Order" gives these lint findings, and the validator reports nothing for it:
   - the slice "Place Order" declares the command `PlaceOrder`, the events `OrderPlaced`, `OrderUpdated` and
@@ -118,16 +120,16 @@ How this change reads the criteria, where the story does not settle them:
   Each event has two fields or more, so `clickbait-event` reports nothing. The one spec names every outcome of
   the command that it exercises, so a rule on an outcome that no spec names reports nothing either.
 - **Tests.** `TestReview` in `internal/ai/review/review_test.go` is the umbrella of `review.Review`
-  (`tasks/learnings.md:418-421`), with the groups request, findings, schema, form, values, refusals and failures.
-  The helpers `answer`, `answerOf`, `findingText` and `summaries` (lines 44-46 and 641-655) build an answer and
-  read the findings of a report as one line each. A leaf guards its precondition with `oracle.Check`, as lines
-  101-109 do, and reads a testdata fixture as lines 37-42 and 429-430 do. Every existing leaf keeps its meaning:
+  (`tasks/learnings.md:413-416`), with the groups request, findings, schema, form, values, threshold, refusals and
+  failures. The helpers `answer`, `answerOf`, `findingText` and `summaries` (lines 45-47 and 830-844) build an answer
+  and read the findings of a report as one line each. A leaf guards its precondition with `oracle.Check`, as lines
+  101-116 do, and reads a testdata fixture as lines 38-43 and 436-437 do. Every existing leaf keeps its meaning:
   `billing.emod` has no lint finding, and the leaves on `lending.emod` use `ai/missing-slice`, which relates to
   no lint rule.
 - **Learnings that apply.** An expected value comes from the story, never from the code under test
-  (`tasks/learnings.md:106-110`); one umbrella holds the groups of one function (`tasks/learnings.md:2175-2180`);
+  (`tasks/learnings.md:101-104`); one umbrella holds the groups of one function (`tasks/learnings.md:2163-2168`);
   a method lives in the file that declares its type (`clerk lint`, rule `type-methods-split`); `task test` runs no
-  `gofmt` (`tasks/learnings.md:1534-1539`).
+  `gofmt` (`tasks/learnings.md:1522-1526`).
 - **The planned design** is `tasks/us-003-lint-repeats/lint-repeats/design.yaml`: no new type and no
   exported name. `Report` owns the rule that it holds no repeat; the new file `repeats.go` holds the unexported
   relation `relatedLintRules` and the function `withoutLintRepeats`, which `Review` calls in its last statement.
@@ -142,7 +144,7 @@ position of the finding, which is the name of the declaration of its element. Th
 to its related lint rules is one unexported list in the new file `repeats.go`. The function
 `withoutLintRepeats` in that file runs `linter.Lint` on the parsed model one time and keeps a finding only when
 no lint finding of a related rule is at its line and column. `Review` calls it in its last statement, on the
-findings that every check before it keeps, so it is the last filter of the review. A finding of another review
+findings that every check before it and the confidence threshold keep, so it is the last filter of the review. A finding of another review
 rule on the same element stays, and a finding of these two rules on an element where lint reports no related
 rule stays.
 
@@ -163,7 +165,7 @@ rule stays.
   `spec/no-rejection-path` and `command-past-tense` on it: a lint rule that relates to another review rule does
   not drop it.
 - [ ] An answer whose every finding repeats a lint finding gives an empty list of findings, not a missing one,
-  and the tokens of the call: one `require.Equal` of the whole report.
+  the tokens of the call, the threshold 0.7 and no finding below it: one `require.Equal` of the whole report.
 - [ ] Each other leaf asserts the findings of the report with `summaries` in one `require.Equal`. Each finding
   of the leaves has the confidence 0.9, above the default confidence threshold of 0.7 of the proposal, so that
   no leaf depends on a finding of low confidence.
@@ -186,17 +188,18 @@ rule stays.
 - `internal/ai/review/testdata/orders.emod` — new: the fixture of the Codebase Context
 
 **Patterns to Follow:**
-- `internal/ai/review/review.go:52-63`
-- `internal/ai/review/review.go:132-155`
-- `internal/ai/review/review.go:112-118`
+- `internal/ai/review/review.go:54-65`
+- `internal/ai/review/review.go:134-166`
+- `internal/ai/review/review.go:114-116`
+- `internal/ai/review/option.go:29-34`
 - `internal/ai/review/prompt.go:17-32`
 - `internal/ai/review/element.go:15-27`
-- `internal/linter/linter.go:517-599`
-- `internal/ai/review/review_test.go:101-109`
-- `internal/ai/review/review_test.go:413-426`
-- `internal/ai/review/review_test.go:641-655`
-- `tasks/learnings.md:106-110`
-- `tasks/learnings.md:2175-2180`
+- `internal/linter/linter.go:540-635`
+- `internal/ai/review/review_test.go:101-116`
+- `internal/ai/review/review_test.go:420-433`
+- `internal/ai/review/review_test.go:830-844`
+- `tasks/learnings.md:101-104`
+- `tasks/learnings.md:2163-2168`
 
 **Testable:** Yes — through `review.Review` with `llm.Fake`.
 
@@ -204,8 +207,8 @@ rule stays.
 finding of the review to a lint finding; the join by position is new, and a prototype showed that the positions
 agree for each related rule.
 
-**Blast radius:** low — nothing outside the package calls `review.Review`; the change only leaves findings out of
-a report that no surface shows.
+**Blast radius:** low — the change only leaves findings out of the report; `AIService.Review` of the desktop shows
+fewer findings and changes nothing else.
 
 **Verification:** `go test -tags unit ./internal/ai/review/...` passes and `gofmt -l internal/ai/review` prints
 nothing.
@@ -236,14 +239,14 @@ finding stays on a command where lint reports `left-chair`, because `left-chair`
 
 **Patterns to Follow:**
 - `task:1`
-- `internal/linter/linter.go:684-689`
+- `internal/linter/linter.go:720-725`
 
 **Testable:** Yes — through `review.Review` with `llm.Fake`.
 
 **Certainty:** high — it adds one relation to the list that Task 1 makes, and its leaves repeat the leaves of
 Task 1 on the same fixture.
 
-**Blast radius:** low — nothing outside the package calls `review.Review`.
+**Blast radius:** low — the change only leaves findings out of the report that `AIService.Review` shows.
 
 **Verification:** `go test -tags unit ./internal/ai/review/...` passes and `gofmt -l internal/ai/review` prints
 nothing.
