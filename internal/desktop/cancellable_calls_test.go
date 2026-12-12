@@ -15,8 +15,8 @@ import (
 // only when the page cancels the promise of its binding call.
 func TestCancellableCalls(t *testing.T) {
 	t.Run("methods", func(t *testing.T) {
-		t.Run("finds Ask, CheckSettings and Edit among the methods of AIService that take context.Context first", func(t *testing.T) {
-			require.Subset(t, cancellableMethodsOf(t, "AIService"), []string{"Ask", "CheckSettings", "Edit"})
+		t.Run("finds Ask, CheckSettings, Edit and Review among the methods of AIService that take context.Context first", func(t *testing.T) {
+			require.Subset(t, cancellableMethodsOf(t, "AIService"), []string{"Ask", "CheckSettings", "Edit", "Review"})
 		})
 	})
 

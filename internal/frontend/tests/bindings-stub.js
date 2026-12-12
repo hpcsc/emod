@@ -9,7 +9,7 @@ export const calls = [];
 export const answers = {
   ParseEmod: '{}', ExportJSON: '{}', ExportEmod: '{}', ApplyDiagram: '{}', TokenizeEmod: '{}', Read: '{}', Write: '{}',
   SetModified: undefined, Record: undefined, Open: '{}', Take: '', Watch: undefined, Stop: undefined, Settings: '{}', SaveSettings: '{}', Status: '{}', CheckSettings: '{}',
-  APIKeySource: '{}', ClearAPIKey: '{}', Edit: '{}', Ask: '{}', SetUndoAvailable: undefined,
+  APIKeySource: '{}', ClearAPIKey: '{}', Edit: '{}', Ask: '{}', Review: '{}', SetUndoAvailable: undefined,
 };
 
 export const ModelService = {
@@ -152,4 +152,5 @@ export const AIService = {
   },
   Edit: (arg) => cancellableCall('Edit', arg),
   Ask: (arg) => cancellableCall('Ask', arg),
+  Review: (arg) => cancellableCall('Review', arg),
 };

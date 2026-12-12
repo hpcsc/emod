@@ -261,13 +261,13 @@ configured, ends the statement about the host, and adds the tokens of the review
 click on Review in the mounted page reaches the service and a Cancel cancels the binding call.
 
 **Acceptance Criteria:**
-- [ ] A click on Review in the mounted desktop page sends `AIService.Review` after `AIService.Status`, with the text of
+- [x] A click on Review in the mounted desktop page sends `AIService.Review` after `AIService.Status`, with the text of
   the source panel and the name of the open file, and no `AIService.Edit` or `AIService.Ask`.
-- [ ] A model with no open file sends no file name.
-- [ ] The count line of the answer shows in the panel, and no file is written, no unsaved work is reported, and the
+- [x] A model with no open file sends no file name.
+- [x] The count line of the answer shows in the panel, and no file is written, no unsaved work is reported, and the
   window title stays.
-- [ ] Cancel during a review cancels the binding call of `AIService.Review`.
-- [ ] `TestCancellableCalls` passes with `Review` among the methods that take a context first.
+- [x] Cancel during a review cancels the binding call of `AIService.Review`.
+- [x] `TestCancellableCalls` passes with `Review` among the methods that take a context first.
 
 **Affected Files/Modules:**
 - `internal/frontend/desktop/platform.desktop.js` — `aiPanelService.review`

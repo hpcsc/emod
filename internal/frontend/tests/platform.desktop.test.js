@@ -2176,6 +2176,157 @@ describe('Undo AI Change', () => {
   });
 });
 
+describe('Review Model', () => {
+  const TYPED_SOURCE = HOTEL_SOURCE + '\ncontext "Billing" {\n}\n';
+
+  const REVIEW_REPORT = {
+    findings: [{
+      file: 'hotel.emod',
+      line: 3,
+      column: 7,
+      severity: 'info',
+      message: 'model "Hotel" has no context',
+      rule_name: 'ai/missing-slice',
+      confidence: 0.82,
+      direction: 'add a context for the holds of rooms',
+      evidence: 'the model declares no element',
+      element: { kind: 'model', name: 'Hotel', scope: '' },
+    }],
+    threshold: 0.7,
+    below_threshold: 1,
+    usage: { input_tokens: 6100, output_tokens: 820 },
+  };
+
+  let freshStub;
+  let freshRuntime;
+  let freshPage;
+
+  beforeEach(async () => {
+    vi.resetModules();
+    freshStub = await import('./bindings-stub.js');
+    freshRuntime = await import('./wails-runtime-stub.js');
+    freshPage = await import('../desktop/platform.desktop.js');
+    freshStub.answers.Status = JSON.stringify(configuredStatus());
+    freshStub.answers.Review = JSON.stringify(REVIEW_REPORT);
+  });
+
+  afterEach(() => {
+    document.body.innerHTML = '';
+  });
+
+  async function mountPage(store) {
+    aiPanelPage();
+    await freshPage.mountAIPanel(store);
+    await freshRuntime.listeners['ai:panel-requested']();
+    await flush();
+  }
+
+  function sentToReview() {
+    return freshStub.calls.filter((call) => call[0] === 'Review').map((call) => JSON.parse(call[1]));
+  }
+
+  function cancelsOf(binding) {
+    return freshStub.calls.filter((call) => call[0] === 'CancelCall' && call[1] === binding).length;
+  }
+
+  function clickInPanel(name) {
+    [...document.querySelectorAll('aside button')].find((button) => button.textContent === name).click();
+  }
+
+  function heldAnswer() {
+    let release;
+    const promise = new Promise((resolve) => { release = resolve; });
+
+    return { promise: promise, release: release };
+  }
+
+  describe('the Review button', () => {
+    it('sends the text of the source panel and the name of the open file to AIService.Review after AIService.Status, and no AIService.Edit or AIService.Ask', async () => {
+      const store = hotelStore();
+      await mountPage(store);
+      store.dom.sourceInput.value = TYPED_SOURCE;
+      freshStub.calls.length = 0;
+
+      clickInPanel('Review');
+      await flush();
+
+      expect({ calls: freshStub.calls.map((call) => call[0]), reviews: sentToReview() }).toEqual({
+        calls: ['Status', 'Review'],
+        reviews: [{ source: TYPED_SOURCE, filename: 'hotel.emod' }],
+      });
+    });
+
+    it('sends no file name for a model with no open file', async () => {
+      const store = hotelStore();
+      store.currentFile = null;
+      await mountPage(store);
+
+      clickInPanel('Review');
+      await flush();
+
+      expect(sentToReview().map((request) => ({ source: request.source, namesAFile: Boolean(request.filename) }))).toEqual([
+        { source: HOTEL_SOURCE, namesAFile: false },
+      ]);
+    });
+
+    it('shows the count line of the review report in the panel, and writes no file, reports no unsaved work and keeps the window title', async () => {
+      const store = hotelStore();
+      await mountPage(store);
+      freshStub.calls.length = 0;
+      freshRuntime.calls.length = 0;
+
+      clickInPanel('Review');
+      await flush();
+
+      expect({ chat: chatLines(), source: store.dom.sourceInput.value, calls: freshStub.calls.map((call) => call[0]).filter((name) => name !== 'Status'), runtime: freshRuntime.calls }).toEqual({
+        chat: ['1 finding (1 below the confidence threshold 0.70)'],
+        source: HOTEL_SOURCE,
+        calls: ['Review'],
+        runtime: [],
+      });
+    });
+
+    it('adds the tokens of the review report to the session, and ends the statement about the host', async () => {
+      await mountPage(hotelStore());
+
+      clickInPanel('Review');
+      await flush();
+
+      expect(panelLines()).toEqual(['AI', 'openai · llama3.1 · localhost:11434', 'This session: 6100 input tokens, 820 output tokens']);
+    });
+
+    it('a Cancel cancels the held AIService.Review once, and its answer released after it shows nothing and adds no tokens to the session', async () => {
+      await mountPage(hotelStore());
+      const review = heldAnswer();
+      freshStub.answers.Review = review.promise;
+      clickInPanel('Review');
+      await flush();
+
+      clickInPanel('Cancel');
+      await flush();
+      review.release(JSON.stringify(REVIEW_REPORT));
+      await flush();
+
+      expect({
+        cancels: cancelsOf('Review'),
+        chat: chatLines(),
+        tokens: panelLines().filter((line) => line.startsWith('This session')),
+      }).toEqual({ cancels: 1, chat: ['The call stopped. The model did not change.'], tokens: [] });
+    });
+
+    it('a review that ends with its answer is not cancelled, also by an Escape in the panel after it', async () => {
+      await mountPage(hotelStore());
+      clickInPanel('Review');
+      await flush();
+
+      document.querySelector('aside textarea').dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+      await flush();
+
+      expect({ reviews: sentToReview().length, cancels: cancelsOf('Review') }).toEqual({ reviews: 1, cancels: 0 });
+    });
+  });
+});
+
 describe('the shell reporting an attempt of an AI call', () => {
   const REPORT = {
     call_number: 1,

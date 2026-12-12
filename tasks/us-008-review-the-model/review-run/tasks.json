@@ -84,7 +84,7 @@
     },
     {
       "n": 4,
-      "done": false,
+      "done": true,
       "title": "Call AIService.Review from the desktop page so that Cancel ends the request",
       "language": "JavaScript",
       "testable": true,
