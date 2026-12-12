@@ -81,7 +81,7 @@
     },
     {
       "n": 4,
-      "done": false,
+      "done": true,
       "title": "Run `emod ai specs` end to end through a stand-in provider",
       "language": "Go",
       "testable": true,

@@ -4,6 +4,7 @@ package cli_test
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"os"
 	"path/filepath"
@@ -14,6 +15,7 @@ import (
 	"github.com/hpcsc/emod/internal/cli"
 	"github.com/hpcsc/emod/internal/llm"
 	"github.com/hpcsc/emod/internal/llm/config"
+	"github.com/hpcsc/emod/internal/llm/schema"
 	"github.com/hpcsc/emod/internal/oracle"
 	"github.com/hpcsc/emod/internal/test"
 	"github.com/stretchr/testify/require"
@@ -262,6 +264,17 @@ func requireInOrder(t *testing.T, output string, parts ...string) {
 		require.GreaterOrEqual(t, at, 0, "the output must hold %q after the parts before it:\n%s", part, output)
 		rest = rest[at+len(part):]
 	}
+}
+
+func sentSchema(t *testing.T, document any) *schema.Output {
+	t.Helper()
+
+	raw, err := json.Marshal(document)
+	require.NoError(t, err)
+	output, err := schema.Parse(raw)
+	require.NoError(t, err)
+
+	return output
 }
 
 func TestAISpecs(t *testing.T) {
@@ -722,6 +735,98 @@ func TestAISpecs(t *testing.T) {
 			})
 
 			require.Empty(t, output)
+		})
+	})
+
+	t.Run("request", func(t *testing.T) {
+		t.Run("emod ai specs through the Anthropic Messages API sends one request with the schema of the slice and the effort, and prints the diff of the two specs", func(t *testing.T) {
+			gateway := withAnthropicGateway(t, workedExampleAnswer)
+			path := writeTemp(t, "library.emod", test.SpecGapLibraryLending)
+
+			output := captureStdout(t, func() {
+				require.NoError(t, runCommandLine(t, "emod", "ai", "specs", path, "--effort", "high"))
+			})
+
+			require.Len(t, gateway.bodies, 1)
+			outputConfig, ok := gateway.bodies[0]["output_config"].(map[string]any)
+			require.True(t, ok)
+			require.Equal(t, "high", outputConfig["effort"])
+			format, ok := outputConfig["format"].(map[string]any)
+			require.True(t, ok)
+			require.Equal(t, "json_schema", format["type"])
+			sent := sentSchema(t, format["schema"])
+			require.NoError(t, sent.Check(workedExampleAnswer))
+			require.Error(t, sent.Check(reserveACopyAnswer))
+			require.Equal(t, addedLines(workedExampleBlocks), linesWithPrefix(output, "+"))
+			require.Contains(t, output, "\n2 suggestions.\nTokens: 1000 input, 200 output\n")
+		})
+
+		t.Run("emod ai specs through the OpenAI chat API sends the schema as response_format and prints the notice of the tested tier", func(t *testing.T) {
+			withoutAISettings(t)
+			gateway := newChatGateway(t, workedExampleAnswer)
+			path := writeTemp(t, "library.emod", test.SpecGapLibraryLending)
+
+			output := captureStdout(t, func() {
+				require.NoError(t, runCommandLine(t, "emod", "ai", "specs", path,
+					"--ai-provider", "openai",
+					"--ai-model", "llama3.1",
+					"--ai-endpoint", gateway.server.URL+"/v1",
+				))
+			})
+
+			require.Equal(t, []string{"/v1/chat/completions"}, gateway.paths)
+			responseFormat, ok := gateway.bodies[0]["response_format"].(map[string]any)
+			require.True(t, ok, "the request must carry response_format")
+			require.Equal(t, "json_schema", responseFormat["type"])
+			jsonSchema, ok := responseFormat["json_schema"].(map[string]any)
+			require.True(t, ok)
+			sent := sentSchema(t, jsonSchema["schema"])
+			require.NoError(t, sent.Check(workedExampleAnswer))
+			require.Error(t, sent.Check(reserveACopyAnswer))
+			require.Contains(t, output, "Notice: emod tests its AI features on Claude through the anthropic provider.")
+			require.Equal(t, addedLines(workedExampleBlocks), linesWithPrefix(output, "+"))
+		})
+
+		t.Run("an answer that does not conform to the schema fails attempt 1, and the second request holds the reason", func(t *testing.T) {
+			gateway := withAnthropicGateway(t, `{"specs": [{"gap": 3}]}`, workedExampleAnswer)
+			path := writeTemp(t, "library.emod", test.SpecGapLibraryLending)
+
+			output := captureStdout(t, func() {
+				require.NoError(t, runCommandLine(t, "emod", "ai", "specs", path))
+			})
+
+			lines := progressLines(output)
+			require.Len(t, lines, 3)
+			reason, found := strings.CutPrefix(lines[1], "  attempt 1: ")
+			require.True(t, found, lines[1])
+			require.Contains(t, reason, "the structured output does not conform to the request schema")
+			require.Equal(t, "  attempt 2: closes 2 gaps, adds no diagnostic", lines[2])
+			require.Len(t, gateway.bodies, 2)
+			retry := wireMessages(t, gateway.bodies[1])
+			require.Equal(t, "user", retry[len(retry)-1].Role)
+			require.Contains(t, retry[len(retry)-1].Content, reason)
+		})
+
+		t.Run("the user turn holds each line of the slice with gaps and no spec of the other slice", func(t *testing.T) {
+			gateway := withAnthropicGateway(t, workedExampleAnswer)
+			path := writeTemp(t, "library.emod", test.SpecGapLibraryLending)
+
+			captureStdout(t, func() {
+				require.NoError(t, runCommandLine(t, "emod", "ai", "specs", path))
+			})
+
+			require.Len(t, gateway.bodies, 1)
+			turn := wireMessages(t, gateway.bodies[0])[0].Content
+			start := strings.Index(test.SpecGapLibraryLending, `    slice "Borrow a Copy" {`)
+			end := strings.Index(test.SpecGapLibraryLending, "\n\n    slice \"Reserve a Copy\" {")
+			require.Positive(t, start)
+			require.Greater(t, end, start)
+			for _, line := range strings.Split(test.SpecGapLibraryLending[start:end], "\n") {
+				require.Contains(t, turn, line)
+			}
+			require.NotContains(t, turn, `spec "reserves a copy on loan to another member"`)
+			require.NotContains(t, turn, `spec "refuses a reservation to a member who holds five copies"`)
+			require.NotContains(t, turn, "when  = ReserveCopy")
 		})
 	})
 

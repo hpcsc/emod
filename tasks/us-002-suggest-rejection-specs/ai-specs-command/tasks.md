@@ -262,14 +262,14 @@ of `internal/cli/ai_test.go`, with the real adapters, the configuration, the rep
 network. They read each request body that the gateway records.
 
 **Acceptance Criteria:**
-- [ ] Through `apiGateway` (the Anthropic Messages API), a run on `test.SpecGapLibraryLending` sends one request,
+- [x] Through `apiGateway` (the Anthropic Messages API), a run on `test.SpecGapLibraryLending` sends one request,
   whose body holds the schema of the slice as its output format and the effort of `--effort`, and prints the diff
   of the two specs and exit code 0.
-- [ ] Through `chatGateway` (the OpenAI chat API), the same run sends the schema as `response_format` and prints
+- [x] Through `chatGateway` (the OpenAI chat API), the same run sends the schema as `response_format` and prints
   the notice of the tested tier.
-- [ ] A gateway whose first answer does not conform to the schema and whose second answers the worked example
+- [x] A gateway whose first answer does not conform to the schema and whose second answers the worked example
   makes the slice converge at attempt 2, and the second request holds the reason.
-- [ ] The user turn of the request holds the lines of "Borrow a Copy" and no line of a spec of "Reserve a Copy".
+- [x] The user turn of the request holds the lines of "Borrow a Copy" and no line of a spec of "Reserve a Copy".
 
 **Affected Files/Modules:**
 - `internal/cli/ai_specs_test.go` — a group for a run through the gateways
