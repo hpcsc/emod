@@ -63,7 +63,7 @@
     },
     {
       "n": 3,
-      "done": false,
+      "done": true,
       "title": "Write nothing when the file changed after emod read it",
       "language": "Go",
       "testable": true,

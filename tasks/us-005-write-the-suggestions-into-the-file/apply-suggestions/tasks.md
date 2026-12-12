@@ -266,17 +266,17 @@ leaves an empty file. The file keeps its mode and its hard links, and a write th
 file that the link names. A file that its owner cannot write keeps its bytes, and the error names the path.
 
 **Acceptance Criteria:**
-- [ ] When the file holds other text after emod read it (the test's `connect` function writes the file before it
+- [x] When the file holds other text after emod read it (the test's `connect` function writes the file before it
   returns the model), `--apply` returns the `LintError` with the message and exit code 1, and the file holds that
   other text. The diff and the count are still printed before the error. (Story criterion 6)
-- [ ] The same refusal holds for a text of the same length as the source, for a text that holds only the start of
+- [x] The same refusal holds for a text of the same length as the source, for a text that holds only the start of
   the source, and for the source with one line added at its end; each time the file keeps the text of the test.
-- [ ] A file that the `connect` function writes again with the same bytes is not a change: `--apply` writes the
+- [x] A file that the `connect` function writes again with the same bytes is not a change: `--apply` writes the
   three specs of the worked example.
-- [ ] A file with mode `0640` keeps mode `0640` after the write.
-- [ ] `--apply` through a symbolic link to the model file writes the specs into the file that the link names, and
+- [x] A file with mode `0640` keeps mode `0640` after the write.
+- [x] `--apply` through a symbolic link to the model file writes the specs into the file that the link names, and
   the link stays a link.
-- [ ] A file with mode `0400` keeps its bytes and its mode; `RunAISpecs` returns an error that names the path,
+- [x] A file with mode `0400` keeps its bytes and its mode; `RunAISpecs` returns an error that names the path,
   with exit code 1.
 
 **Affected Files/Modules:**

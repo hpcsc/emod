@@ -4,6 +4,8 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
+	"io/fs"
 	"os"
 
 	"github.com/hpcsc/emod/internal/ai/suggest"
@@ -85,8 +87,11 @@ func RunAISpecs(ctx context.Context, path string, slices []string, attempts int,
 
 	notConverged := printSpecsResult(result)
 	if settings.apply && result.Source != "" {
-		if writeErr := os.WriteFile(path, []byte(result.Source), 0o644); writeErr != nil {
-			return errors.Join(err, fmt.Errorf("writing %s: %w", path, writeErr))
+		if writeErr := replaceFile(path, source, result.Source); writeErr != nil {
+			if err != nil {
+				return fmt.Errorf("%w\n%s", err, writeErr)
+			}
+			return writeErr
 		}
 	}
 	if err != nil {
@@ -118,6 +123,41 @@ func printSpecsResult(result suggest.Result) (notConverged int) {
 	printTokens(result.Usage)
 
 	return notConverged
+}
+
+func replaceFile(path, old, new string) error {
+	failed := func(err error) error {
+		var pathErr *fs.PathError
+		if errors.As(err, &pathErr) {
+			err = pathErr.Err
+		}
+		return fmt.Errorf("writing %s: %w", path, err)
+	}
+
+	file, err := os.OpenFile(path, os.O_RDWR, 0)
+	if err != nil {
+		return failed(err)
+	}
+	defer file.Close()
+
+	held, err := io.ReadAll(file)
+	if err != nil {
+		return failed(err)
+	}
+	if string(held) != old {
+		return &LintError{Message: fmt.Sprintf("%s changed after emod read it, so --apply writes nothing. Run the command again.", path), ExitCode: 1}
+	}
+
+	if _, err := file.WriteAt([]byte(new), 0); err != nil {
+		return failed(err)
+	}
+	if err := file.Truncate(int64(len(new))); err != nil {
+		return failed(err)
+	}
+	if err := file.Close(); err != nil {
+		return failed(err)
+	}
+	return nil
 }
 
 func printSpecsAttempt(attempt suggest.Attempt) {

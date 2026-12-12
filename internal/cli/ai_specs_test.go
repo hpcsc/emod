@@ -1219,7 +1219,131 @@ func TestAISpecs(t *testing.T) {
 			require.Equal(t, withWorkedExampleSpecs(t, source), readFile(t, path))
 		})
 
+		edits := []struct {
+			name string
+			text func(t *testing.T) string
+		}{
+			{name: "another model", text: func(*testing.T) string { return test.BillingPayments }},
+			{name: "a text of the same length", text: func(t *testing.T) string {
+				edited := replaced(t, test.SpecGapLibraryLending, `model "Library Lending"`, `model "Library Loaning"`)
+				require.Len(t, edited, len(test.SpecGapLibraryLending))
+				return edited
+			}},
+			{name: "only the start of the text that emod read", text: func(*testing.T) string {
+				return test.SpecGapLibraryLending[:len(test.SpecGapLibraryLending)/2]
+			}},
+			{name: "the text that emod read with one line added at its end", text: func(*testing.T) string {
+				return test.SpecGapLibraryLending + "# an edit after the read\n"
+			}},
+		}
+		for _, edit := range edits {
+			t.Run("a file that holds "+edit.name+" after emod read it keeps that text, and --apply exits 1 and says that the file changed after it prints the diff and the count", func(t *testing.T) {
+				path := writeTemp(t, "library.emod", test.SpecGapLibraryLending)
+				edited := edit.text(t)
+				model := llm.NewFake(usedAnswer(workedExampleAnswer, 10, 5))
+				connect := func(context.Context, config.Config) (llm.Model, error) {
+					require.NoError(t, os.WriteFile(path, []byte(edited), 0o644))
+					return model, nil
+				}
+
+				var err error
+				output := captureStdout(t, func() {
+					err = cli.RunAISpecs(context.Background(), path, nil, 3, configLoader(configured, nil), connect, cli.WithApply(true))
+				})
+
+				var lintErr *cli.LintError
+				require.ErrorAs(t, err, &lintErr)
+				require.Equal(t, 1, lintErr.ExitCode)
+				require.Equal(t, path+" changed after emod read it, so --apply writes nothing. Run the command again.", lintErr.Message)
+				require.Equal(t, edited, readFile(t, path))
+				require.Equal(t, addedLines(workedExampleBlocks), linesWithPrefix(output, "+"))
+				require.Contains(t, output, "\n3 suggestions.\n")
+			})
+		}
+
+		t.Run("a file that is written again with the bytes that emod read is not a change, and --apply writes the three specs of the worked example", func(t *testing.T) {
+			path := writeTemp(t, "library.emod", test.SpecGapLibraryLending)
+			model := llm.NewFake(usedAnswer(workedExampleAnswer, 10, 5))
+			connect := func(context.Context, config.Config) (llm.Model, error) {
+				require.NoError(t, os.WriteFile(path, []byte(test.SpecGapLibraryLending), 0o644))
+				return model, nil
+			}
+
+			captureStdout(t, func() {
+				require.NoError(t, cli.RunAISpecs(context.Background(), path, nil, 3, configLoader(configured, nil), connect, cli.WithApply(true)))
+			})
+
+			require.Equal(t, withWorkedExampleSpecs(t, test.SpecGapLibraryLending), readFile(t, path))
+		})
+
+		t.Run("a model call that fails after a slice converged, on a file that changed after emod read it, returns the error of the call and the message of the changed file, and the file keeps its text", func(t *testing.T) {
+			path := writeTemp(t, "library.emod", withGapInReserveACopy(t))
+			edited := withGapInReserveACopy(t) + "# an edit after the read\n"
+			model := llm.NewFake(usedAnswer(workedExampleAnswer, 10, 5))
+			connect := func(context.Context, config.Config) (llm.Model, error) {
+				require.NoError(t, os.WriteFile(path, []byte(edited), 0o644))
+				return model, nil
+			}
+
+			var err error
+			captureStdout(t, func() {
+				err = cli.RunAISpecs(context.Background(), path, nil, 3, configLoader(configured, nil), connect, cli.WithApply(true))
+			})
+
+			require.ErrorIs(t, err, llm.ErrNoMoreResponses)
+			require.ErrorContains(t, err, `"Reserve a Copy"`)
+			require.ErrorContains(t, err, path+" changed after emod read it, so --apply writes nothing. Run the command again.")
+			require.Equal(t, edited, readFile(t, path))
+		})
+
+		t.Run("--apply keeps the mode 0640 of the file", func(t *testing.T) {
+			path := writeTemp(t, "library.emod", test.SpecGapLibraryLending)
+			require.NoError(t, os.Chmod(path, 0o640))
+			model := llm.NewFake(usedAnswer(workedExampleAnswer, 10, 5))
+
+			captureStdout(t, func() {
+				require.NoError(t, cli.RunAISpecs(context.Background(), path, nil, 3, configLoader(configured, nil), connectTo(model), cli.WithApply(true)))
+			})
+
+			require.Equal(t, withWorkedExampleSpecs(t, test.SpecGapLibraryLending), readFile(t, path))
+			info, err := os.Stat(path)
+			require.NoError(t, err)
+			require.Equal(t, os.FileMode(0o640), info.Mode().Perm())
+		})
+
+		t.Run("--apply through a symbolic link writes the specs into the file that the link names, and the link stays a link", func(t *testing.T) {
+			target := writeTemp(t, "library.emod", test.SpecGapLibraryLending)
+			link := filepath.Join(t.TempDir(), "link.emod")
+			require.NoError(t, os.Symlink(target, link))
+			model := llm.NewFake(usedAnswer(workedExampleAnswer, 10, 5))
+
+			captureStdout(t, func() {
+				require.NoError(t, cli.RunAISpecs(context.Background(), link, nil, 3, configLoader(configured, nil), connectTo(model), cli.WithApply(true)))
+			})
+
+			require.Equal(t, withWorkedExampleSpecs(t, test.SpecGapLibraryLending), readFile(t, target))
+			info, err := os.Lstat(link)
+			require.NoError(t, err)
+			require.Equal(t, os.ModeSymlink, info.Mode().Type())
+		})
+
+		t.Run("--apply writes the specs into each hard link of the file", func(t *testing.T) {
+			path := writeTemp(t, "library.emod", test.SpecGapLibraryLending)
+			other := filepath.Join(t.TempDir(), "other.emod")
+			require.NoError(t, os.Link(path, other))
+			model := llm.NewFake(usedAnswer(workedExampleAnswer, 10, 5))
+
+			captureStdout(t, func() {
+				require.NoError(t, cli.RunAISpecs(context.Background(), path, nil, 3, configLoader(configured, nil), connectTo(model), cli.WithApply(true)))
+			})
+
+			require.Equal(t, withWorkedExampleSpecs(t, test.SpecGapLibraryLending), readFile(t, other))
+		})
+
 		t.Run("emod ai specs --apply on a file that its owner cannot write exits 1 with an error that names the path, and leaves the file with its bytes and its mode", func(t *testing.T) {
+			if os.Geteuid() == 0 {
+				t.Skip("root writes a file whatever its mode")
+			}
 			withAnthropicGateway(t, workedExampleAnswer)
 			path := writeTemp(t, "library.emod", test.SpecGapLibraryLending)
 			require.NoError(t, os.Chmod(path, 0o400))
@@ -1232,7 +1356,7 @@ func TestAISpecs(t *testing.T) {
 			})
 
 			requireExitCode(t, 1, err)
-			require.Regexp(t, `(?m)^writing `+regexp.QuoteMeta(path)+`: .*permission denied$`, stderr)
+			require.Contains(t, stderr, "writing "+path+": permission denied\n")
 			require.Equal(t, test.SpecGapLibraryLending, readFile(t, path))
 			info, statErr := os.Stat(path)
 			require.NoError(t, statErr)
