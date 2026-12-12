@@ -173,17 +173,17 @@ answer. It passes `--slice` to `suggest.Request.Slices`, `--attempts` to `sugges
 and the effort of the configuration to `suggest.Specs`.
 
 **Acceptance Criteria:**
-- [ ] For `test.SpecGapLibraryLending` and the answer of the worked example, the output holds
+- [x] For `test.SpecGapLibraryLending` and the answer of the worked example, the output holds
   `slice "Borrow a Copy": 2 gaps` followed by `  attempt 1: closes 2 gaps, adds no diagnostic`.
-- [ ] An answer that closes one gap and adds a warning prints `closes 1 gap, adds 1 diagnostic`, and an unusable
+- [x] An answer that closes one gap and adds a warning prints `closes 1 gap, adds 1 diagnostic`, and an unusable
   answer prints its reason.
-- [ ] For a model with gaps in two slices, the output holds the line of each slice before the lines of its
+- [x] For a model with gaps in two slices, the output holds the line of each slice before the lines of its
   attempts, and `--slice` with one of them prints only that slice and sends only its requests.
-- [ ] `--effort high` sends the effort high in each request; with no `--effort`, `EMOD_AI_EFFORT=low` sends low;
+- [x] `--effort high` sends the effort high in each request; with no `--effort`, `EMOD_AI_EFFORT=low` sends low;
   with neither, each request has medium.
-- [ ] `--attempts 2` sends at most two requests for a slice whose answers never converge.
-- [ ] With the `openai` provider, the output holds the notice of the tested tier that `emod ai` prints.
-- [ ] The leaves compare the lines of a slice and of its attempts as whole lines.
+- [x] `--attempts 2` sends at most two requests for a slice whose answers never converge.
+- [x] With the `openai` provider, the output holds the notice of the tested tier that `emod ai` prints.
+- [x] The leaves compare the lines of a slice and of its attempts as whole lines.
 
 **Affected Files/Modules:**
 - `internal/cli/ai_specs.go` — the progress lines, the notice, and the request of `suggest.Specs`

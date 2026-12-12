@@ -32,6 +32,10 @@ func RunAISpecs(ctx context.Context, path string, slices []string, attempts int,
 		return &LintError{Message: fmt.Sprintf("--attempts must be at least 1, got %d", attempts), ExitCode: 1}
 	}
 
+	if notice := cfg.TestedTierNotice(); notice != "" {
+		fmt.Println(notice)
+	}
+
 	model, err := connect(ctx, cfg)
 	if err != nil {
 		return err
@@ -42,7 +46,7 @@ func RunAISpecs(ctx context.Context, path string, slices []string, attempts int,
 		Filename:            path,
 		Slices:              slices,
 		MaxAttemptsPerSlice: attempts,
-	})
+	}, suggest.WithProgress(printSpecsAttempt))
 	if err != nil {
 		return err
 	}
@@ -55,4 +59,27 @@ func RunAISpecs(ctx context.Context, path string, slices []string, attempts int,
 		}
 	}
 	return nil
+}
+
+func printSpecsAttempt(attempt suggest.Attempt) {
+	if attempt.Number == 1 {
+		fmt.Printf("slice %q: %s\n", attempt.Slice, gapCount(attempt.GapCount))
+	}
+	if attempt.UnusableReason != "" {
+		fmt.Printf("  attempt %d: %s\n", attempt.Number, attempt.UnusableReason)
+		return
+	}
+
+	added := "no diagnostic"
+	if len(attempt.Added) > 0 {
+		added = diagnosticCount(len(attempt.Added))
+	}
+	fmt.Printf("  attempt %d: closes %s, adds %s\n", attempt.Number, gapCount(attempt.Closed), added)
+}
+
+func gapCount(count int) string {
+	if count == 1 {
+		return "1 gap"
+	}
+	return fmt.Sprintf("%d gaps", count)
 }

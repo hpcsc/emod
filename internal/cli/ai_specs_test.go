@@ -40,6 +40,129 @@ const workedExampleAnswer = `{"specs": [
   }
 ]}`
 
+const firstGapOnlyAnswer = `{"specs": [
+  {
+    "gap": 1,
+    "name": "refuses a copy already on loan",
+    "given": [{"name": "CopyBorrowed", "payload": {"memberId": "M-2207", "copyId": "C-93204", "dueOn": null}}],
+    "when": {"name": "BorrowCopy", "payload": {"memberId": "M-1042", "copyId": "C-93204", "dueOn": "2026-12-04"}},
+    "then": {"rejected": "OneLoanPerCopy"}
+  }
+]}`
+
+const reserveACopyAnswer = `{"specs": [{"gap": 1, "name": "refuses a reservation to a member who holds five copies",
+  "given": [
+    {"name": "CopyBorrowed", "payload": {"memberId": "M-1042", "copyId": null, "dueOn": null}},
+    {"name": "CopyBorrowed", "payload": {"memberId": "M-1042", "copyId": null, "dueOn": null}},
+    {"name": "CopyBorrowed", "payload": {"memberId": "M-1042", "copyId": null, "dueOn": null}},
+    {"name": "CopyBorrowed", "payload": {"memberId": "M-1042", "copyId": null, "dueOn": null}},
+    {"name": "CopyBorrowed", "payload": {"memberId": "M-1042", "copyId": null, "dueOn": null}}
+  ],
+  "when": {"name": "ReserveCopy", "payload": {"memberId": "M-1042", "copyId": "C-10006"}},
+  "then": {"rejected": "FiveLoansPerMember"}}]}`
+
+const deskUse = `emod = 1
+
+model "Reading Room" {
+}
+
+context "Reading Room" {
+  mode = dcb
+
+  invariants {
+    OneReaderPerDesk     = "A desk seats at most one reader at any moment"
+    OneReleasePerSession = "A session ends once"
+  }
+
+  slice "Use a Desk" {
+    command "ClaimDesk" {
+      fields {
+        memberId = required(string)
+        deskId   = required(string)
+      }
+
+      decides_on {
+        events = [DeskClaimed]
+        where  = tag(desk, deskId)
+      }
+    }
+
+    command "ReleaseDesk" {
+      fields {
+        sessionId = required(string)
+      }
+
+      decides_on {
+        events = [DeskReleased]
+        where  = tag(session, sessionId)
+      }
+    }
+
+    event "DeskClaimed" {
+      tags {
+        desk = deskId
+      }
+
+      fields {
+        sessionId = required(string)
+        deskId    = required(string)
+        memberId  = required(string)
+      }
+    }
+
+    event "DeskReleased" {
+      tags {
+        session = sessionId
+      }
+
+      fields {
+        sessionId  = required(string)
+        releasedAt = required(timestamp)
+      }
+    }
+
+    flow = <<-FLOW
+      command -> event:    ClaimDesk -> DeskClaimed
+      command -> event:    ReleaseDesk -> DeskReleased
+      command -> rejected: ClaimDesk -> OneReaderPerDesk
+      command -> rejected: ReleaseDesk -> OneReleasePerSession
+    FLOW
+
+    spec "seats a reader at a free desk" {
+      when = ClaimDesk({ memberId = "M-1042", deskId = "D-7" })
+      then = [DeskClaimed({ sessionId = "S-1", deskId = "D-7", memberId = "M-1042" })]
+    }
+
+    spec "ends a session" {
+      when = ReleaseDesk({ sessionId = "S-1" })
+      then = [DeskReleased({ sessionId = "S-1", releasedAt = "2026-12-04T10:00:00Z" })]
+    }
+  }
+}
+`
+
+const outsideBoundaryAnswer = `{"specs": [{"gap": 1, "name": "refuses a desk that another reader holds",
+  "given": [{"name": "DeskClaimed", "payload": {"sessionId": "S-1", "deskId": "D-8", "memberId": "M-2207"}}],
+  "when": {"name": "ClaimDesk", "payload": {"memberId": "M-1042", "deskId": "D-7"}},
+  "then": {"rejected": "OneReaderPerDesk"}}]}`
+
+const deskUseAnswer = `{"specs": [
+  {
+    "gap": 1,
+    "name": "refuses a desk that another reader holds",
+    "given": [{"name": "DeskClaimed", "payload": {"sessionId": "S-1", "deskId": "D-7", "memberId": "M-2207"}}],
+    "when": {"name": "ClaimDesk", "payload": {"memberId": "M-1042", "deskId": "D-7"}},
+    "then": {"rejected": "OneReaderPerDesk"}
+  },
+  {
+    "gap": 2,
+    "name": "refuses a second release of a session",
+    "given": [{"name": "DeskReleased", "payload": {"sessionId": "S-1", "releasedAt": null}}],
+    "when": {"name": "ReleaseDesk", "payload": {"sessionId": "S-1"}},
+    "then": {"rejected": "OneReleasePerSession"}
+  }
+]}`
+
 func withAnthropicGateway(t *testing.T, answers ...string) *apiGateway {
 	t.Helper()
 
@@ -51,11 +174,47 @@ func withAnthropicGateway(t *testing.T, answers ...string) *apiGateway {
 	return gateway
 }
 
-func renamed(t *testing.T, source, old, new string) string {
+func replaced(t *testing.T, source, old, new string) string {
 	t.Helper()
 
 	require.Contains(t, source, old)
 	return strings.Replace(source, old, new, 1)
+}
+
+func withGapInReserveACopy(t *testing.T) string {
+	t.Helper()
+
+	return replaced(t, test.SpecGapLibraryLending, `
+      spec "refuses a reservation to a member who holds five copies" {
+        given = [CopyBorrowed, CopyBorrowed, CopyBorrowed, CopyBorrowed, CopyBorrowed]
+        when  = ReserveCopy
+        then  = rejected(FiveLoansPerMember)
+      }
+`, "")
+}
+
+func progressLines(output string) []string {
+	var lines []string
+	for _, line := range strings.Split(output, "\n") {
+		if strings.HasPrefix(line, "slice ") || strings.HasPrefix(line, "  attempt ") {
+			lines = append(lines, line)
+		}
+	}
+
+	return lines
+}
+
+func sentEfforts(t *testing.T, gateway *apiGateway) []any {
+	t.Helper()
+
+	var efforts []any
+	for _, body := range gateway.bodies {
+		outputConfig, ok := body["output_config"].(map[string]any)
+		require.True(t, ok, "the request must carry output_config")
+		efforts = append(efforts, outputConfig["effort"])
+	}
+
+	return efforts
 }
 
 func TestAISpecs(t *testing.T) {
@@ -179,7 +338,7 @@ func TestAISpecs(t *testing.T) {
 
 		t.Run("emod ai specs passes a --slice name that holds a comma as one name", func(t *testing.T) {
 			gateway := withAnthropicGateway(t)
-			path := writeTemp(t, "library.emod", renamed(t, test.SpecGapLibraryLending, `slice "Reserve a Copy"`, `slice "Reserve a Copy, Again"`))
+			path := writeTemp(t, "library.emod", replaced(t, test.SpecGapLibraryLending, `slice "Reserve a Copy"`, `slice "Reserve a Copy, Again"`))
 
 			output := captureStdout(t, func() {
 				require.NoError(t, runCommandLine(t, "emod", "ai", "specs", path, "--slice", "Reserve a Copy, Again"))
@@ -215,6 +374,30 @@ func TestAISpecs(t *testing.T) {
 
 			require.Len(t, model.Requests(), 1)
 		})
+
+		t.Run("--attempts 2 sends at most two requests for a slice whose answers never converge", func(t *testing.T) {
+			path := writeTemp(t, "library.emod", test.SpecGapLibraryLending)
+			model := llm.NewFake(usedAnswer(firstGapOnlyAnswer, 10, 5), usedAnswer(firstGapOnlyAnswer, 10, 5), usedAnswer(firstGapOnlyAnswer, 10, 5))
+
+			captureStdout(t, func() {
+				_ = cli.RunAISpecs(context.Background(), path, nil, 2, configLoader(configured, nil), connectTo(model))
+			})
+
+			require.Len(t, model.Requests(), 2)
+		})
+
+		t.Run("emod ai specs with no --attempts sends three requests for a slice whose answers never converge", func(t *testing.T) {
+			gateway := withAnthropicGateway(t, firstGapOnlyAnswer, firstGapOnlyAnswer, firstGapOnlyAnswer, firstGapOnlyAnswer)
+			path := writeTemp(t, "library.emod", test.SpecGapLibraryLending)
+
+			captureStderr(t, func() {
+				captureStdout(t, func() {
+					_ = runCommandLine(t, "emod", "ai", "specs", path)
+				})
+			})
+
+			require.Len(t, gateway.bodies, 3)
+		})
 	})
 
 	t.Run("connection", func(t *testing.T) {
@@ -242,6 +425,155 @@ func TestAISpecs(t *testing.T) {
 			requireExitCode(t, 1, err)
 			require.Contains(t, stderr, `EMOD_AI_EFFORT has an invalid value "highest"`)
 			require.Empty(t, gateway.bodies)
+		})
+
+		t.Run("emod ai specs with --effort high sends the effort high in each request, over --ai-effort", func(t *testing.T) {
+			gateway := withAnthropicGateway(t, firstGapOnlyAnswer, workedExampleAnswer)
+			path := writeTemp(t, "library.emod", test.SpecGapLibraryLending)
+
+			captureStdout(t, func() {
+				require.NoError(t, runCommandLine(t, "emod", "ai", "specs", path, "--ai-effort", "low", "--effort", "high"))
+			})
+
+			require.Equal(t, []any{"high", "high"}, sentEfforts(t, gateway))
+		})
+
+		t.Run("emod ai specs with no --effort sends the effort of EMOD_AI_EFFORT", func(t *testing.T) {
+			gateway := withAnthropicGateway(t, workedExampleAnswer)
+			t.Setenv("EMOD_AI_EFFORT", "low")
+			path := writeTemp(t, "library.emod", test.SpecGapLibraryLending)
+
+			captureStdout(t, func() {
+				require.NoError(t, runCommandLine(t, "emod", "ai", "specs", path))
+			})
+
+			require.Equal(t, []any{"low"}, sentEfforts(t, gateway))
+		})
+
+		t.Run("emod ai specs with no --effort and no EMOD_AI_EFFORT sends the effort medium", func(t *testing.T) {
+			gateway := withAnthropicGateway(t, workedExampleAnswer)
+			path := writeTemp(t, "library.emod", test.SpecGapLibraryLending)
+
+			captureStdout(t, func() {
+				require.NoError(t, runCommandLine(t, "emod", "ai", "specs", path))
+			})
+
+			require.Equal(t, []any{"medium"}, sentEfforts(t, gateway))
+		})
+	})
+
+	t.Run("progress", func(t *testing.T) {
+		t.Run("prints the line of the slice and then the line of its attempt for the answer of the worked example", func(t *testing.T) {
+			path := writeTemp(t, "library.emod", test.SpecGapLibraryLending)
+			model := llm.NewFake(usedAnswer(workedExampleAnswer, 10, 5))
+
+			output := captureStdout(t, func() {
+				require.NoError(t, cli.RunAISpecs(context.Background(), path, nil, 3, configLoader(configured, nil), connectTo(model)))
+			})
+
+			require.Equal(t, []string{
+				`slice "Borrow a Copy": 2 gaps`,
+				`  attempt 1: closes 2 gaps, adds no diagnostic`,
+			}, progressLines(output))
+		})
+
+		t.Run("an answer that closes one gap and adds a warning prints both counts in the singular", func(t *testing.T) {
+			path := writeTemp(t, "desks.emod", deskUse)
+			model := llm.NewFake(usedAnswer(outsideBoundaryAnswer, 10, 5), usedAnswer(deskUseAnswer, 10, 5))
+
+			output := captureStdout(t, func() {
+				require.NoError(t, cli.RunAISpecs(context.Background(), path, nil, 3, configLoader(configured, nil), connectTo(model)))
+			})
+
+			require.Equal(t, []string{
+				`slice "Use a Desk": 2 gaps`,
+				`  attempt 1: closes 1 gap, adds 1 diagnostic`,
+				`  attempt 2: closes 2 gaps, adds no diagnostic`,
+			}, progressLines(output))
+		})
+
+		t.Run("an answer that adds two diagnostics prints their number", func(t *testing.T) {
+			path := writeTemp(t, "desks.emod", deskUse)
+			twoOutside := replaced(t, outsideBoundaryAnswer, `"given": [{"name": "DeskClaimed", "payload": {"sessionId": "S-1", "deskId": "D-8", "memberId": "M-2207"}}]`,
+				`"given": [{"name": "DeskClaimed", "payload": {"sessionId": "S-1", "deskId": "D-8", "memberId": "M-2207"}}, {"name": "DeskClaimed", "payload": {"sessionId": "S-2", "deskId": "D-9", "memberId": "M-3301"}}]`)
+			model := llm.NewFake(usedAnswer(twoOutside, 10, 5), usedAnswer(deskUseAnswer, 10, 5))
+
+			output := captureStdout(t, func() {
+				require.NoError(t, cli.RunAISpecs(context.Background(), path, nil, 3, configLoader(configured, nil), connectTo(model)))
+			})
+
+			require.Contains(t, progressLines(output), `  attempt 1: closes 1 gap, adds 2 diagnostics`)
+		})
+
+		t.Run("an unusable answer prints its reason in the line of its attempt", func(t *testing.T) {
+			path := writeTemp(t, "library.emod", test.SpecGapLibraryLending)
+			model := llm.NewFake(usedAnswer("I cannot write these specs.", 10, 5), usedAnswer(workedExampleAnswer, 10, 5))
+
+			output := captureStdout(t, func() {
+				require.NoError(t, cli.RunAISpecs(context.Background(), path, nil, 3, configLoader(configured, nil), connectTo(model)))
+			})
+
+			lines := progressLines(output)
+			require.Len(t, lines, 3)
+			require.Equal(t, `slice "Borrow a Copy": 2 gaps`, lines[0])
+			require.Regexp(t, `^  attempt 1: the answer is not JSON in the form of the request: \S`, lines[1])
+			require.Equal(t, `  attempt 2: closes 2 gaps, adds no diagnostic`, lines[2])
+		})
+
+		t.Run("a model with gaps in two slices prints the line of each slice before the lines of its attempts", func(t *testing.T) {
+			path := writeTemp(t, "library.emod", withGapInReserveACopy(t))
+			model := llm.NewFake(usedAnswer(firstGapOnlyAnswer, 10, 5), usedAnswer(workedExampleAnswer, 10, 5), usedAnswer(reserveACopyAnswer, 10, 5))
+
+			output := captureStdout(t, func() {
+				require.NoError(t, cli.RunAISpecs(context.Background(), path, nil, 3, configLoader(configured, nil), connectTo(model)))
+			})
+
+			require.Equal(t, []string{
+				`slice "Borrow a Copy": 2 gaps`,
+				`  attempt 1: closes 1 gap, adds no diagnostic`,
+				`  attempt 2: closes 2 gaps, adds no diagnostic`,
+				`slice "Reserve a Copy": 1 gap`,
+				`  attempt 1: closes 1 gap, adds no diagnostic`,
+			}, progressLines(output))
+		})
+
+		t.Run("--slice with one of two slices with gaps prints only that slice and sends only its requests", func(t *testing.T) {
+			path := writeTemp(t, "library.emod", withGapInReserveACopy(t))
+			model := llm.NewFake(usedAnswer(reserveACopyAnswer, 10, 5))
+
+			output := captureStdout(t, func() {
+				require.NoError(t, cli.RunAISpecs(context.Background(), path, []string{"Reserve a Copy"}, 3, configLoader(configured, nil), connectTo(model)))
+			})
+
+			require.Equal(t, []string{
+				`slice "Reserve a Copy": 1 gap`,
+				`  attempt 1: closes 1 gap, adds no diagnostic`,
+			}, progressLines(output))
+			require.Len(t, model.Requests(), 1)
+		})
+	})
+
+	t.Run("notice", func(t *testing.T) {
+		t.Run("a model of the openai provider prints the notice of the tested tier that emod ai prints", func(t *testing.T) {
+			path := writeTemp(t, "library.emod", test.SpecGapLibraryLending)
+			openAI := config.Config{Provider: "openai", Model: "gpt-test", CheapModel: "gpt-test", Effort: llm.EffortMedium}
+
+			output := captureStdout(t, func() {
+				require.NoError(t, cli.RunAISpecs(context.Background(), path, nil, 3, configLoader(openAI, nil), connectTo(llm.NewFake(usedAnswer(workedExampleAnswer, 10, 5)))))
+			})
+
+			require.Contains(t, output, "Notice: emod tests its AI features on Claude through the anthropic provider.")
+		})
+
+		t.Run("a model of the anthropic provider prints no notice", func(t *testing.T) {
+			path := writeTemp(t, "library.emod", test.SpecGapLibraryLending)
+
+			output := captureStdout(t, func() {
+				require.NoError(t, cli.RunAISpecs(context.Background(), path, nil, 3, configLoader(configured, nil), connectTo(llm.NewFake(usedAnswer(workedExampleAnswer, 10, 5)))))
+			})
+
+			require.Contains(t, output, `slice "Borrow a Copy": 2 gaps`)
+			require.NotContains(t, output, "Notice:")
 		})
 	})
 
