@@ -1,0 +1,137 @@
+design: planned
+# Time: GenerateQuestions adds a deadline of 5 minutes, and GenerateDraft one of 10 minutes, to the context of
+# the call, as Ask and Edit do. Their tests run in testing/synctest with llm.NewUnresponsive(), which waits on
+# the context and on no network, so the design names no clock (tasks/learnings.md:1906-1912). HOME is set on
+# the outer test, before synctest.Test (tasks/learnings.md:1955-1961).
+types:
+  - name: AIService
+    package: internal/desktop   # ai_service.go
+    change: changed
+    does: 'answers the page of the desktop app about the AI configuration and the AI calls, with the {"error": "..."} envelope of ModelService'
+    owns:
+      - GenerateQuestions and GenerateDraft resolve the configuration at each call through configForCall, as Edit and Ask do, and refuse a provider that needs an API key and has none, with no model call
+      - each refuses a request that is not JSON, an unknown key and a blank description before any model call, with the error envelope and no usage
+      - GenerateQuestions stops a call that has not ended after 5 minutes, GenerateDraft one after 10 minutes, and each stops when the context of its call ends
+      - GenerateDraft leaves the effort and the number of attempts unset, so the generator drafts at the high effort with 4 attempts; the effort of the settings applies to Edit and Ask only
+      - GenerateDraft answers the source of a converged draft as formatter.Format writes it after arrange.Model, with the comments of its assumptions and rules; a draft that did not converge, or has no source, as the model wrote it; no answer holds the comment DRAFT DID NOT PASS THE CHECK
+      - GenerateDraft answers the SVG that diagram.ExportSVG draws for the answered source when it parses with no parse diagnostic, and an empty svg otherwise
+      - GenerateDraft reports each attempt to the AIProgressListener with the call number of its request and the diagnostics of the attempt as added; GenerateQuestions reports nothing
+      - a failure after a model call answers its error with the tokens of every call, for Edit, GenerateQuestions and GenerateDraft alike
+      - both connect through the connection that NewAIService wraps, so no answer holds the API key
+    methods: [GenerateQuestions, GenerateDraft]
+  - name: questionsRequest
+    package: internal/desktop   # ai_service.go
+    change: new
+    does: holds the description that the page sends to GenerateQuestions
+    owns:
+      - its one key is description; a request with another key is refused
+    fields: [Description]
+  - name: questionnaire
+    package: internal/desktop   # ai_service.go
+    change: new
+    does: the answer of GenerateQuestions that the page decodes
+    owns:
+      - questions holds the questions of generate.Questions in their order, with their numbers; it is a list, never null
+      - usage is the usage type of Edit
+    fields: [Questions, Usage]
+  - name: question
+    package: internal/desktop   # ai_service.go
+    change: new
+    does: one question that the AI asks about a gap of a description, as the page shows it and sends it back with the answers
+    owns:
+      - its keys are number, topic, text and choices; choices is a list, never null, and empty for a question that takes only a free answer
+      - the page sends each question back to GenerateDraft as GenerateQuestions answered it
+    fields: [Number, Topic, Text, Choices]
+  - name: choice
+    package: internal/desktop   # ai_service.go
+    change: new
+    does: one choice of a question, with the letter that its place gives it
+    fields: [Letter, Text]
+  - name: draftRequest
+    package: internal/desktop   # ai_service.go
+    change: new
+    does: holds the description, the questions, the answers and the call number that the page sends to GenerateDraft
+    owns:
+      - its keys are description, questions, answers and call_number; a request with another key is refused
+      - questions and answers may be empty lists or absent; the generator checks that each answer fits a question
+    fields: [Description, Questions, Answers, CallNumber]
+  - name: questionAnswer
+    package: internal/desktop   # ai_service.go
+    change: new
+    does: what the group answered to one question of the form - the letter of a choice, or a free text
+    owns:
+      - its keys are number, letter and text, as generate.Answer has its fields
+    fields: [Number, Letter, Text]
+  - name: draft
+    package: internal/desktop   # ai_service.go
+    change: new
+    does: the answer of GenerateDraft that the page decodes
+    owns:
+      - its keys are source, svg, converged, attempts, assumptions, rules, diagnostics and usage
+      - assumptions, rules and diagnostics are lists, never null; diagnostics are the records of the last attempt, empty for a converged draft
+      - each key is tagged with no option, so TestServiceWireKeys reads it
+    fields: [Source, SVG, Converged, Attempts, Assumptions, Rules, Diagnostics, Usage]
+  - name: rule
+    package: internal/desktop   # ai_service.go
+    change: new
+    does: one rule of the domain that a rule comment of the draft states, with the name of the slice below it
+    fields: [Slice, Text]
+  - name: failedCall
+    package: internal/desktop   # ai_service.go
+    change: new
+    does: the answer of a call that failed after it spent tokens - its error and the tokens of every call
+    owns:
+      - it is the private type failedEdit with a new name, because Edit, GenerateQuestions and GenerateDraft all answer it; failedEdit goes away, and its keys error and usage do not change
+    fields: [Error, Usage]
+functions:
+  - (s *AIService) GenerateQuestions(ctx context.Context, request string) string   # internal/desktop/ai_service.go; new; the binding in the page is GenerateQuestions(request); generate.Questions with the description
+  - (s *AIService) GenerateDraft(ctx context.Context, request string) string   # internal/desktop/ai_service.go; new; the binding in the page is GenerateDraft(request); generate.DraftModel with the description, the questions and the answers, and generate.WithProgress
+  - (s *AIService) questionsRequestIn(request string) (questionsRequest, error)   # ai_service.go; new; private; decodes with DisallowUnknownFields and refuses a blank description
+  - (s *AIService) draftRequestIn(request string) (draftRequest, error)   # ai_service.go; new; private; decodes with DisallowUnknownFields and refuses a blank description
+  - (s *AIService) questionsOf(asked []generate.Question) []question   # ai_service.go; new; private; the wire form of the questions, with an empty list of choices for a question with none
+  - (r draftRequest) generated() generate.DraftRequest   # ai_service.go; new; private; the questions and the answers as the generator takes them, with the effort and the attempts unset
+  - (s *AIService) arrangedDraft(source string) string   # ai_service.go; new; private; parses the source, arranges it with arrange.Model and writes it with formatter.Format
+  - (s *AIService) svgOf(source string) string   # ai_service.go; new; private; diagram.ExportSVG of the parse of a source with no parse diagnostic, and an empty string otherwise
+  - (s *AIService) reportAttempt(callNumber int, attempt int, maxAttempts int, added []*diagnostic.Entry)   # ai_service.go; changed; takes the parts of a report rather than an edit.Attempt, so Edit and GenerateDraft write one report
+# Values, not types: questionsTimeout (5 minutes) and draftTimeout (10 minutes) are private constants beside
+# editTimeout and askTimeout.
+words:
+  - concept: the words in which the facilitator describes the domain of a new model
+    word: description
+    not: [prompt, brief, instruction]   # instruction is the text of a change; a prompt is what goes to the model; brief is the DCB brief of internal/ai/dcb
+  - concept: a question that the AI asks the group about a gap of the description
+    word: question
+    not: [query, prompt]   # in the ask mode a question is the text that a person asks (askRequest.Question); the generation names the AI's question with the type question, as generate.Question does
+  - concept: one answer that a question offers, with its letter
+    word: choice
+    not: [option, pick]   # Option is the functional-option type of the repo, as generate.Choice decided
+  - concept: what the group gives to one question of the form - the letter of a choice, or a free text
+    word: answer
+    not: [reply, response]   # the private type is questionAnswer, because answer is the answer of Ask in this file
+  - concept: the questions of a description, with the tokens of the call
+    word: questionnaire
+    not: [questions answer, form]   # generate.Questionnaire; the form is what the page shows
+  - concept: the emod source that the language model writes from a description and the answers, with the result of its check
+    word: draft
+    not: [proposal, preview, result]   # proposal is the answer of Edit
+  - concept: 'a guess of the draft that no answer settles, written as a comment "# Assumption <n>: <text>" above model'
+    word: assumption
+    not: [guess, note]   # notes is the text outside the fenced block of an answer of Edit
+  - concept: 'a rule of the domain that an answer states, written as a comment "# Rule: <text>" above the slice that it constrains'
+    word: rule
+    not: [invariant, constraint]   # a diagnostic record also has a key rule, the name of a lint rule
+  - concept: the last attempt of the draft has no diagnostic of any severity
+    word: converged
+    not: [passed, clean, valid]
+  - concept: the picture of the lane diagram of the draft, as emod diagram writes it
+    word: svg
+    not: [diagram, image, picture]   # diagram in the viewer and in ModelService is the diagram JSON of nodes and edges
+  - concept: the answer of a call that failed after it spent tokens
+    word: failedCall
+    not: [failedEdit, errorAnswer]
+dependencies:
+  - internal/desktop -> internal/ai/generate
+  - internal/desktop -> internal/arrange
+  - internal/desktop -> internal/formatter
+  - internal/desktop -> internal/diagram
+  - internal/desktop -> internal/oracle

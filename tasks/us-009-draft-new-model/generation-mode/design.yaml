@@ -1,0 +1,62 @@
+design: planned
+# Time: nothing new waits and nothing reads the clock. A call of the generation mode waits on its binding call,
+# whose deadline AIService sets; Cancel and Escape are gestures. The page arms no timer, so no test moves a clock.
+types:
+  - name: aiMenu
+    package: cmd/emod-desktop   # ai_menu.go
+    change: changed
+    does: the AI items of the shell's menus, which hide in place while AI is not configured
+    owns:
+      - newModel is the item New Model from Description… of the File menu; it emits ai:new-model-requested, and apply hides it while AI is not configured, as it hides the items of the AI menu
+      - items stays the list of the AI menu, in its order; newModel is not in the AI menu
+      - nothing rebuilds a menu; each change applies in place
+    fields: [items, undo, newModel, running]
+functions:
+  - "newAIMenu(window *application.WebviewWindow) *aiMenu"   # cmd/emod-desktop/ai_menu.go; changed; also builds newModel
+  - "(m *aiMenu) apply(configured bool)"   # ai_menu.go; changed; hides newModel with the items
+  - "applicationMenu(window *application.WebviewWindow, openRecent *application.MenuItem, aiItems *application.Menu, newModel *application.MenuItem) *application.Menu"   # cmd/emod-desktop/main.go; changed; the File menu starts with newModel, before Open…
+  - "AIGeneration.mount(container, store, calls, leave) returns { start, showAttempt }"   # internal/frontend/desktop/ai-generation.js; new; calls is { questions(request, signal), draft(request, signal) }, each answering the decoded answer of the service; leave() returns the panel to the chat; start() shows the description field with the focus; showAttempt(report) shows a report of the draft call that runs and nothing else; the module keeps its state in the closure of mount and exports the one object AIGeneration
+  - "AIPanel.mount(store, service)"   # internal/frontend/desktop/ai-panel.js; changed; service gains generateQuestions(request, signal) and generateDraft(request, signal); mounts the generation mode hidden beside the chat; gives it calls behind the Status, as the chat gets its calls; offers Convert to DCB only while the generation mode is hidden; knows whether a call of the chat runs through the calls that it gives the chat
+  - "AIPanel.openGenerationMode(clearedToReplace)"   # ai-panel.js; new; clearedToReplace() answers a promise of whether the window may replace its model; with AI configured and no call of the chat running, asks it, and when it answers true hides the chat and starts the generation mode; with a call of the chat running, shows the chat with a notice and asks nothing; before mount, does nothing
+  - "AIPanel.showAttempt(report)"   # ai-panel.js; changed; hands the report to the view whose call it is, the chat or the generation mode, and to no other
+  - "aiPanelService.generateQuestions(request, signal)"   # internal/frontend/desktop/platform.desktop.js; new; AIService.GenerateQuestions with the JSON of the request, through cancelOnAbort and answerOf
+  - "aiPanelService.generateDraft(request, signal)"   # platform.desktop.js; new; AIService.GenerateDraft with the JSON of the request, through cancelOnAbort and answerOf
+  - "newModelFromDescription()"   # platform.desktop.js; new; private; the handler of ai:new-model-requested: asks the Status and shows it, then calls AIPanel.openGenerationMode with the handler that the viewer registered with onLeaveRequested; with no registered handler, opens nothing
+  - "openAcceptedDraft({ store, source })"   # internal/frontend/static/viewer.js; new; private; the listener of ai:open-draft; calls openModel(source, null) for its own store, so the draft opens behind the question about unsaved work as a model with no file
+# Events: ai:new-model-requested goes from the shell to the page (the name of proposal 03); ai:open-draft goes on
+# bus.js from the generation mode to the viewer with { store, source }, as ai:apply does.
+words:
+  - concept: the mode of the AI panel in which a description becomes a draft, shown in place of the chat
+    word: generation mode
+    not: [draft mode, new-model mode, wizard]   # the word of the story and of proposal 03
+  - concept: the words in which the facilitator describes the domain of a new model
+    word: description
+    not: [prompt, brief, instruction]   # instruction is the text of a change in the chat; description is also the one-sentence key of a slice, which the draft writes
+  - concept: a question that the AI asks the group about a gap of the description
+    word: question
+    not: [query, prompt]   # in the ask mode a question is the text that a person asks
+  - concept: one answer that a question offers, shown as an option button with its letter
+    word: choice
+    not: [option, pick]   # the story says option buttons for the controls; the data is a choice, as generate.Choice
+  - concept: what the group gives to one question - the letter of a pressed choice, or a free text
+    word: answer
+    not: [reply, response]
+  - concept: the emod source that the AI writes from the description and the answers, with its check, its assumptions and its SVG
+    word: draft
+    not: [proposal, preview, result]   # proposal is the answer of an edit in the chat; a local named proposal in a desktop module reads as a field of the edit answer in TestServiceWireKeys
+  - concept: 'a guess of the draft, written as a comment "# Assumption <n>: <text>" above model'
+    word: assumption
+    not: [guess, note]   # notes are the text of an edit outside its fenced block
+  - concept: the picture of the lane diagram of the draft that the service answers as SVG
+    word: svg
+    not: [diagram, image]   # diagram in the viewer is the diagram JSON; the element that shows the svg is an image
+  - concept: the decision that opens the draft as the model of the window with no file
+    word: accept
+    not: [apply, open draft, confirm]   # apply names an accepted change in the chat and a built-in item of the context menu; ai:open-draft is the event that Accept emits
+  - concept: the decision that drops the draft and returns the panel to the chat
+    word: reject
+    not: [discard, dismiss]   # Discard is the button of the question about unsaved work
+  - concept: the gesture that leaves the generation mode at any step and returns the panel to the chat
+    word: close
+    not: [back, exit, cancel]   # Cancel stops the call that runs
+dependencies: []

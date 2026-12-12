@@ -1,0 +1,129 @@
+{
+  "story": "AIService runs the generator of a new model from a description for the desktop page",
+  "story_id": "desktop-ai-panel/US-009",
+  "tasks_file": "tasks/us-009-draft-new-model/draft-service/tasks.md",
+  "design_file": "tasks/us-009-draft-new-model/draft-service/design.yaml",
+  "tasks": [
+    {
+      "n": 1,
+      "done": false,
+      "title": "Answer the questions that a description leaves open with `AIService.GenerateQuestions`",
+      "language": "Go",
+      "testable": true,
+      "certainty": "high",
+      "blast_radius": "high",
+      "patterns_to_follow": [
+        "internal/desktop/ai_service.go:238-275",
+        "internal/desktop/ai_service.go:352-367",
+        "internal/desktop/ai_service.go:401-419",
+        "internal/desktop/ai_service.go:609-630",
+        "internal/desktop/ai_service_test.go:1328-1571",
+        "internal/desktop/cancellable_calls_test.go:16-34",
+        "internal/desktop/binding_names_test.go:326-336",
+        "internal/ai/generate/questions.go:123-138",
+        "tasks/learnings.md:1900-1919",
+        "tasks/learnings.md:1955-1961",
+        "tasks/learnings.md:1858-1864"
+      ],
+      "depends_on": [],
+      "affected_files": [
+        "internal/desktop/ai_service.go",
+        "internal/desktop/ai_service_test.go",
+        "internal/desktop/cancellable_calls_test.go",
+        "internal/desktop/binding_names_test.go"
+      ]
+    },
+    {
+      "n": 2,
+      "done": false,
+      "title": "Answer the draft of a description and its answers with `AIService.GenerateDraft`",
+      "language": "Go",
+      "testable": true,
+      "certainty": "high",
+      "blast_radius": "high",
+      "patterns_to_follow": [
+        "internal/desktop/ai_service.go:184-236",
+        "internal/desktop/ai_service.go:329-350",
+        "internal/desktop/ai_service.go:555-612",
+        "internal/desktop/ai_service_test.go:920-1327",
+        "internal/ai/generate/draft.go:125-165",
+        "internal/ai/generate/draft_test.go:28-145",
+        "task:1",
+        "tasks/learnings.md:2046-2059",
+        "tasks/learnings.md:2408-2413"
+      ],
+      "depends_on": [1],
+      "affected_files": [
+        "internal/desktop/ai_service.go",
+        "internal/desktop/ai_service_test.go",
+        "internal/desktop/cancellable_calls_test.go"
+      ]
+    },
+    {
+      "n": 3,
+      "done": false,
+      "title": "Report each attempt of a draft to the page as an attempt report",
+      "language": "Go",
+      "testable": true,
+      "certainty": "high",
+      "blast_radius": "low",
+      "patterns_to_follow": [
+        "internal/desktop/ai_service.go:387-399",
+        "internal/desktop/ai_service.go:203-211",
+        "internal/desktop/ai_service_test.go:58-100",
+        "internal/ai/generate/draft.go:113-124",
+        "task:2"
+      ],
+      "depends_on": [2],
+      "affected_files": [
+        "internal/desktop/ai_service.go",
+        "internal/desktop/ai_service_test.go"
+      ]
+    },
+    {
+      "n": 4,
+      "done": false,
+      "title": "Answer a converged draft arranged and in the layout of `emod fmt`",
+      "language": "Go",
+      "testable": true,
+      "certainty": "medium",
+      "blast_radius": "low",
+      "patterns_to_follow": [
+        "internal/mcp/server.go:432-445",
+        "internal/cli/slices_arrange.go:33-46",
+        "internal/formatter/formatter.go:15-60",
+        "internal/arrange/arrange.go:48-70",
+        "task:2",
+        "tasks/learnings.md:1544-1557",
+        "tasks/learnings.md:2046-2052"
+      ],
+      "depends_on": [2],
+      "affected_files": [
+        "internal/desktop/ai_service.go",
+        "internal/desktop/ai_service_test.go"
+      ]
+    },
+    {
+      "n": 5,
+      "done": false,
+      "title": "Answer the diagram of a draft as SVG",
+      "language": "Go",
+      "testable": true,
+      "certainty": "medium",
+      "blast_radius": "low",
+      "patterns_to_follow": [
+        "internal/diagram/svg.go:13-30",
+        "internal/cli/diagram.go:40-95",
+        "internal/diagram/svg_test.go",
+        "task:4",
+        "tasks/learnings.md:101-105",
+        "tasks/learnings.md:328-332"
+      ],
+      "depends_on": [4],
+      "affected_files": [
+        "internal/desktop/ai_service.go",
+        "internal/desktop/ai_service_test.go"
+      ]
+    }
+  ]
+}

@@ -1,0 +1,200 @@
+{
+  "story": "The generation mode of the AI panel turns a description into a new model with no file",
+  "story_id": "desktop-ai-panel/US-009",
+  "tasks_file": "tasks/us-009-draft-new-model/generation-mode/tasks.md",
+  "design_file": "tasks/us-009-draft-new-model/generation-mode/design.yaml",
+  "tasks": [
+    {
+      "n": 1,
+      "done": false,
+      "title": "Open the AI panel in its generation mode",
+      "language": "JavaScript",
+      "testable": true,
+      "certainty": "medium",
+      "blast_radius": "low",
+      "patterns_to_follow": [
+        "internal/frontend/desktop/ai-chat.js:185-260",
+        "internal/frontend/desktop/ai-panel.js:62-121",
+        "internal/frontend/desktop/ai-panel.js:123-139",
+        "internal/frontend/desktop/ai-panel.js:189-218",
+        "internal/frontend/tests/ai-panel.test.js:171-238",
+        "internal/frontend/tests/ai-panel.test.js:873-963",
+        "internal/desktop/frontend_assembly_test.go:16-40",
+        "Taskfile.yml:61-79",
+        "tasks/learnings.md:1983-1989",
+        "tasks/learnings.md:2074-2080",
+        "tasks/learnings.md:2004-2010",
+        "tasks/learnings.md:2373-2379"
+      ],
+      "depends_on": [],
+      "affected_files": [
+        "internal/frontend/desktop/ai-generation.js",
+        "internal/frontend/desktop/ai-panel.js",
+        "internal/frontend/tests/ai-generation.test.js",
+        "internal/frontend/tests/ai-panel.test.js",
+        "Taskfile.yml"
+      ]
+    },
+    {
+      "n": 2,
+      "done": false,
+      "title": "Open the generation mode from File ▸ New Model from Description… after the question about unsaved work",
+      "language": "JavaScript",
+      "testable": true,
+      "certainty": "medium",
+      "blast_radius": "high",
+      "patterns_to_follow": [
+        "cmd/emod-desktop/ai_menu.go:21-58",
+        "cmd/emod-desktop/main.go:38-73",
+        "internal/desktop/ai_service_test.go:2226-2300",
+        "internal/frontend/desktop/platform.desktop.js:397-422",
+        "internal/frontend/desktop/platform.desktop.js:586-597",
+        "internal/frontend/static/viewer.js:682-724",
+        "internal/frontend/tests/platform.desktop.test.js:892-1029",
+        "internal/frontend/tests/platform.desktop.test.js:1518-1583",
+        "task:1",
+        "tasks/learnings.md:944-949",
+        "tasks/learnings.md:1034-1039",
+        "tasks/learnings.md:1088-1093",
+        "tasks/learnings.md:2143-2149",
+        "tasks/learnings.md:1363-1369",
+        "tasks/learnings.md:1990-1996"
+      ],
+      "depends_on": [1],
+      "affected_files": [
+        "cmd/emod-desktop/ai_menu.go",
+        "cmd/emod-desktop/main.go",
+        "internal/desktop/ai_service_test.go",
+        "internal/frontend/desktop/platform.desktop.js",
+        "internal/frontend/tests/platform.desktop.test.js"
+      ]
+    },
+    {
+      "n": 3,
+      "done": false,
+      "title": "Show the questions of a description as a form with option buttons",
+      "language": "JavaScript",
+      "testable": true,
+      "certainty": "medium",
+      "blast_radius": "high",
+      "patterns_to_follow": [
+        "internal/frontend/desktop/ai-chat.js:351-356",
+        "internal/frontend/desktop/ai-chat.js:408-455",
+        "internal/frontend/desktop/ai-chat.js:244-251",
+        "internal/frontend/desktop/ai-panel.js:86-94",
+        "internal/frontend/desktop/platform.desktop.js:563-584",
+        "internal/frontend/tests/ai-chat.test.js:447-698",
+        "internal/frontend/tests/ai-panel.test.js:557-849",
+        "internal/frontend/tests/platform.desktop.test.js:1584-1862",
+        "internal/frontend/tests/bindings-stub.js:105-154",
+        "internal/desktop/binding_names_test.go:238-336",
+        "task:1",
+        "tasks/learnings.md:2150-2156",
+        "tasks/learnings.md:2094-2100",
+        "tasks/learnings.md:2262-2268",
+        "tasks/learnings.md:2164-2170",
+        "tasks/learnings.md:2352-2358"
+      ],
+      "depends_on": [1],
+      "affected_files": [
+        "internal/frontend/desktop/ai-generation.js",
+        "internal/frontend/desktop/ai-panel.js",
+        "internal/frontend/desktop/platform.desktop.js",
+        "internal/frontend/tests/ai-generation.test.js",
+        "internal/frontend/tests/ai-panel.test.js",
+        "internal/frontend/tests/platform.desktop.test.js",
+        "internal/frontend/tests/bindings-stub.js",
+        "internal/desktop/binding_names_test.go"
+      ]
+    },
+    {
+      "n": 4,
+      "done": false,
+      "title": "Show the draft of the answers as a diagram with its assumptions",
+      "language": "JavaScript",
+      "testable": true,
+      "certainty": "medium",
+      "blast_radius": "high",
+      "patterns_to_follow": [
+        "internal/frontend/desktop/ai-chat.js:594-614",
+        "internal/frontend/desktop/ai-chat.js:653-705",
+        "internal/frontend/desktop/ai-chat.js:769-792",
+        "internal/frontend/desktop/ai-panel.js:175-180",
+        "internal/frontend/tests/ai-chat.test.js:699-830",
+        "internal/frontend/tests/platform.desktop.test.js:2179-2222",
+        "internal/desktop/binding_names_test.go:267-296",
+        "internal/desktop/binding_names_test.go:391-404",
+        "task:3",
+        "tasks/learnings.md:2150-2156",
+        "tasks/learnings.md:2373-2379",
+        "tasks/learnings.md:2164-2170"
+      ],
+      "depends_on": [3],
+      "affected_files": [
+        "internal/frontend/desktop/ai-generation.js",
+        "internal/frontend/desktop/ai-panel.js",
+        "internal/frontend/desktop/platform.desktop.js",
+        "internal/frontend/tests/ai-generation.test.js",
+        "internal/frontend/tests/ai-panel.test.js",
+        "internal/frontend/tests/platform.desktop.test.js",
+        "internal/frontend/tests/bindings-stub.js",
+        "internal/desktop/binding_names_test.go"
+      ]
+    },
+    {
+      "n": 5,
+      "done": false,
+      "title": "Open an accepted draft as a new model with no file",
+      "language": "JavaScript",
+      "testable": true,
+      "certainty": "medium",
+      "blast_radius": "high",
+      "patterns_to_follow": [
+        "internal/frontend/static/viewer.js:682-724",
+        "internal/frontend/static/viewer.js:751-757",
+        "internal/frontend/static/viewer.js:246-347",
+        "internal/frontend/static/viewer.js:1176-1215",
+        "internal/frontend/desktop/ai-chat.js:532-542",
+        "internal/frontend/tests/viewer.test.js:4924-5159",
+        "internal/frontend/tests/viewer.test.js:5345-5716",
+        "internal/frontend/tests/viewer.test.js:6681-6720",
+        "task:4",
+        "tasks/learnings.md:2122-2135",
+        "tasks/learnings.md:998-1003",
+        "tasks/learnings.md:1244-1250",
+        "tasks/learnings.md:2081-2087",
+        "tasks/learnings.md:1893-1899",
+        "tasks/learnings.md:1934-1940",
+        "tasks/learnings.md:686-691"
+      ],
+      "depends_on": [4],
+      "affected_files": [
+        "internal/frontend/desktop/ai-generation.js",
+        "internal/frontend/static/viewer.js",
+        "internal/frontend/tests/viewer.test.js",
+        "internal/frontend/tests/ai-generation.test.js"
+      ]
+    },
+    {
+      "n": 6,
+      "done": false,
+      "title": "Describe a new model from a description in the AI guide",
+      "language": "Markdown",
+      "testable": true,
+      "certainty": "high",
+      "blast_radius": "low",
+      "patterns_to_follow": [
+        "internal/desktop/ai_guide_test.go:14-175",
+        "site/content/docs/ai.md:407-476",
+        "task:5",
+        "tasks/learnings.md:2185-2191",
+        "tasks/learnings.md:2269-2275"
+      ],
+      "depends_on": [5],
+      "affected_files": [
+        "site/content/docs/ai.md",
+        "internal/desktop/ai_guide_test.go"
+      ]
+    }
+  ]
+}
