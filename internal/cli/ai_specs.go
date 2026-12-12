@@ -50,12 +50,8 @@ func RunAISpecs(ctx context.Context, path string, slices []string, attempts int,
 	if errors.Is(err, suggest.ErrUnknownSlice) {
 		return err
 	}
-	if err != nil {
-		printTokens(result.Usage)
-		return err
-	}
 
-	if len(result.Slices) == 0 {
+	if err == nil && len(result.Slices) == 0 {
 		if len(slices) == 0 {
 			fmt.Printf("No slice of %s has a gap, so emod makes no model call.\n", path)
 		} else {
@@ -64,7 +60,18 @@ func RunAISpecs(ctx context.Context, path string, slices []string, attempts int,
 		return nil
 	}
 
-	suggestions, notConverged := 0, 0
+	notConverged := printSpecsResult(result)
+	if err != nil {
+		return err
+	}
+	if notConverged > 0 {
+		return &LintError{Message: notConvergedMessage(notConverged), ExitCode: 1}
+	}
+	return nil
+}
+
+func printSpecsResult(result suggest.Result) (notConverged int) {
+	suggestions := 0
 	for _, slice := range result.Slices {
 		if slice.Converged {
 			suggestions += len(slice.Specs)
@@ -82,10 +89,7 @@ func RunAISpecs(ctx context.Context, path string, slices []string, attempts int,
 	fmt.Printf("\n%s.\n", suggestionCount(suggestions))
 	printTokens(result.Usage)
 
-	if notConverged > 0 {
-		return &LintError{Message: notConvergedMessage(notConverged), ExitCode: 1}
-	}
-	return nil
+	return notConverged
 }
 
 func printSpecsAttempt(attempt suggest.Attempt) {

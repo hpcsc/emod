@@ -455,13 +455,13 @@ the diff and the number of suggestions, then the tokens, and returns the error w
 that a model call that fails keeps the suggestions of the slices before it.
 
 **Acceptance Criteria:**
-- [ ] For a model with gaps in two slices whose second call fails, the result holds the first slice with its specs,
+- [x] For a model with gaps in two slices whose second call fails, the result holds the first slice with its specs,
   the source with those specs, its diff and the usage of both calls, and the error names the second slice.
-- [ ] A call that fails on the first slice answers a result with no slice, no source and the usage of the call, as
+- [x] A call that fails on the first slice answers a result with no slice, no source and the usage of the call, as
   before.
-- [ ] `emod ai specs` on that model prints the diff of the first slice, the line with the number of its suggestions
+- [x] `emod ai specs` on that model prints the diff of the first slice, the line with the number of its suggestions
   and the token line, then returns the error with exit code 1; the file holds the same bytes.
-- [ ] The section `## Suggest specs` of the AI guide says that a failed call keeps the suggestions of the slices
+- [x] The section `## Suggest specs` of the AI guide says that a failed call keeps the suggestions of the slices
   before it, and its exit code 1 row keeps "a model call fails".
 
 **Affected Files/Modules:**

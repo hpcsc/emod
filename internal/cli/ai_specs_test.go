@@ -919,8 +919,9 @@ func TestAISpecs(t *testing.T) {
 			require.Equal(t, "AI did not converge for 2 slices, so emod suggests no spec for them", lintErr.Message)
 		})
 
-		t.Run("a model call that fails prints the tokens spent before it and returns its error", func(t *testing.T) {
-			path := writeTemp(t, "library.emod", withGapInReserveACopy(t))
+		t.Run("a model call that fails on the second slice prints the diff of the first slice, its number of suggestions and the tokens, returns the error and leaves the file as it was", func(t *testing.T) {
+			source := withGapInReserveACopy(t)
+			path := writeTemp(t, "library.emod", source)
 			model := llm.NewFake(usedAnswer(workedExampleAnswer, 1000, 200))
 
 			var err error
@@ -929,8 +930,46 @@ func TestAISpecs(t *testing.T) {
 			})
 
 			require.ErrorIs(t, err, llm.ErrNoMoreResponses)
-			require.Contains(t, output, "Tokens: 1000 input, 200 output\n")
+			require.ErrorContains(t, err, `"Reserve a Copy"`)
+			require.Equal(t, addedLines(workedExampleBlocks), linesWithPrefix(output, "+"))
+			requireInOrder(t, output,
+				"  attempt 1: closes 3 gaps, adds no diagnostic\n",
+				"\n@@ ",
+				"\n3 suggestions.\nTokens: 1000 input, 200 output\n")
+			after, readErr := os.ReadFile(path)
+			require.NoError(t, readErr)
+			require.Equal(t, source, string(after))
+		})
+
+		t.Run("a model call that fails after a slice that does not converge prints the diagnostics of that slice and the tokens, and returns the error of the call, not the error of the slice", func(t *testing.T) {
+			path := writeTemp(t, "library.emod", withGapInReserveACopy(t))
+			model := llm.NewFake(usedAnswer(firstGapOnlyAnswer, 10, 5))
+
+			var err error
+			output := captureStdout(t, func() {
+				err = cli.RunAISpecs(context.Background(), path, nil, 1, configLoader(configured, nil), connectTo(model))
+			})
+
+			require.ErrorIs(t, err, llm.ErrNoMoreResponses)
+			var lintErr *cli.LintError
+			require.False(t, errors.As(err, &lintErr), "the error of the failed call must not give way to the error of the slice that does not converge")
+			requireInOrder(t, output,
+				`slice "Borrow a Copy" has no suggestion after 1 attempt. The last attempt has these diagnostics:`+"\n",
+				"\n0 suggestions.\nTokens: 10 input, 5 output\n")
+		})
+
+		t.Run("a model call that fails on the first slice prints no diff and the tokens of the call, and returns the error", func(t *testing.T) {
+			path := writeTemp(t, "library.emod", withGapInReserveACopy(t))
+			model := llm.NewBroken().WithError(errors.New("the provider is unavailable")).WithUsage(llm.Usage{InputTokens: 40, OutputTokens: 9})
+
+			var err error
+			output := captureStdout(t, func() {
+				err = cli.RunAISpecs(context.Background(), path, nil, 3, configLoader(configured, nil), connectTo(model))
+			})
+
+			require.ErrorContains(t, err, "the provider is unavailable")
 			require.NotContains(t, output, "@@ ")
+			require.Contains(t, output, "Tokens: 40 input, 9 output\n")
 		})
 
 		t.Run("an unknown --slice prints no token line", func(t *testing.T) {
@@ -1101,6 +1140,13 @@ func TestAISpecs(t *testing.T) {
 			} {
 				require.Equal(t, 1, strings.Count(section, token), "the section of emod ai specs must say once: %s", token)
 			}
+		})
+
+		t.Run("the section of emod ai specs says once that a model call that fails keeps the suggestions of the slices before it, and its row of exit code 1 names a model call that fails", func(t *testing.T) {
+			section := docSection(t, readFile(t, aiPage), "## Suggest specs", "## Set up AI in the desktop app")
+
+			require.Equal(t, 1, strings.Count(words(section), "When a model call fails, the command still prints the suggestions of the slices that end before that call"))
+			require.Regexp(t, `(?m)^\| 1 \| .*a model call fails.* \|$`, section)
 		})
 
 		t.Run("the example of the section of emod ai specs shows each line that the worked example prints through the Anthropic Messages API, in order", func(t *testing.T) {

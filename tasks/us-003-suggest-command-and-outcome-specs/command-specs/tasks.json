@@ -159,7 +159,7 @@
     },
     {
       "n": 7,
-      "done": false,
+      "done": true,
       "title": "Keep the suggestions of the slices before a model call that fails",
       "language": "Go",
       "testable": true,

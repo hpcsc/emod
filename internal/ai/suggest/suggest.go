@@ -83,6 +83,7 @@ func Specs(ctx context.Context, model llm.Model, effort llm.Effort, request Requ
 	}
 
 	var result Result
+	var failed error
 	suggested := make(map[ast.Position][]*ast.Spec)
 	for _, gaps := range groupBySlice(specs.Gaps(parsed)) {
 		if len(request.Slices) > 0 && !slices.Contains(request.Slices, gaps.Slice.Name) {
@@ -91,7 +92,8 @@ func Specs(ctx context.Context, model llm.Model, effort llm.Effort, request Requ
 		sliceResult, err := suggestFor(ctx, model, effort, request, gaps, diagnostics, settings.progress)
 		result.Usage = result.Usage.Add(sliceResult.Usage)
 		if err != nil {
-			return Result{Usage: result.Usage}, fmt.Errorf("slice %q: %w", gaps.Slice.Name, err)
+			failed = fmt.Errorf("slice %q: %w", gaps.Slice.Name, err)
+			break
 		}
 		result.Slices = append(result.Slices, sliceResult)
 		if sliceResult.Converged {
@@ -103,7 +105,7 @@ func Specs(ctx context.Context, model llm.Model, effort llm.Effort, request Requ
 		result.Source = withSpecs(request, suggested)
 		result.Diff = textdiff.Unified(request.Source, result.Source)
 	}
-	return result, nil
+	return result, failed
 }
 
 func suggestFor(ctx context.Context, model llm.Model, effort llm.Effort, request Request, gaps sliceGaps, diagnostics []*diagnostic.Entry, progress func(Attempt)) (SliceResult, error) {

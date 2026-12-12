@@ -507,6 +507,15 @@ func billingWithItsSpec(t *testing.T) string {
 `)
 }
 
+func addedLinesOf(blocks string) []string {
+	var added []string
+	for _, line := range strings.Split(strings.TrimSuffix(blocks, "\n"), "\n") {
+		added = append(added, "+"+line)
+	}
+
+	return added
+}
+
 func messagesOfRule(entries []*diagnostic.Entry, rule string) []string {
 	var messages []string
 	for _, entry := range entries {
@@ -1569,17 +1578,35 @@ context "Notices" {
 			require.Equal(t, llm.Usage{InputTokens: 150, OutputTokens: 27}, result.Usage)
 		})
 
-		t.Run("a model call that fails stops the run with its error, the name of its slice and the usage of each earlier call and of the failed one", func(t *testing.T) {
+		t.Run("a model call that fails on the second slice stops the run with its error and the name of its slice, and keeps the first slice with its specs, their source and diff, and the usage of both calls", func(t *testing.T) {
 			unavailable := errors.New("the provider is unavailable")
 			model := llm.NewFake(llm.Response{Text: workedExample, Usage: llm.Usage{InputTokens: 100, OutputTokens: 20}}).
 				WithError(unavailable).
 				WithUsage(llm.Usage{InputTokens: 40, OutputTokens: 9})
+			source := withGapInReserveACopy(t)
+
+			result, err := suggest.Specs(context.Background(), model, llm.EffortMedium, request(source, 3))
+
+			require.ErrorIs(t, err, unavailable)
+			require.ErrorContains(t, err, `"Reserve a Copy"`)
+			require.Len(t, result.Slices, 1)
+			require.Equal(t, "Borrow a Copy", result.Slices[0].Name)
+			require.True(t, result.Slices[0].Converged)
+			require.Len(t, result.Slices[0].Specs, 3)
+			require.Equal(t, replaced(t, source, lastSpecOfBorrowACopy, lastSpecOfBorrowACopy+workedExampleBlocks), result.Source)
+			require.Equal(t, addedLinesOf(workedExampleBlocks), lines(result.Diff, "+"))
+			require.Equal(t, llm.Usage{InputTokens: 140, OutputTokens: 29}, result.Usage)
+		})
+
+		t.Run("a model call that fails on the first slice answers a result with no slice, no source and the usage of the call", func(t *testing.T) {
+			unavailable := errors.New("the provider is unavailable")
+			model := llm.NewBroken().WithError(unavailable).WithUsage(llm.Usage{InputTokens: 40, OutputTokens: 9})
 
 			result, err := suggest.Specs(context.Background(), model, llm.EffortMedium, request(withGapInReserveACopy(t), 3))
 
 			require.ErrorIs(t, err, unavailable)
-			require.ErrorContains(t, err, `"Reserve a Copy"`)
-			require.Equal(t, llm.Usage{InputTokens: 140, OutputTokens: 29}, result.Usage)
+			require.ErrorContains(t, err, `"Borrow a Copy"`)
+			require.Equal(t, suggest.Result{Usage: llm.Usage{InputTokens: 40, OutputTokens: 9}}, result)
 		})
 
 		t.Run("an attempt bound below 1 answers an error and sends no request", func(t *testing.T) {

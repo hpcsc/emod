@@ -340,6 +340,11 @@ does not print that file, so a line number can point at other text in your file 
 `openai` provider, the command prints the notice of the [tested tier](#tested-and-compatible-models) that
 `emod ai` prints.
 
+When a model call fails, the command still prints the suggestions of the slices that end before that call:
+the diagnostics of each slice that does not converge, the diff of the specs of each slice that converges,
+and the number of suggestions. Then it prints the tokens of each call, the failed call included, and stops
+with the error.
+
 | Exit code | When |
 | --- | --- |
 | 0 | Each slice with a gap converges, the model has no gap, or AI is not configured |
