@@ -69,6 +69,17 @@ type Gap struct {
 	OnEvent       *ast.Event
 }
 
+func (g Gap) When() (string, []*ast.Field) {
+	switch {
+	case g.Command != nil:
+		return g.Command.Name, g.Command.Fields
+	case g.OnEvent != nil:
+		return g.OnEvent.Name, g.OnEvent.Fields
+	}
+
+	return "", nil
+}
+
 // Gaps answers the gaps of model, slice by slice in source order.
 func Gaps(model *ast.Model) []Gap {
 	if model == nil {

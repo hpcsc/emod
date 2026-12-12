@@ -98,7 +98,7 @@
     },
     {
       "n": 4,
-      "done": false,
+      "done": true,
       "title": "Suggest the spec of an automation gap",
       "language": "Go",
       "testable": true,

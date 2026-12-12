@@ -92,7 +92,7 @@ func userTurn(source string, gaps sliceGaps) string {
 func writeGap(builder *strings.Builder, gap numberedGap) {
 	fmt.Fprintf(builder, "\nGap %d (%s): %s, then %s\n", gap.Number, gap.Kind, whenOf(gap), thenOf(gap))
 	fmt.Fprintf(builder, "  boundary: %s\n", strings.Join(namesOf(gap.Boundary), ", "))
-	if len(gap.Findings) == 0 {
+	if gap.needsSpecInEachAnswer() {
 		builder.WriteString("  no lint rule reports this gap, so the answer must give it a spec\n")
 		return
 	}
@@ -103,11 +103,12 @@ func writeGap(builder *strings.Builder, gap numberedGap) {
 }
 
 func whenOf(gap numberedGap) string {
-	if gap.Command == nil {
+	name, _ := gap.When()
+	if name == "" {
 		return "no when"
 	}
 
-	return "when " + gap.Command.Name
+	return "when " + name
 }
 
 func thenOf(gap numberedGap) string {
@@ -122,6 +123,11 @@ func thenOf(gap numberedGap) string {
 		return fmt.Sprintf("a list of events that holds %s, from the outcome events %s", gap.Event.Name, strings.Join(namesOf(gap.OutcomeEvents), ", "))
 	case specs.ViewForm:
 		return "the view " + gap.View.Name
+	case specs.CommandForm:
+		if gap.OnEvent == nil {
+			return fmt.Sprintf("the command %s, which the automation %s issues every %q", gap.Automation.Command, gap.Automation.Name, gap.Automation.Schedule)
+		}
+		return fmt.Sprintf("the command %s, which the automation %s issues on %s", gap.Automation.Command, gap.Automation.Name, gap.OnEvent.Name)
 	}
 
 	return "of no form that emod can write"
@@ -150,12 +156,12 @@ func declarationsOutside(lines []string, gaps sliceGaps) []string {
 	}
 
 	var declarations []string
-	for _, command := range gaps.commands() {
+	for _, command := range gaps.whenCommands() {
 		if !inside(command.NamePos) {
 			declarations = append(declarations, linesBetween(lines, command.NamePos, command.ClosePos))
 		}
 	}
-	events := uniqueByName(slices.Concat(gaps.boundary(), gaps.outcomeEvents()), func(event *ast.Event) string { return event.Name })
+	events := uniqueByName(slices.Concat(gaps.boundary(), gaps.outcomeEvents(), gaps.onEvents()), func(event *ast.Event) string { return event.Name })
 	for _, event := range events {
 		if !inside(event.NamePos) {
 			declarations = append(declarations, linesBetween(lines, event.NamePos, event.ClosePos))

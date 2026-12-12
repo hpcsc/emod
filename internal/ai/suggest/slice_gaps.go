@@ -13,6 +13,10 @@ type numberedGap struct {
 	Number int
 }
 
+func (g numberedGap) needsSpecInEachAnswer() bool {
+	return len(g.Findings) == 0
+}
+
 type sliceGaps struct {
 	ast.SliceRef
 	numbered []numberedGap
@@ -57,11 +61,7 @@ func (s sliceGaps) plain() []specs.Gap {
 	return plain
 }
 
-func (s sliceGaps) asksForNoWhen() bool {
-	return slices.ContainsFunc(s.numbered, func(gap numberedGap) bool { return gap.Command == nil })
-}
-
-func (s sliceGaps) commands() []*ast.Command {
+func (s sliceGaps) whenCommands() []*ast.Command {
 	var commands []*ast.Command
 	for _, gap := range s.numbered {
 		if gap.Command != nil {
@@ -81,6 +81,28 @@ func (s sliceGaps) views() []*ast.View {
 	}
 
 	return uniqueByName(views, func(view *ast.View) string { return view.Name })
+}
+
+func (s sliceGaps) onEvents() []*ast.Event {
+	var events []*ast.Event
+	for _, gap := range s.numbered {
+		if gap.OnEvent != nil {
+			events = append(events, gap.OnEvent)
+		}
+	}
+
+	return uniqueByName(events, func(event *ast.Event) string { return event.Name })
+}
+
+func (s sliceGaps) issuedCommands() []string {
+	names := make([]string, 0, len(s.numbered))
+	for _, gap := range s.numbered {
+		if gap.Automation != nil && !slices.Contains(names, gap.Automation.Command) {
+			names = append(names, gap.Automation.Command)
+		}
+	}
+
+	return names
 }
 
 func (s sliceGaps) boundary() []*ast.Event {

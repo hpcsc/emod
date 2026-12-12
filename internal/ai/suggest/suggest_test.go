@@ -368,6 +368,78 @@ const releaseDeskView = `{"gap": 2, "name": "lists a desk that a reader claims",
     "when": null,
     "then": {"view": "ReleasedDesksView"}}`
 
+const remindBorrower = `
+    slice "Remind Borrower" {
+      automation "RemindOnBorrow" {
+        on      = CopyBorrowed
+        reads   = OverdueLoansView
+        command = RemindMember
+      }
+    }
+`
+
+const remindBorrowerAnswer = `{"specs": [{"gap": 1, "name": "reminds a member who borrows a copy",
+  "given": [{"name": "CopyReturned", "payload": {"loanId": "L-0", "copyId": "C-1", "returnedAt": null}}],
+  "when": {"name": "CopyBorrowed", "payload": {"loanId": "L-1", "memberId": "M-1042", "copyId": "C-93204", "dueOn": "2026-12-04"}},
+  "then": {"command": "RemindMember"}}]}`
+
+const remindBorrowerBlock = `
+      spec "reminds a member who borrows a copy" {
+        given = [CopyReturned({ loanId = "L-0", copyId = "C-1" })]
+        when  = CopyBorrowed({ loanId = "L-1", memberId = "M-1042", copyId = "C-93204", dueOn = "2026-12-04" })
+        then  = command(RemindMember)
+      }
+`
+
+const recallHourly = `
+    slice "Recall Hourly" {
+      automation "RecallEachHour" {
+        every   = "1h"
+        command = RecallCopy
+      }
+    }
+`
+
+const recallHourlyAnswer = `{"specs": [{"gap": 1, "name": "recalls the overdue copies each hour",
+  "given": [],
+  "when": null,
+  "then": {"command": "RecallCopy"}}]}`
+
+const remindSeatedReader = `
+  slice "Remind Seated Reader" {
+    automation "RemindOnClaim" {
+      on      = DeskClaimed
+      reads   = MemberLoansView
+      command = RemindMember
+    }
+  }
+`
+
+const chaseBorrowedCopy = `
+    slice "Chase Borrowed Copy" {
+      view "BorrowedCopiesView" {
+        subscribes = [CopyBorrowed]
+      }
+
+      automation "RemindOnBorrow" {
+        on      = CopyBorrowed
+        reads   = BorrowedCopiesView
+        command = RemindMember
+      }
+    }
+`
+
+const chaseBorrowedCopyAnswer = `{"specs": [
+  {"gap": 1, "name": "lists the borrowed copies",
+    "given": [{"name": "CopyBorrowed", "payload": {"loanId": "L-1", "memberId": "M-1042", "copyId": "C-93204", "dueOn": "2026-12-04"}}],
+    "when": null,
+    "then": {"view": "BorrowedCopiesView"}},
+  {"gap": 2, "name": "reminds a member who borrows a copy",
+    "given": [],
+    "when": {"name": "CopyBorrowed", "payload": {"loanId": "L-1", "memberId": "M-1042", "copyId": "C-93204", "dueOn": "2026-12-04"}},
+    "then": {"command": "RemindMember"}}
+]}`
+
 func answer(text string) llm.Response {
 	return llm.Response{Text: text, Usage: llm.Usage{InputTokens: 10, OutputTokens: 5}}
 }
@@ -696,6 +768,29 @@ func withoutTheSpecOfReviewMemberLoans(t *testing.T) string {
       }`, "")
 }
 
+func withSpecOfDeskOccupancy(t *testing.T) string {
+	t.Helper()
+	return replaced(t, test.SlicePatternLibraryLending, "      }\n    }\n  }\n\n  slice \"Claim Desk\" {",
+		"      }\n    }\n"+deskOccupancyBlock+"  }\n\n  slice \"Claim Desk\" {")
+}
+
+func withSliceInLoan(t *testing.T, slice string) string {
+	t.Helper()
+	return replaced(t, withSpecOfDeskOccupancy(t), "    }\n  }\n}\n\ncontext \"Reading Room\" {", "    }\n"+slice+"  }\n}\n\ncontext \"Reading Room\" {")
+}
+
+func declarationLines(t *testing.T, source, opening string) []string {
+	t.Helper()
+	lines := strings.Split(source, "\n")
+	start := slices.Index(lines, opening)
+	require.GreaterOrEqual(t, start, 0, "the source has no line %q", opening)
+	closing := opening[:len(opening)-len(strings.TrimLeft(opening, " "))] + "}"
+	length := slices.Index(lines[start:], closing)
+	require.Positive(t, length, "the source has no line %q after %q", closing, opening)
+
+	return lines[start : start+length+1]
+}
+
 func withReleaseDesk() string {
 	return strings.TrimSuffix(test.SlicePatternLibraryLending, "}\n") + releaseDesk + "}\n"
 }
@@ -990,8 +1085,7 @@ func TestSpecs(t *testing.T) {
 				Then: &ast.ThenView{ViewName: "DeskOccupancyView"},
 			}}, slice.Specs)
 			require.Equal(t, []suggest.Attempt{{Slice: "Desk Occupancy", GapCount: 1, Number: 1, MaxAttempts: 3, Closed: 1}}, attempts)
-			require.Equal(t, replaced(t, test.SlicePatternLibraryLending, "      }\n    }\n  }\n\n  slice \"Claim Desk\" {",
-				"      }\n    }\n"+deskOccupancyBlock+"  }\n\n  slice \"Claim Desk\" {"), result.Source)
+			require.Equal(t, withSpecOfDeskOccupancy(t), result.Source)
 			require.Empty(t, lines(result.Diff, "-"))
 			var added []string
 			for _, line := range strings.Split(strings.TrimSuffix(deskOccupancyBlock, "\n"), "\n") {
@@ -1023,6 +1117,48 @@ func TestSpecs(t *testing.T) {
 				},
 				Then: &ast.ThenView{ViewName: "MemberLoansView"},
 			}}, slice.Specs)
+		})
+
+		t.Run("the answer for an automation gap on an event names the on event in when and the command of the automation in then, converges at attempt 1, and the source holds its spec block at the end of the slice", func(t *testing.T) {
+			source := withSliceInLoan(t, remindBorrower)
+			model := llm.NewFake(answer(remindBorrowerAnswer))
+
+			result, err := suggest.Specs(context.Background(), model, llm.EffortMedium, request(source, 3))
+			require.NoError(t, err)
+
+			require.Len(t, result.Slices, 1)
+			slice := result.Slices[0]
+			require.Equal(t, "Remind Borrower", slice.Name)
+			require.True(t, slice.Converged)
+			require.Equal(t, 1, slice.Attempts)
+			require.Equal(t, []*ast.Spec{{
+				Name: "reminds a member who borrows a copy",
+				Given: []*ast.SpecElement{{Name: "CopyReturned", Payload: []*ast.PayloadField{
+					stringField("loanId", "L-0"), stringField("copyId", "C-1"),
+				}}},
+				When: &ast.SpecElement{Name: "CopyBorrowed", Payload: []*ast.PayloadField{
+					stringField("loanId", "L-1"), stringField("memberId", "M-1042"), stringField("copyId", "C-93204"), stringField("dueOn", "2026-12-04"),
+				}},
+				Then: &ast.ThenCommand{CommandName: "RemindMember"},
+			}}, slice.Specs)
+			require.Equal(t, replaced(t, source, "        command = RemindMember\n      }\n    }\n  }\n}\n\ncontext",
+				"        command = RemindMember\n      }\n"+remindBorrowerBlock+"    }\n  }\n}\n\ncontext"), result.Source)
+		})
+
+		t.Run("the answer for an automation gap on a schedule has no when and names the command of the automation in then, and converges at attempt 1", func(t *testing.T) {
+			model := llm.NewFake(answer(recallHourlyAnswer))
+
+			result, err := suggest.Specs(context.Background(), model, llm.EffortMedium, request(withSliceInLoan(t, recallHourly), 3))
+			require.NoError(t, err)
+
+			require.Len(t, result.Slices, 1)
+			require.True(t, result.Slices[0].Converged)
+			require.Equal(t, 1, result.Slices[0].Attempts)
+			require.Equal(t, []*ast.Spec{{
+				Name:  "recalls the overdue copies each hour",
+				Given: []*ast.SpecElement{},
+				Then:  &ast.ThenCommand{CommandName: "RecallCopy"},
+			}}, result.Slices[0].Specs)
 		})
 
 	})
@@ -1513,6 +1649,67 @@ func TestSpecs(t *testing.T) {
 			}
 		})
 
+		t.Run("the user turn writes an automation gap on an event with its kind, its automation, its on event and its command, then its boundary, and says that no lint rule reports it", func(t *testing.T) {
+			block := gapBlock(t, userTurnOf(t, withSliceInLoan(t, remindBorrower)), 1)
+
+			require.Regexp(t, `^Gap 1\b.*\bautomation-without-spec\b`, block[0])
+			for _, name := range []string{"RemindOnBorrow", "CopyBorrowed", "RemindMember"} {
+				require.Regexp(t, `\b`+name+`\b`, block[0])
+			}
+			require.Regexp(t, `\bwhen CopyBorrowed\b`, block[0])
+			require.True(t, slices.ContainsFunc(block[1:], func(line string) bool {
+				return regexp.MustCompile(`\bboundary\b.*\bCopyBorrowed\b.*\bCopyReturned\b`).MatchString(line)
+			}))
+			require.Regexp(t, `(?i)\bno lint rule\b`, strings.Join(block, "\n"))
+			require.False(t, slices.ContainsFunc(block, func(line string) bool { return strings.Contains(line, ".emod:") }))
+		})
+
+		t.Run("the user turn writes an automation gap on a schedule with no when, its automation, its schedule and its command", func(t *testing.T) {
+			block := gapBlock(t, userTurnOf(t, withSliceInLoan(t, recallHourly)), 1)
+
+			require.Regexp(t, `^Gap 1\b.*\bautomation-without-spec\b.*\bno when\b`, block[0])
+			for _, name := range []string{"RecallEachHour", `"1h"`, "RecallCopy"} {
+				require.Contains(t, block[0], name)
+			}
+		})
+
+		t.Run("the user turn holds each line of the declaration of the on event of each automation gap that another slice declares", func(t *testing.T) {
+			source := withSliceInLoan(t, `
+    slice "Remind Borrower" {
+      automation "RemindOnBorrow" {
+        on      = CopyBorrowed
+        command = RemindMember
+      }
+
+      automation "RecallOnReturn" {
+        on      = CopyReturned
+        command = RecallCopy
+      }
+    }
+`)
+			turnLines := strings.Split(userTurnOf(t, source), "\n")
+
+			for _, opening := range []string{`      event "CopyBorrowed" {`, `      event "CopyReturned" {`} {
+				for _, line := range declarationLines(t, source, opening) {
+					require.Contains(t, turnLines, line)
+				}
+			}
+		})
+
+		t.Run("the user turn of an automation gap holds each line of the declarations of its on event and of its boundary events from other slices, and no line of the view that it reads or of the command that it issues", func(t *testing.T) {
+			source := strings.TrimSuffix(withSpecOfDeskOccupancy(t), "}\n") + remindSeatedReader + "}\n"
+			turn := userTurnOf(t, source)
+			turnLines := strings.Split(turn, "\n")
+
+			for _, opening := range []string{`    event "DeskClaimed" {`, `      event "CopyBorrowed" {`, `      event "CopyReturned" {`} {
+				for _, line := range declarationLines(t, source, opening) {
+					require.Contains(t, turnLines, line)
+				}
+			}
+			require.NotContains(t, turn, `view "MemberLoansView" {`)
+			require.NotContains(t, turn, `command "RemindMember" {`)
+		})
+
 		t.Run("the system prompt holds the description of each rule that a gap carries and of spec/given-outside-boundary, and of no other rule", func(t *testing.T) {
 			model := llm.NewFake(answer(workedExample))
 
@@ -1683,6 +1880,62 @@ func TestSpecs(t *testing.T) {
 				reason: `"refuses a copy already on loan".*\bno rejection\b`,
 			},
 			{
+				name:   "a when of an automation gap that names an event other than its on event",
+				source: func(t *testing.T) string { return withSliceInLoan(t, remindBorrower) },
+				answer: remindBorrowerAnswer,
+				old:    `"when": {"name": "CopyBorrowed", "payload": {"loanId": "L-1", "memberId": "M-1042", "copyId": "C-93204", "dueOn": "2026-12-04"}}`,
+				new:    `"when": {"name": "CopyReturned", "payload": {"loanId": "L-1", "copyId": "C-93204", "returnedAt": null}}`,
+				reason: `"reminds a member who borrows a copy".*\bCopyReturned\b.*\bCopyBorrowed\b`,
+			},
+			{
+				name:   "no when for an automation gap on an event",
+				source: func(t *testing.T) string { return withSliceInLoan(t, remindBorrower) },
+				answer: remindBorrowerAnswer,
+				old:    `"when": {"name": "CopyBorrowed", "payload": {"loanId": "L-1", "memberId": "M-1042", "copyId": "C-93204", "dueOn": "2026-12-04"}}`,
+				new:    `"when": null`,
+				reason: `"reminds a member who borrows a copy".*\bno when\b.*\bCopyBorrowed\b`,
+			},
+			{
+				name:   "a when for an automation gap on a schedule",
+				source: func(t *testing.T) string { return withSliceInLoan(t, recallHourly) },
+				answer: recallHourlyAnswer,
+				old:    `"when": null`,
+				new:    `"when": {"name": "CopyBorrowed", "payload": {"loanId": "L-1", "memberId": "M-1042", "copyId": "C-93204", "dueOn": "2026-12-04"}}`,
+				reason: `"recalls the overdue copies each hour".*\bCopyBorrowed\b`,
+			},
+			{
+				name:   "a given of an automation gap that names an event that the view it reads does not subscribe to",
+				source: func(t *testing.T) string { return withSliceInLoan(t, remindBorrower) },
+				answer: remindBorrowerAnswer,
+				old:    `"given": [{"name": "CopyReturned", "payload": {"loanId": "L-0", "copyId": "C-1", "returnedAt": null}}]`,
+				new:    `"given": [{"name": "MemberReminded", "payload": {"loanId": "L-0", "memberId": "M-1042", "remindedAt": null}}]`,
+				reason: `"reminds a member who borrows a copy".*\bMemberReminded\b`,
+			},
+			{
+				name:   "a then of an automation gap that names a command that its automation does not issue",
+				source: func(t *testing.T) string { return withSliceInLoan(t, remindBorrower) },
+				answer: remindBorrowerAnswer,
+				old:    `"then": {"command": "RemindMember"}`,
+				new:    `"then": {"command": "RecallCopy"}`,
+				reason: `"reminds a member who borrows a copy".*\bRecallCopy\b.*\bRemindMember\b`,
+			},
+			{
+				name:   "a then of an automation gap that is a view",
+				source: func(t *testing.T) string { return withSliceInLoan(t, remindBorrower) },
+				answer: remindBorrowerAnswer,
+				old:    `"then": {"command": "RemindMember"}`,
+				new:    `"then": {"view": "OverdueLoansView"}`,
+				reason: `"reminds a member who borrows a copy".*\bno command\b.*\bRemindMember\b`,
+			},
+			{
+				name:   "no spec for the automation gap",
+				source: func(t *testing.T) string { return withSliceInLoan(t, remindBorrower) },
+				answer: remindBorrowerAnswer,
+				old:    remindBorrowerAnswer,
+				new:    `{"specs": []}`,
+				reason: `\bgap 1\b.*\bno spec\b`,
+			},
+			{
 				name:   "no spec for the view gap",
 				source: func(*testing.T) string { return test.SlicePatternLibraryLending },
 				answer: deskOccupancyAnswer,
@@ -1732,6 +1985,36 @@ func TestSpecs(t *testing.T) {
 	})
 
 	t.Run("checked answer", func(t *testing.T) {
+		t.Run("a field that the on event of an automation gap does not declare and a literal that its type does not allow go to the check, which sends their diagnostics", func(t *testing.T) {
+			for _, tc := range []struct {
+				name, new, line string
+			}{
+				{
+					name: "an undeclared field",
+					new:  `"dueOn": "2026-12-04", "shelf": "A-1"}}`,
+					line: `^generated\.emod:\d+: payload field "shelf" is not declared on event "CopyBorrowed"$`,
+				},
+				{
+					name: "a date that is not a date",
+					new:  `"dueOn": "next week"}}`,
+					line: `^generated\.emod:\d+: payload value "next week" for field "dueOn" is not a valid date\b`,
+				},
+			} {
+				t.Run(tc.name, func(t *testing.T) {
+					model := llm.NewFake(answer(replaced(t, remindBorrowerAnswer, `"dueOn": "2026-12-04"}}`, tc.new)), answer(remindBorrowerAnswer))
+
+					result, err := suggest.Specs(context.Background(), model, llm.EffortMedium, request(withSliceInLoan(t, remindBorrower), 3))
+					require.NoError(t, err)
+
+					require.True(t, result.Slices[0].Converged)
+					require.Equal(t, 2, result.Slices[0].Attempts)
+					sent := lines(model.Requests()[1].Messages[2].Content, "generated.emod:")
+					require.Len(t, sent, 1)
+					require.Regexp(t, tc.line, sent[0])
+				})
+			}
+		})
+
 		t.Run("a field that a given event of a view gap does not declare and a literal that its type does not allow go to the check, which sends their diagnostics", func(t *testing.T) {
 			for _, tc := range []struct {
 				name, new, line string
@@ -1939,6 +2222,7 @@ func TestSpecs(t *testing.T) {
 				{name: "a slice with rejection gaps and an outcome gap", output: schemaSent(t, test.SpecGapLibraryLending), objects: 16},
 				{name: "a slice with only a view gap", output: schemaSent(t, test.SlicePatternLibraryLending), objects: 5},
 				{name: "a slice with a rejection entry gap and a view gap", output: schemaSent(t, withReleaseDesk(), "Release Desk"), objects: 10},
+				{name: "a slice with a view gap and an automation gap", output: schemaSent(t, withSliceInLoan(t, chaseBorrowedCopy)), objects: 8},
 			} {
 				t.Run(tc.name, func(t *testing.T) {
 					var objects int
@@ -2035,12 +2319,13 @@ func TestSpecs(t *testing.T) {
 			require.Error(t, output.Check(replaced(t, collects, collectsThen, `"then": {"rejected": "OneLoanPerCopy"}`)))
 		})
 
-		t.Run("each list of the schema of a slice with an outcome gap or a view gap is a JSON list", func(t *testing.T) {
+		t.Run("each list of the schema of a slice with an outcome gap, a view gap or an automation gap is a JSON list", func(t *testing.T) {
 			for _, output := range []*schema.Output{
 				schemaSent(t, test.SpecGapLibraryLending),
 				schemaSent(t, withOnlyTheOutcomeGap(t)),
 				schemaSent(t, test.SlicePatternLibraryLending),
 				schemaSent(t, withReleaseDesk(), "Release Desk"),
+				schemaSent(t, withSliceInLoan(t, chaseBorrowedCopy)),
 			} {
 				var lists int
 				for _, object := range schemaObjects(output.Document()) {
@@ -2111,6 +2396,72 @@ func TestSpecs(t *testing.T) {
 			then := thenSchemaOf(schemaSent(t, source))
 
 			require.Equal(t, map[string]any{"type": "string", "enum": []any{"FreeDesksView", "DeskOccupancyView"}}, then["properties"].(map[string]any)["view"])
+		})
+
+		t.Run("the schema of a slice with an automation gap on an event takes its on event with its fields in when and its command in then, and fails another command, a view and a rejection", func(t *testing.T) {
+			output := schemaSent(t, withSliceInLoan(t, remindBorrower))
+
+			require.NoError(t, output.Check(remindBorrowerAnswer))
+			require.Equal(t, []string{"CopyBorrowed(copyId, dueOn, loanId, memberId)"}, whenArms(whenSchemaOf(output)))
+			require.Equal(t, map[string]any{"type": "string", "enum": []any{"RemindMember"}}, thenSchemaOf(output)["properties"].(map[string]any)["command"])
+			for _, failing := range []string{
+				`"then": {"command": "RecallCopy"}`,
+				`"then": {"view": "OverdueLoansView"}`,
+				`"then": {"rejected": "OneCopyPerLoan"}`,
+			} {
+				require.Error(t, output.Check(replaced(t, remindBorrowerAnswer, `"then": {"command": "RemindMember"}`, failing)), failing)
+			}
+		})
+
+		t.Run("the schema of a slice with an automation gap on a schedule takes no value in when and its command in then, and fails another command, a view and a rejection", func(t *testing.T) {
+			output := schemaSent(t, withSliceInLoan(t, recallHourly))
+
+			require.NoError(t, output.Check(recallHourlyAnswer))
+			require.Equal(t, []string{"null"}, whenArms(whenSchemaOf(output)))
+			for _, failing := range []string{
+				`"then": {"command": "RemindMember"}`,
+				`"then": {"view": "OverdueLoansView"}`,
+				`"then": {"rejected": "OneCopyPerLoan"}`,
+			} {
+				require.Error(t, output.Check(replaced(t, recallHourlyAnswer, `"then": {"command": "RecallCopy"}`, failing)), failing)
+			}
+		})
+
+		t.Run("the schema of a slice with two automation gaps takes each on event and no value in when, and each command that they issue in then", func(t *testing.T) {
+			source := withSliceInLoan(t, `
+    slice "Remind Borrower" {
+      automation "RemindOnBorrow" {
+        on      = CopyBorrowed
+        command = RemindMember
+      }
+
+      automation "RecallOnReturn" {
+        on      = CopyReturned
+        command = RecallCopy
+      }
+
+      automation "RecallEachHour" {
+        every   = "1h"
+        command = RecallCopy
+      }
+    }
+`)
+
+			output := schemaSent(t, source)
+
+			require.Equal(t, []string{"CopyBorrowed(copyId, dueOn, loanId, memberId)", "CopyReturned(copyId, loanId, returnedAt)", "null"}, whenArms(whenSchemaOf(output)))
+			require.Equal(t, map[string]any{"type": "string", "enum": []any{"RemindMember", "RecallCopy"}}, thenSchemaOf(output)["properties"].(map[string]any)["command"])
+		})
+
+		t.Run("the schema of a slice with a view gap and an automation gap takes the on event or no value in when, and an anyOf of the view object and the command object in then", func(t *testing.T) {
+			output := schemaSent(t, withSliceInLoan(t, chaseBorrowedCopy))
+
+			require.Equal(t, []string{"CopyBorrowed(copyId, dueOn, loanId, memberId)", "null"}, whenArms(whenSchemaOf(output)))
+			anyOf, shapes := shapesOf(thenSchemaOf(output))
+			require.True(t, anyOf)
+			require.ElementsMatch(t, []string{"view", "command"}, shapes)
+			require.Equal(t, map[string]any{"type": "string", "enum": []any{"RemindMember"}}, propertyOf(thenSchemaOf(output), "command"))
+			require.NoError(t, output.Check(chaseBorrowedCopyAnswer))
 		})
 
 		t.Run("the when of a slice whose gaps all have a command takes only those commands", func(t *testing.T) {

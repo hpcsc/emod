@@ -32,6 +32,7 @@ type answerThen struct {
 	Rejected string          `json:"rejected"`
 	Events   []answerElement `json:"events"`
 	View     string          `json:"view"`
+	Command  string          `json:"command"`
 }
 
 func decodeAnswer(text string) (answer, error) {
@@ -63,7 +64,7 @@ func (a answer) specsFor(gaps sliceGaps) ([]*ast.Spec, error) {
 		suggested = append(suggested, built)
 	}
 	for _, gap := range gaps.numbered {
-		if _, given := namesByGapNumber[gap.Number]; !given && len(gap.Findings) == 0 {
+		if _, given := namesByGapNumber[gap.Number]; !given && gap.needsSpecInEachAnswer() {
 			return nil, fmt.Errorf("the answer gives gap %d no spec; no lint rule reports this gap, so each answer must give it a spec", gap.Number)
 		}
 	}
@@ -101,20 +102,21 @@ func (s answerSpec) specFor(gap numberedGap) (*ast.Spec, error) {
 }
 
 func (s answerSpec) whenFor(gap numberedGap) (*ast.SpecElement, error) {
-	if gap.Command == nil {
+	name, fields := gap.When()
+	if name == "" {
 		if s.When != nil {
 			return nil, fmt.Errorf("spec %q names %s in when, but the spec of gap %d has no when", s.Name, s.When.Name, gap.Number)
 		}
 		return nil, nil
 	}
 	if s.When == nil {
-		return nil, fmt.Errorf("spec %q has no when, but gap %d needs %s in when", s.Name, gap.Number, gap.Command.Name)
+		return nil, fmt.Errorf("spec %q has no when, but gap %d needs %s in when", s.Name, gap.Number, name)
 	}
-	if s.When.Name != gap.Command.Name {
-		return nil, fmt.Errorf("spec %q names %s in when, which is not %s, the command of gap %d", s.Name, s.When.Name, gap.Command.Name, gap.Number)
+	if s.When.Name != name {
+		return nil, fmt.Errorf("spec %q names %s in when, which is not %s, the when of gap %d", s.Name, s.When.Name, name, gap.Number)
 	}
 
-	return s.When.specElement(s.Name, gap.Command.Fields)
+	return s.When.specElement(s.Name, fields)
 }
 
 func (s answerSpec) thenFor(gap numberedGap) (ast.ThenClause, error) {
@@ -125,6 +127,8 @@ func (s answerSpec) thenFor(gap numberedGap) (ast.ThenClause, error) {
 		return s.eventsFor(gap)
 	case specs.ViewForm:
 		return s.viewFor(gap)
+	case specs.CommandForm:
+		return s.commandFor(gap)
 	}
 
 	return nil, fmt.Errorf("gap %d is of the kind %s, which has no form of then", gap.Number, gap.Kind)
@@ -177,6 +181,17 @@ func (s answerSpec) viewFor(gap numberedGap) (*ast.ThenView, error) {
 	}
 
 	return &ast.ThenView{ViewName: gap.View.Name}, nil
+}
+
+func (s answerSpec) commandFor(gap numberedGap) (*ast.ThenCommand, error) {
+	if s.Then.Command == "" {
+		return nil, fmt.Errorf("spec %q states no command in then, but gap %d needs %s, the command that %s issues", s.Name, gap.Number, gap.Automation.Command, gap.Automation.Name)
+	}
+	if s.Then.Command != gap.Automation.Command {
+		return nil, fmt.Errorf("spec %q names %s in command, which is not %s, the command that %s issues in gap %d", s.Name, s.Then.Command, gap.Automation.Command, gap.Automation.Name, gap.Number)
+	}
+
+	return &ast.ThenCommand{CommandName: gap.Automation.Command}, nil
 }
 
 func (e answerElement) specElement(specName string, declared []*ast.Field) (*ast.SpecElement, error) {

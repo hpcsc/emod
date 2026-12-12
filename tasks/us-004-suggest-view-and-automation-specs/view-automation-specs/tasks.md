@@ -399,26 +399,26 @@ writes an automation gap with its automation, its on event or its schedule, its 
 the declaration of an on event from another slice.
 
 **Acceptance Criteria:**
-- [ ] For a source that adds to `test.SlicePatternLibraryLending` a slice of the aggregate "Loan" that declares only
+- [x] For a source that adds to `test.SlicePatternLibraryLending` a slice of the aggregate "Loan" that declares only
   an automation on `CopyBorrowed` that reads `OverdueLoansView` and issues `RemindMember`, an answer whose spec names
   `CopyBorrowed` with a payload in `when`, events of the boundary in `given`, and the command `RemindMember`,
   converges at attempt 1, and `Result.Source` holds that spec block at the end of the new slice, written out in the
   test.
-- [ ] For a slice that declares only an automation on an `every` schedule, a spec with no `when` and its command
+- [x] For a slice that declares only an automation on an `every` schedule, a spec with no `when` and its command
   converges.
-- [ ] Each of these answers is unusable, with a reason that names the spec and the element; the next request holds
+- [x] Each of these answers is unusable, with a reason that names the spec and the element; the next request holds
   the reason, and a valid next answer converges at attempt 2: a `when` that names another event; no `when` for a gap
   on an event; a `when` for a gap on a schedule; a `given` event that the view the automation reads does not
   subscribe to; an answer that gives the automation gap no spec.
-- [ ] A `when` payload with a field that the on event does not declare, or a literal that its type does not allow,
+- [x] A `when` payload with a field that the on event does not declare, or a literal that its type does not allow,
   is not refused: the validator's diagnostic is added, and the next request holds it.
-- [ ] The schema of each of these slices, read by `schema.Parse`, passes the valid answer and fails a `then` that
+- [x] The schema of each of these slices, read by `schema.Parse`, passes the valid answer and fails a `then` that
   names a command that no automation of the gaps issues, a view or a `rejected`.
-- [ ] For a source that adds to "Reading Room" of `test.SlicePatternLibraryLending` a slice that declares only an
+- [x] For a source that adds to "Reading Room" of `test.SlicePatternLibraryLending` a slice that declares only an
   automation on `DeskClaimed` that reads `MemberLoansView` of "Lending" and issues `RemindMember`, the user turn
   holds each line of the declarations of `DeskClaimed`, `CopyBorrowed` and `CopyReturned`, as the file writes them,
   and no line of the declaration of `MemberLoansView` or of `RemindMember`.
-- [ ] Each existing leaf of `TestSpecs` passes with no change to its expected values.
+- [x] Each existing leaf of `TestSpecs` passes with no change to its expected values.
 
 **Affected Files/Modules:**
 - `internal/ai/suggest/slice_gaps.go` — the on events of the automation gaps, and the commands that their automations
