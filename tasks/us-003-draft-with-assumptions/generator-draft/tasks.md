@@ -205,25 +205,25 @@ gives the source of the last answer, whether it converged, the number of attempt
 attempt and the tokens of every call.
 
 **Acceptance Criteria:**
-- [ ] An answer that holds the draft of the worked example passes at the first attempt: the draft holds its
+- [x] An answer that holds the draft of the worked example passes at the first attempt: the draft holds its
   source, converged, 1 attempt, no diagnostic and the tokens of the call, in one whole `require.Equal` of the
   draft.
-- [ ] A first answer that holds the worked example with no `reads` on `CaseOpener`, then the worked example,
+- [x] A first answer that holds the worked example with no `reads` on `CaseOpener`, then the worked example,
   give a draft that converged at attempt 2. The second request ends with a user turn that holds each
   diagnostic of the first attempt with its rule name in brackets, `[view/never-read]` and
   `[automation/missing-todo-list]`, and the tokens of the draft are the sum of both calls.
-- [ ] An answer whose only diagnostics are of severity info (the worked example with one spec on "Classify
+- [x] An answer whose only diagnostics are of severity info (the worked example with one spec on "Classify
   Email") does not converge: it goes back to the model, and with a limit of 1 the draft did not converge and
   holds both info diagnostics.
-- [ ] Four answers that each fail the check give a draft that did not converge, with the source of the fourth
+- [x] Four answers that each fail the check give a draft that did not converge, with the source of the fourth
   answer, 4 attempts and the diagnostics of the fourth, and the model gets no fifth request. With a limit of
   2 in the request, two failing answers give 2 attempts and the model gets no third request.
-- [ ] Four answers that hold no emod source give a draft that did not converge, with the diagnostic that the
+- [x] Four answers that hold no emod source give a draft that did not converge, with the diagnostic that the
   answer holds no emod source, read from the outcome of the loop and not from a second check.
-- [ ] Each request to the model has `llm.EffortHigh` when the request leaves the effort unset, and
+- [x] Each request to the model has `llm.EffortHigh` when the request leaves the effort unset, and
   `llm.EffortLow` when the request sets it.
-- [ ] A request with a limit below 0 gives an error and sends no request to the model.
-- [ ] Each request holds one message before the feedback: a user turn that holds the description. The system
+- [x] A request with a limit below 0 gives an error and sends no request to the model.
+- [x] Each request holds one message before the feedback: a user turn that holds the description. The system
   prompt is not empty and does not hold the description.
 
 **Affected Files/Modules:**
