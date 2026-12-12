@@ -33,11 +33,6 @@ in this repo; append only learnings that generalise beyond the task that surface
 - Learning: every heading in `docs/dsl-reference.md` is `## <n>. <Title>`, so its in-document links are number-prefixed slugs (`[Slice Patterns](#6-slice-patterns)`, `[Flows](#7-flows)`, `[Cross-References](#10-cross-references)`). Inserting, removing or reordering a section renumbers every heading below it *and* invalidates each link that cites one of those numbers — four such links exist today. Nothing catches the drift: neither `Taskfile.yml` nor `.github/workflows/ci.yml` runs a markdown link check, and a stale `#7-cross-references` link (pointing at "7. Fields") survived an earlier insertion unnoticed. After editing the section list, re-derive the anchors by listing `^## [0-9]+\.` and `\(#[0-9]+-` and reconciling the two.
 - Apply when: adding, removing or reordering a numbered section in `docs/dsl-reference.md` (or any doc using `## <n>. Title` headings).
 
-## Never write emod source with `%q` — the language has no escape sequences
-- Type: constraint
-- Learning: an emod string literal runs verbatim from one quote to the next; the lexer performs no unescaping. `%q`/`strconv.Quote` therefore breaks formatter idempotence — a backslash or tab in the text is written as two characters that read back as themselves, so `C:\hotel` becomes `C:\\hotel` then `C:\\\\hotel` on successive `emod fmt` runs. `formatter.go` has `quoted(text)` (`internal/formatter/formatter.go:47`) for this; every name and every description goes through it. The counterpart obligation is a round-trip subtest per hazard character (backslash, tab, quote, `%`, non-ASCII) asserting a second `Format` of the output produces identical bytes — `internal/formatter/formatter_test.go` has that table, and note the JSON/CUE exporters do the opposite (they must escape, and have their own export-then-decode subtests pinning that the text survives).
-- Apply when: emitting emod source text from Go — the formatter, any codegen, LSP edits, or example generation.
-
 ## Additive output changes owe a byte-identical receipt for models that do not use the feature
 - Type: convention
 - Learning: every writer in this repo (`internal/formatter`, `internal/export`, `internal/diagram/svg.go`) is expected to produce the exact bytes it produced before when the new field is absent, and the change must prove it rather than assert it. The diagram packages do this with `withoutDescriptions` (`internal/diagram/contract_test.go:589`), which strips the new prose from a model and compares shapes, fills, positions and arrows against the described render, so a change that added, moved or repainted a box fails. The undescribed `test.HotelReservation` fixture exists to be the same witness for the parser and CLI layers. State the receipt in the commit message; a reviewer reads its absence as unverified scope creep.
@@ -592,11 +587,6 @@ in this repo; append only learnings that generalise beyond the task that surface
 - Type: recurring-finding
 - Learning: US-010's payload check filed every command's and event's fields in one `map[string]map[string]*ast.Field` keyed by name, so a model declaring both `command Borrow` and `event Borrow` accepted on either a payload field only the other declares, and the diagnostic named the wrong kind. Nothing in the suite noticed: the shared fixtures give commands and events distinct names, which is also why `declaresCommandOrEvent` has always looked safe. A spec's `when` resolving against commands *and* events is exactly the shape that makes the collision reachable. Key such an index by kind — `commandFieldsByName` beside `eventFieldsByName` — and resolve a reference to a small `{kind, fields}` value so the lookup and the diagnostic's wording cannot disagree.
 - Apply when: adding a per-construct index to `internal/validator`, or reasoning about a spec reference that resolves against more than one construct kind.
-
-## A criterion can ask for something the language cannot express
-- Type: constraint
-- Learning: US-010 Task 5 required a payload value containing a double quote to survive parse → format → parse. An emod string runs verbatim from one quote to the next, so no source can hold one — the criterion was unsatisfiable as written, and the pre-existing description hazard table omits the double quote for the same reason. The behaviour it was reaching for is still testable, but only from the AST: a model built in Go (as the importer and the viewer's save path build one) does carry such a value, and `internal/export`'s CUE table exercises it there. Two lessons: check a round-trip criterion against what the *language* admits before ticking it, and remember that a writer's inputs are not limited to what a parser can produce.
-- Apply when: writing or closing a round-trip criterion over string content, or choosing hazard characters for a formatter or exporter test.
 
 ## A tag key is an indirection: the event's field is `tags`, never the predicate's `Value`
 - Type: recurring-finding
@@ -2421,3 +2411,45 @@ in this repo; append only learnings that generalise beyond the task that surface
 - Observed: task 5
 - Learning: clickbait-event reports an event whose only field is an ID, such as bookingId, so an example in prompt/dsl-summary.md failed oracle.Check until each event got a field of the domain (amount, confirmedAt). emod fmt also writes a slice's command before its view and aligns 'command -> event:    ', so a fenced block that must equal formatter.Format follows that layout.
 - Apply when: writing an emod example for a prompt file, a brief or a fixture that a test requires to pass oracle.Check with no diagnostic and to equal formatter.Format
+
+## An emod string is an HCL string, so a double quote, a line break and a template sequence round-trip through escapes
+- Type: constraint
+- Recorded: 2026-12-12
+- Observed: task 4 — us-002-spec-suggestions
+- Learning: The parser reads a string literal through HCL, which decodes \", \n, \\ and $${, and formatter.quotedTokens writes a value with hclwrite.TokensForValue, so a name or a payload string with a double quote, a line break, a backslash, ${x} or %{y} formats and parses back unchanged; the leaf on writable strings in internal/ai/suggest/suggest_test.go checks it. Still write strings through hclwrite and never with %q, which writes Go escapes such as \x that HCL does not read and leaves ${ unescaped.
+- Apply when: emitting emod source text from Go (the formatter, codegen, LSP edits, an AI answer turned into AST), choosing hazard characters for a round-trip test, or deciding which strings an answer or a criterion may hold
+
+## A render that refuses what the check already reports leaves no answer that closes some gaps and not others
+- Type: recurring-finding
+- Recorded: 2026-12-12
+- Observed: task 4 — us-002-spec-suggestions
+- Learning: The spec-suggestions breakdown had its render refuse an answer that gives a gap no spec, while Task 3 and Task 6 needed such an answer to reach the check (its open finding in the diagnostics, 1 closed in the progress line); with both, every valid answer closes all gaps or is refused. The run sent a gap with no spec to the check instead and recorded the decision.
+- Apply when: decomposing an AI feature whose answer passes a render or parse step that can refuse it and then the check, when a criterion or a progress count reports the part of an answer that the check accepts
+
+## A provider gets the keys of a request schema sorted, because schema.Output keeps the schema as a map
+- Type: constraint
+- Recorded: 2026-12-12
+- Observed: task 3 — us-002-spec-suggestions
+- Learning: schema.Parse decodes llm.GenerateRequest.Schema into a map[string]any and both adapters send Output.Document(), so the order of properties that a feature writes (for example with jsonschema.Schema.PropertyOrder) never reaches Anthropic or OpenAI. A design check showed that the jsonschema-go builder the run added for that order bought nothing, and the run went back to plain maps.
+- Apply when: building a JSON Schema for llm.GenerateRequest.Schema, choosing a schema builder, or relying on the order of properties to guide the order in which a model writes an answer
+
+## A request schema built from Go maps writes an empty list as null unless the code makes the list
+- Type: recurring-finding
+- Recorded: 2026-12-12
+- Observed: task 3 — us-002-spec-suggestions
+- Learning: slices.Sorted(maps.Keys(m)) of an empty map and a nil []any both marshal as null, so an element with no fields got "required": null and a gap with no boundary event got "anyOf": null; JSON Schema needs arrays there and OpenAI strict mode sends the schema as is. Build such lists with slices.AppendSeq(make([]T, 0, n), …), and give an array that can take nothing "items": false.
+- Apply when: building a JSON Schema in Go for a structured answer, especially enums, required lists and anyOf over model elements that can be empty
+
+## A new package must not take a name that another internal package owns, even when the proposal names both
+- Type: recurring-finding
+- Recorded: 2026-12-12
+- Observed: task 3 — us-002-spec-suggestions
+- Learning: The plan approved internal/ai/specs beside internal/specs because docs/proposals/ai/05-spec-suggestions.md names both; two design checks and the final audit pass raised it under naming.md section 1, and the run renamed it to internal/ai/suggest (suggest.Specs) in its last commits, after the next deliverable had planned against the old name.
+- Apply when: decomposing a story or a deliverable that adds a Go package, especially one whose name a proposal gives, or reviewing a plan that accepts two packages with one name
+
+## A task that adds a function whose signature returns an error owns what that error does
+- Type: convention
+- Recorded: 2026-12-12
+- Observed: task 1 — us-002-spec-suggestions
+- Learning: The spec-suggestions breakdown put repair.WithAssemble(func(answer string) (string, error)) in Task 1 and the behaviour of the error of assemble in Task 2, but the Task 1 code had to handle the error to compile, so the branch and its leaf landed in Task 1 and a Task 2 criterion was met before Task 2 began.
+- Apply when: decomposing a story that adds an option, a callback or a function whose signature returns an error, when a later task describes what that error does
