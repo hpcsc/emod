@@ -382,7 +382,8 @@ The document has these keys:
 | `source` | The whole file as `emod fmt` writes it, with the specs of each slice that converges. Empty when no slice converges. |
 | `diff` | The diff of `source` against the file, as the text output prints it. Empty when no slice converges. |
 | `usage` | The tokens of all calls, in `input_tokens` and `output_tokens` |
-| `error` | The message of the error of a model call that fails. Only a run with such an error has this key. |
+| `written` | `true` when `--apply` wrote the file. Only a run that wrote the file has this key. |
+| `error` | The message of the error of a model call that fails, or of the write of `--apply`. Only a run with such an error has this key. |
 
 Each slice result has these keys:
 
@@ -457,9 +458,13 @@ check of emod does.
 
 After a model call that fails, the document still holds the slices that end before that call, the `source`
 and the `diff` of their specs, and the `usage` of each call, the failed call included. `error` holds the
-message of the error, and the command also prints the error on stderr. The exit codes are the exit codes of the text output. A suggestion with a
-payload number that `emod export --format json` cannot write, such as `0e5`, is the exception: it stops the
-command with exit code 1, and stdout holds no document.
+message of the error, and the command also prints the error on stderr. The exit codes are the exit codes of
+the text output.
+
+`--apply` with `--format json` writes the file as with the text output, and the command prints the document
+after the write. The document holds `written` as `true` when the command wrote the file. When the file
+changed after emod read it, or emod cannot write it, the document has no `written`, and `error` holds the
+message. Stdout holds no line about the write.
 
 With no AI configured, the document holds `configured` as `false` and `setup`, the setup steps that
 `emod ai` prints, and the exit code is 0:

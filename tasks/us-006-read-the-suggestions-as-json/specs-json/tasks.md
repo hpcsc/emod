@@ -467,16 +467,16 @@ the same lines in the same order as before. The subsection of the AI guide says 
 `--format json`.
 
 **Acceptance Criteria:**
-- [ ] `--apply --format json` on a formatted file of the worked example: after the run the file holds the three specs,
+- [x] `--apply --format json` on a formatted file of the worked example: after the run the file holds the three specs,
   the document has `written` true, stdout is one JSON value, and the error is nil.
-- [ ] `--format json` with no `--apply` on the same file: the document has no key `written`, the file holds the same
+- [x] `--format json` with no `--apply` on the same file: the document has no key `written`, the file holds the same
   bytes, and stdout holds no line `Run again with --apply to write them.`
-- [ ] `--apply --format json` on an unformatted file: exit code 1, the message of the refusal on stderr, an empty
+- [x] `--apply --format json` on an unformatted file: exit code 1, the message of the refusal on stderr, an empty
   stdout and no request.
-- [ ] `--apply --format json` when the file changes during the calls: the document has no key `written` and has the
+- [x] `--apply --format json` when the file changes during the calls: the document has no key `written` and has the
   message of a changed file in `error`, the exit code is 1, and the file holds the bytes of the change.
-- [ ] The leaves of `--apply` with text in `TestAISpecs` pass unchanged.
-- [ ] A docs leaf reads the sentence of the subsection on `--apply` with `--format json` by a token that occurs once in
+- [x] The leaves of `--apply` with text in `TestAISpecs` pass unchanged.
+- [x] A docs leaf reads the sentence of the subsection on `--apply` with `--format json` by a token that occurs once in
   the subsection.
 
 **Affected Files/Modules:**

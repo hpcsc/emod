@@ -20,6 +20,7 @@ type specsDocument struct {
 	Source     string              `json:"source"`
 	Diff       string              `json:"diff"`
 	Usage      usageRecord         `json:"usage"`
+	Written    bool                `json:"written,omitempty"`
 	Error      string              `json:"error,omitempty"`
 }
 

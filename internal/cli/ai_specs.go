@@ -108,11 +108,28 @@ func RunAISpecs(ctx context.Context, path string, slices []string, attempts int,
 		return nil
 	}
 
+	var document specsDocument
 	if asJSON {
-		document, documentErr := specsDocumentOf(result, notice)
-		if documentErr != nil {
+		var documentErr error
+		if document, documentErr = specsDocumentOf(result, notice); documentErr != nil {
 			return documentErr
 		}
+	}
+
+	written := false
+	if settings.apply && result.Source != "" {
+		switch writeErr := replaceFile(path, source, result.Source); {
+		case writeErr == nil:
+			written = true
+		case err != nil:
+			err = fmt.Errorf("%w\n%s", err, writeErr)
+		default:
+			err = writeErr
+		}
+	}
+
+	if asJSON {
+		document.Written = written
 		if err != nil {
 			document.Error = err.Error()
 		}
@@ -121,15 +138,9 @@ func RunAISpecs(ctx context.Context, path string, slices []string, attempts int,
 		}
 	} else {
 		printSpecsResult(result)
-		if settings.apply && result.Source != "" {
-			if writeErr := replaceFile(path, source, result.Source); writeErr != nil {
-				if err != nil {
-					return fmt.Errorf("%w\n%s", err, writeErr)
-				}
-				return writeErr
-			}
+		if written {
 			fmt.Printf("Wrote the suggestions into %s.\n", path)
-		} else if result.Source != "" {
+		} else if !settings.apply && result.Source != "" {
 			fmt.Println("Run again with --apply to write them.")
 		}
 	}

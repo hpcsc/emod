@@ -722,6 +722,107 @@ func testAISpecsJSON(t *testing.T) {
 		})
 	})
 
+	t.Run("apply", func(t *testing.T) {
+		unformatted := func(t *testing.T) string {
+			t.Helper()
+
+			source, found := strings.CutPrefix(test.SpecGapLibraryLending, "emod = 1\n\n")
+			require.True(t, found, "the worked example must start with its emod = 1 header")
+			return source
+		}
+
+		t.Run("--apply writes the three specs of the worked example into the file, then prints the document with written true, and succeeds", func(t *testing.T) {
+			path := writeTemp(t, "library.emod", test.SpecGapLibraryLending)
+			model := llm.NewFake(usedAnswer(workedExampleAnswer, 500, 100))
+
+			var err error
+			stdout := captureStdout(t, func() {
+				err = cli.RunAISpecs(context.Background(), path, nil, 3, configLoader(configured, nil), connectTo(model), asJSON, cli.WithApply(true))
+			})
+
+			require.NoError(t, err)
+			require.Equal(t, withWorkedExampleSpecs(t, test.SpecGapLibraryLending), readFile(t, path))
+			document := requireOneDocument(t, stdout)
+			require.Equal(t, []string{"configured", "slices", "source", "diff", "usage", "written"}, keysOf(t, []byte(stdout)))
+			require.Equal(t, true, document["written"])
+			require.Equal(t, readFile(t, path), document["source"])
+		})
+
+		t.Run("with no --apply the document has no key written, the file keeps its bytes and stdout holds no next step", func(t *testing.T) {
+			path := writeTemp(t, "library.emod", test.SpecGapLibraryLending)
+			model := llm.NewFake(usedAnswer(workedExampleAnswer, 500, 100))
+
+			stdout := captureStdout(t, func() {
+				require.NoError(t, cli.RunAISpecs(context.Background(), path, nil, 3, configLoader(configured, nil), connectTo(model), asJSON))
+			})
+
+			require.NotContains(t, requireOneDocument(t, stdout), "written")
+			require.NotContains(t, stdout, "Run again with --apply to write them.")
+			require.Equal(t, test.SpecGapLibraryLending, readFile(t, path))
+		})
+
+		t.Run("emod ai specs --apply --format json on a file that emod fmt would change exits 1 with the message on stderr, prints nothing on stdout and sends no request", func(t *testing.T) {
+			gateway := withAnthropicGateway(t, workedExampleAnswer)
+			path := writeTemp(t, "library.emod", unformatted(t))
+
+			var err error
+			var stdout string
+			stderr := captureStderr(t, func() {
+				stdout = captureStdout(t, func() {
+					err = runCommandLine(t, "emod", "ai", "specs", path, "--apply", "--format", "json")
+				})
+			})
+
+			requireExitCode(t, 1, err)
+			require.Equal(t, path+" is not formatted, so --apply writes nothing. Run emod fmt "+path+" first.\n", stderr)
+			require.Empty(t, stdout)
+			require.Empty(t, gateway.bodies)
+		})
+
+		t.Run("--apply on a file that changed after emod read it keeps the change, and the document has no key written and the message of the changed file in error", func(t *testing.T) {
+			path := writeTemp(t, "library.emod", test.SpecGapLibraryLending)
+			edited := test.SpecGapLibraryLending + "# an edit after the read\n"
+			model := llm.NewFake(usedAnswer(workedExampleAnswer, 500, 100))
+			connect := func(context.Context, config.Config) (llm.Model, error) {
+				require.NoError(t, os.WriteFile(path, []byte(edited), 0o644))
+				return model, nil
+			}
+
+			var err error
+			stdout := captureStdout(t, func() {
+				err = cli.RunAISpecs(context.Background(), path, nil, 3, configLoader(configured, nil), connect, asJSON, cli.WithApply(true))
+			})
+
+			var lintErr *cli.LintError
+			require.ErrorAs(t, err, &lintErr)
+			require.Equal(t, 1, lintErr.ExitCode)
+			document := requireOneDocument(t, stdout)
+			require.NotContains(t, document, "written")
+			require.Equal(t, path+" changed after emod read it, so --apply writes nothing. Run the command again.", document["error"])
+			require.Equal(t, edited, readFile(t, path))
+		})
+
+		t.Run("--apply on a file that its owner cannot write puts the error of the write into error, and the document has no key written", func(t *testing.T) {
+			if os.Geteuid() == 0 {
+				t.Skip("root writes a file whatever its mode")
+			}
+			path := writeTemp(t, "library.emod", test.SpecGapLibraryLending)
+			require.NoError(t, os.Chmod(path, 0o400))
+			model := llm.NewFake(usedAnswer(workedExampleAnswer, 500, 100))
+
+			var err error
+			stdout := captureStdout(t, func() {
+				err = cli.RunAISpecs(context.Background(), path, nil, 3, configLoader(configured, nil), connectTo(model), asJSON, cli.WithApply(true))
+			})
+
+			require.ErrorContains(t, err, "writing "+path+": permission denied")
+			document := requireOneDocument(t, stdout)
+			require.NotContains(t, document, "written")
+			require.Equal(t, err.Error(), document["error"])
+			require.Equal(t, test.SpecGapLibraryLending, readFile(t, path))
+		})
+	})
+
 	t.Run("help", func(t *testing.T) {
 		t.Run("emod ai specs --help lists --format with its default text", func(t *testing.T) {
 			var err error
@@ -745,7 +846,7 @@ func testAISpecsJSON(t *testing.T) {
 			subsection := jsonSubsection(t)
 
 			require.Contains(t, words(subsection), "Stdout holds the document and nothing else.")
-			requireKeyRows(t, keyTable(t, subsection, "The document has these keys:"), "configured", "notice", "slices", "source", "diff", "usage", "error")
+			requireKeyRows(t, keyTable(t, subsection, "The document has these keys:"), "configured", "notice", "slices", "source", "diff", "usage", "written", "error")
 			requireKeyRows(t, keyTable(t, subsection, "Each slice result has these keys:"), "name", "gaps", "specs", "converged", "attempts", "diagnostics", "usage")
 			requireKeyRows(t, keyTable(t, subsection, "Each spec record has these keys:"), "spec", "source")
 		})
@@ -766,6 +867,7 @@ func testAISpecsJSON(t *testing.T) {
 				"with the specs of the last attempt added",
 				"matches a diagnostic by its `rule` and its `message`",
 				"`error` holds the message of the error",
+				"`written` as `true`",
 				"The exit codes are the exit codes of the text output",
 			} {
 				require.Equal(t, 1, strings.Count(subsection, token), "the subsection must say once: %s", token)

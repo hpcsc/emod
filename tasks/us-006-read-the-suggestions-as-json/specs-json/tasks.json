@@ -167,7 +167,7 @@
     },
     {
       "n": 7,
-      "done": false,
+      "done": true,
       "title": "Print the document after the write of --apply",
       "language": "Go",
       "testable": true,
