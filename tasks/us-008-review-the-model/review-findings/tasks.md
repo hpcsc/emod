@@ -304,13 +304,13 @@ replaced by another source of the same state, while here a new review can land w
 across a save of the reviewed model.
 
 **Acceptance Criteria:**
-- [ ] An Open of another file, an Open Recent, a drop and an open from the system each take every finding out of the
+- [x] An Open of another file, an Open Recent, a drop and an open from the system each take every finding out of the
   panel.
-- [ ] A model with no file that replaces a reviewed file takes every finding out of the panel.
-- [ ] A Save and a Save As of the reviewed model keep the findings, and an open of another file after a Save As still
+- [x] A model with no file that replaces a reviewed file takes every finding out of the panel.
+- [x] A Save and a Save As of the reviewed model keep the findings, and an open of another file after a Save As still
   takes them out.
-- [ ] A reload of the same file from disk keeps the findings and moves them.
-- [ ] A move that answers after another model opened changes nothing.
+- [x] A reload of the same file from disk keeps the findings and moves them.
+- [x] A move that answers after another model opened changes nothing.
 
 **Affected Files/Modules:**
 - `internal/frontend/desktop/ai-findings.js` — the file of the review, followed through `model:updated` and

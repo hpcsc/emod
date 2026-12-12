@@ -119,7 +119,7 @@
     },
     {
       "n": 5,
-      "done": false,
+      "done": true,
       "title": "Drop the findings when another model opens",
       "language": "JavaScript",
       "testable": true,

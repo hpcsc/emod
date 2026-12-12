@@ -4,15 +4,41 @@ import { bus } from '../static/bus.js';
 const LABEL = 'AI';
 
 function mount(store, moveFindings) {
+  let reviewed = null;
   let shown = null;
   let moving = false;
 
   bus.on('source:changed', moveToPanelText);
+  bus.on('model:updated', dropForAnotherModel);
+  bus.on('model:saved', followSave);
 
-  function show(reviewReport, reviewed) {
+  function recordReview(source) {
+    reviewed = { source: source, file: store.currentFile };
+  }
+
+  function show(reviewReport) {
+    if (!samePath(reviewed.file, store.currentFile)) {
+      return;
+    }
     shown = { findings: reviewReport.findings, file: reviewed.file, placedIn: reviewed.source, refusedIn: null };
     UI.setAddedDiagnostics(store, shown.findings.map(addedDiagnosticOf));
     moveToPanelText();
+  }
+
+  function dropForAnotherModel() {
+    if (shown && !samePath(shown.file, store.currentFile)) {
+      shown = null;
+      UI.setAddedDiagnostics(store, [], { reopen: false });
+    }
+  }
+
+  function followSave({ previousFile }) {
+    if (reviewed && samePath(reviewed.file, previousFile)) {
+      reviewed.file = store.currentFile;
+    }
+    if (shown) {
+      shown.file = store.currentFile;
+    }
   }
 
   function moveToPanelText() {
@@ -51,7 +77,7 @@ function mount(store, moveFindings) {
     };
   }
 
-  return { show: show };
+  return { recordReview: recordReview, show: show };
 }
 
 function addedDiagnosticOf(finding) {
@@ -65,6 +91,14 @@ function addedDiagnosticOf(finding) {
     label: LABEL,
     detail: 'confidence ' + finding.confidence.toFixed(2),
   };
+}
+
+function samePath(a, b) {
+  if (!a || !b) {
+    return !a && !b;
+  }
+
+  return a.path === b.path;
 }
 
 export const AIFindings = {

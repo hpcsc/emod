@@ -1,6 +1,7 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { AIPanel } from '../desktop/ai-panel.js';
 import { CtxActions } from '../static/ctx-actions.js';
+import { bus } from '../static/bus.js';
 
 function configuredStatus() {
   return { configured: true, provider: 'openai', model: 'llama3.1', host: 'localhost:11434', tested_tier: false, api_key_sources: { anthropic: '', openai: '' } };
@@ -1083,6 +1084,43 @@ describe('the AI panel', () => {
       const rows = diagnosticsRows(store);
       expect(rows).toHaveLength(1);
       ['AI', '[ai/missing-slice]', 'model "Hotel" has no context', 'confidence 0.82'].forEach((part) => expect(rows[0]).toContain(part));
+    });
+
+    it('hands the findings the text that the review was sent for, so a review of a text that changed while it ran moves at once', async () => {
+      const store = storeWithDiagnosticsPanel();
+      const service = recordingService(proposalAnswer());
+      let release;
+      service.reviewAnswer = new Promise((resolve) => { release = resolve; });
+      openPanelOn(store, service);
+      clickReview();
+      await flush();
+
+      store.dom.sourceInput.value = HOTEL_SOURCE + '\ncontext "Rooms" {\n}\n';
+      release(reviewReport());
+      await flush();
+
+      expect(service.moves.map((request) => ({ source: request.source, filename: request.filename }))).toEqual([
+        { source: HOTEL_SOURCE + '\ncontext "Rooms" {\n}\n', filename: 'hotel.emod' },
+      ]);
+    });
+
+    it('shows the findings of a review that answers after a Save As of the reviewed model while it ran, and keeps them across the next redraw', async () => {
+      const store = storeWithDiagnosticsPanel();
+      const service = recordingService(proposalAnswer());
+      let release;
+      service.reviewAnswer = new Promise((resolve) => { release = resolve; });
+      openPanelOn(store, service);
+      clickReview();
+      await flush();
+
+      const previousFile = store.currentFile;
+      store.currentFile = { name: 'hotel-v2.emod', path: '/models/hotel-v2.emod', content: HOTEL_SOURCE };
+      bus.emit('model:saved', { store: store, previousFile: previousFile });
+      release(reviewReport());
+      await flush();
+      bus.emit('model:updated', { store: store });
+
+      expect(diagnosticsRows(store)).toHaveLength(1);
     });
 
     it('a review that answers an error shows the error in the chat and leaves the findings of the last review as they are', async () => {

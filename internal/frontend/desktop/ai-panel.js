@@ -94,12 +94,12 @@ function mount(store, service) {
       return service.ask(request, signal);
     });
   }, function(request, signal) {
-    const reviewed = { source: request.source, file: store.currentFile };
+    findings.recordReview(request.source);
 
     return callAfterStatus(service, signal, 'AI is not configured, so the review was not started.', function() {
       return service.review(request, signal).then(function(reviewReport) {
         if (!reviewReport.error && !signal.aborted) {
-          findings.show(reviewReport, reviewed);
+          findings.show(reviewReport);
         }
 
         return reviewReport;
