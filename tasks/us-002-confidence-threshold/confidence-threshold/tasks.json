@@ -1,0 +1,82 @@
+{
+  "story": "The review leaves out each finding below a confidence threshold",
+  "story_id": "semantic-model-review/US-002",
+  "tasks_file": "tasks/us-002-confidence-threshold/confidence-threshold/tasks.md",
+  "tasks": [
+    {
+      "n": 1,
+      "done": false,
+      "title": "Leave out each finding below the confidence threshold, 0.7 unless the caller sets another",
+      "language": "Go",
+      "testable": true,
+      "certainty": "high",
+      "blast_radius": "low",
+      "patterns_to_follow": [
+        "internal/ai/edit/edit.go:51-67",
+        "internal/ai/review/review.go:132-155",
+        "internal/ai/review/review_test.go:310-328",
+        "internal/ai/review/review_test.go:412-534",
+        "internal/ai/review/review_test.go:641-655",
+        "tasks/learnings.md:792-797",
+        "tasks/learnings.md:2175-2181",
+        "tasks/learnings.md:2392-2398",
+        "tasks/learnings.md:1534-1540"
+      ],
+      "depends_on": [],
+      "affected_files": [
+        "internal/ai/review/threshold.go",
+        "internal/ai/review/review.go",
+        "internal/ai/review/review_test.go"
+      ]
+    },
+    {
+      "n": 2,
+      "done": false,
+      "title": "Give the threshold and the number of findings below it in the report",
+      "language": "Go",
+      "testable": true,
+      "certainty": "high",
+      "blast_radius": "low",
+      "patterns_to_follow": [
+        "internal/ai/review/review.go:20-23",
+        "internal/ai/review/review_test.go:200-254",
+        "internal/ai/review/review_test.go:522-533",
+        "task:1",
+        "tasks/learnings.md:2119-2125"
+      ],
+      "depends_on": [
+        1
+      ],
+      "affected_files": [
+        "internal/ai/review/review.go",
+        "internal/ai/review/threshold.go",
+        "internal/ai/review/review_test.go"
+      ]
+    },
+    {
+      "n": 3,
+      "done": false,
+      "title": "Refuse a confidence threshold outside 0.0 to 1.0 before any call",
+      "language": "Go",
+      "testable": true,
+      "certainty": "medium",
+      "blast_radius": "low",
+      "patterns_to_follow": [
+        "internal/llm/repair/repair.go:61-65",
+        "internal/llm/repair/repair_test.go:226-232",
+        "internal/ai/review/review_test.go:537-551",
+        "task:1",
+        "tasks/learnings.md:1415-1421"
+      ],
+      "depends_on": [
+        1
+      ],
+      "affected_files": [
+        "internal/ai/review/threshold.go",
+        "internal/ai/review/review.go",
+        "internal/ai/review/review_test.go"
+      ]
+    }
+  ],
+  "design_file": "tasks/us-002-confidence-threshold/confidence-threshold/design.yaml"
+}

@@ -1,0 +1,44 @@
+design: planned
+# Time: nothing waits. The threshold is a number that the review compares with the confidence of each finding;
+# it reads no clock and adds no deadline, so the design names no clock.
+types:
+  - name: Report
+    package: internal/ai/review   # review.go
+    change: changed
+    does: holds the findings of one review of a model, with the tokens of the model call and the threshold that the review applied
+    owns:
+      - each of its findings has a confidence at or above its threshold
+      - Threshold is the threshold that the review applied, 0.7 when the caller sets none
+      - BelowThreshold is the number of findings that pass the checks of their values and of their element and have a confidence below the threshold; a finding that those checks drop is not counted
+      - a report of a review that gives an error has no threshold and no count, as it has no findings
+    fields: [Findings, Usage, Threshold, BelowThreshold]
+  - name: Option
+    package: internal/ai/review   # threshold.go
+    change: new
+    does: sets one setting of a review, as edit.Option sets one setting of a proposal
+    owns:
+      - a review with no option has the threshold 0.7
+  - name: options
+    package: internal/ai/review   # threshold.go
+    change: new
+    does: holds the settings of one review
+    owns:
+      - the threshold is a value from 0.0 to 1.0, both ends included; Review refuses another value, NaN and the infinities included, before it parses the source
+    fields: [threshold]
+functions:
+  - review.Review(ctx context.Context, model llm.Model, source string, filename string, opts ...review.Option) (review.Report, error)   # internal/ai/review/review.go; changed; refuses a threshold outside 0.0 to 1.0 before it parses the source, then reviews as before, then drops each finding below the threshold from the findings that the checks keep
+  - review.WithThreshold(threshold float64) review.Option   # internal/ai/review/threshold.go; new; sets the threshold of a review
+# Unexported, in threshold.go: the default threshold 0.7 as a constant, the check of the range, and the drop that
+# gives the findings at or above the threshold, in their order, with the number below it. No new type beyond
+# options.
+words:
+  - concept: the lowest confidence of a finding that the review keeps
+    word: threshold
+    not: [min confidence, minimum, cutoff, floor, bar, limit]   # --min-confidence is the flag of the CLI in Phase 3; the code says threshold, as the story does
+  - concept: the number of findings that pass the checks of the review but have a confidence below the threshold
+    word: below threshold
+    not: [dropped, filtered, rejected, hidden, suppressed]   # the checks of the values and of the element, and the drop of a finding that repeats a lint finding, also drop findings, so dropped does not name this count alone
+  - concept: one setting of a review that the caller gives to Review
+    word: option
+    not: [config, parameter, flag]   # flag is the CLI; config is internal/llm/config; the values that the options set are the settings, as in edit.Propose
+dependencies: []
