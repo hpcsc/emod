@@ -28,7 +28,7 @@
     },
     {
       "n": 2,
-      "done": false,
+      "done": true,
       "title": "Find a gap for each outcome event of a command that no spec of its slice exercises",
       "language": "Go",
       "testable": true,

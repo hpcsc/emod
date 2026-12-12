@@ -84,7 +84,7 @@ func Specs(ctx context.Context, model llm.Model, effort llm.Effort, request Requ
 
 	var result Result
 	suggested := make(map[ast.Position][]*ast.Spec)
-	for _, gaps := range groupBySlice(specs.Gaps(parsed)) {
+	for _, gaps := range groupBySlice(withoutOutcomeGapsOfUnexercisedCommands(specs.Gaps(parsed))) {
 		if len(request.Slices) > 0 && !slices.Contains(request.Slices, gaps.Slice.Name) {
 			continue
 		}
@@ -159,6 +159,14 @@ func suggestFor(ctx context.Context, model llm.Model, effort llm.Effort, request
 		result.Diagnostics = diagnostic.WithFilename(outcome.Diagnostics, request.Filename)
 	}
 	return result, nil
+}
+
+func withoutOutcomeGapsOfUnexercisedCommands(gaps []specs.Gap) []specs.Gap {
+	return slices.DeleteFunc(gaps, func(gap specs.Gap) bool {
+		return gap.Kind == specs.OutcomeWithoutSpec && !slices.ContainsFunc(gap.Findings, func(finding *diagnostic.Entry) bool {
+			return finding.RuleName == "spec/outcome-without-spec"
+		})
+	})
 }
 
 func unknownSlice(model *ast.Model, names []string) error {

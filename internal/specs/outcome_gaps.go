@@ -1,6 +1,8 @@
 package specs
 
 import (
+	"slices"
+
 	"github.com/hpcsc/emod/internal/ast"
 	"github.com/hpcsc/emod/internal/diagnostic"
 	"github.com/hpcsc/emod/internal/linter"
@@ -11,7 +13,7 @@ func outcomeGaps(ref ast.SliceRef) []Gap {
 	var gaps []Gap
 	for _, flow := range ref.Slice.Flows {
 		finding := linter.OutcomeWithoutSpec(ref.Slice, flow)
-		if finding == nil {
+		if finding == nil && exercisedIn(ref.Slice, flow.CommandName) {
 			continue
 		}
 		command := declaredCommand(ref.Context, flow.CommandName)
@@ -19,14 +21,40 @@ func outcomeGaps(ref ast.SliceRef) []Gap {
 		if command == nil || event == nil {
 			continue
 		}
+		gap := Gap{
+			Kind:          OutcomeWithoutSpec,
+			SliceRef:      ref,
+			Command:       command,
+			Boundary:      boundary(ref, command),
+			Event:         event,
+			OutcomeEvents: outcomeEvents(ref.Slice, command.Name, declared),
+		}
+		if finding != nil {
+			gap.Findings = []*diagnostic.Entry{finding}
+		}
+		gaps = append(gaps, gap)
+	}
+
+	return append(gaps, translationGaps(ref)...)
+}
+
+func translationGaps(ref ast.SliceRef) []Gap {
+	var gaps []Gap
+	for _, translation := range ref.Slice.Translations {
+		if translation.Event == nil || translation.Event.Name == "" || exercisedIn(ref.Slice, translation.Command) || hasEventEntry(ref.Slice, translation.Command) {
+			continue
+		}
+		command := declaredCommand(ref.Context, translation.Command)
+		if command == nil {
+			continue
+		}
 		gaps = append(gaps, Gap{
 			Kind:          OutcomeWithoutSpec,
 			SliceRef:      ref,
 			Command:       command,
 			Boundary:      boundary(ref, command),
-			Findings:      []*diagnostic.Entry{finding},
-			Event:         event,
-			OutcomeEvents: outcomeEvents(ref.Slice, command.Name, declared),
+			Event:         translation.Event,
+			OutcomeEvents: []*ast.Event{translation.Event},
 		})
 	}
 
@@ -45,4 +73,16 @@ func outcomeEvents(slice *ast.Slice, commandName string, declared []*ast.Event) 
 	}
 
 	return events
+}
+
+func exercisedIn(slice *ast.Slice, commandName string) bool {
+	return slices.ContainsFunc(slice.Specs, func(spec *ast.Spec) bool {
+		return spec.When != nil && spec.When.Name == commandName
+	})
+}
+
+func hasEventEntry(slice *ast.Slice, commandName string) bool {
+	return slices.ContainsFunc(slice.Flows, func(flow *ast.Flow) bool {
+		return flow.CommandName == commandName
+	})
 }

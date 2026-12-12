@@ -190,23 +190,23 @@ leaves out each outcome gap that carries no finding of `spec/outcome-without-spe
 before.
 
 **Acceptance Criteria:**
-- [ ] For `test.WithoutSpecs` of `test.SpecGapLibraryLending`, `Gaps` answers for "Borrow a Copy" the rejection gaps
+- [x] For `test.WithoutSpecs` of `test.SpecGapLibraryLending`, `Gaps` answers for "Borrow a Copy" the rejection gaps
   of `OneLoanPerCopy` and `FiveLoansPerMember`, then the outcome gaps of `CopyBorrowed` and `ReservationCollected`,
   each with no finding; and for "Reserve a Copy" the rejection gap of `FiveLoansPerMember`, then the outcome gap of
   `CopyReserved`.
-- [ ] For `test.SpecGapLibraryLending` with the one spec of "Borrow a Copy" removed, the same four gaps of "Borrow a
+- [x] For `test.SpecGapLibraryLending` with the one spec of "Borrow a Copy" removed, the same four gaps of "Borrow a
   Copy" hold the finding of `spec/command-without-spec` for `BorrowCopy`: after the finding of its entry in each
   rejection gap, and as the one finding of each outcome gap.
-- [ ] For `examples/all_patterns.emod` with no spec, the slice "Import External Booking" has one outcome gap of
+- [x] For `examples/all_patterns.emod` with no spec, the slice "Import External Booking" has one outcome gap of
   `ImportExternalReservation`, whose event and one outcome event are `ExternalReservationImported`.
-- [ ] A command that a spec of another slice exercises, and that no spec of its own slice exercises, has an outcome
+- [x] A command that a spec of another slice exercises, and that no spec of its own slice exercises, has an outcome
   gap for each of its event entries, with no finding. The leaf of the group "outcome events" that gave such an
   entry no gap now expects these gaps.
-- [ ] A command with no event entry, no translation event and no rejection entry in its slice gets no gap, though
+- [x] A command with no event entry, no translation event and no rejection entry in its slice gets no gap, though
   `spec/command-without-spec` reports it.
-- [ ] The finding of a command of another context with the same name joins the gaps of both commands, as the leaf of
+- [x] The finding of a command of another context with the same name joins the gaps of both commands, as the leaf of
   the join of `spec/no-rejection-path` shows for that rule.
-- [ ] The existing leaves of `TestGaps` keep their expected records through the filter of their kinds. Each leaf of
+- [x] The existing leaves of `TestGaps` keep their expected records through the filter of their kinds. Each leaf of
   `TestSpecs` and `TestAISpecs` passes; a leaf that pins the findings of a rejection gap whose command no spec
   exercises gains the finding of `spec/command-without-spec`, and no other expected value changes.
 

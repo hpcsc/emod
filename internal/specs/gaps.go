@@ -17,9 +17,9 @@ const (
 	CommandForm  ThenForm = "command"
 )
 
-// Kind names what a gap lacks, after the rule whose finding the gap carries
-// first, or after the element whose spec the slice lacks when no rule reports
-// the gap.
+// Kind names what a gap lacks, after the lint rule that reports the gap once
+// its command has a spec, or after the element whose spec the slice lacks when
+// no rule reports the gap.
 type Kind string
 
 const (
@@ -50,8 +50,11 @@ func (k Kind) ThenForm() ThenForm {
 // closes it: its given can name each of Boundary, its when names Command, and
 // Findings are the lint findings that it closes, its own first. The then of a
 // rejection gap can name each of Invariants; the then of an outcome gap is a
-// list of events that holds Event and names only OutcomeEvents. The spec of a
-// view gap has no when and names View in its then. The spec of an automation
+// list of events that holds Event and names only OutcomeEvents. An outcome gap
+// of a command that no spec of its slice exercises carries the finding of
+// spec/command-without-spec when the lint reports one for its command, and no
+// finding otherwise. The spec of a view gap has no when and names View in its
+// then. The spec of an automation
 // gap names OnEvent in its when, or has no when when OnEvent is nil, and names
 // the command of Automation in its then. No lint rule reports a view gap or an
 // automation gap, so neither has a Command, Invariants or Findings.
@@ -87,14 +90,14 @@ func Gaps(model *ast.Model) []Gap {
 	}
 
 	refs, gapsOfSlices := entryAndInvariantGaps(model)
-	commandFindings := make(map[*ast.Command]*diagnostic.Entry)
+	noRejectionPaths := make(map[*ast.Command]*diagnostic.Entry)
 	for i, ref := range refs {
 		for _, command := range ref.Slice.Commands {
 			finding := linter.NoRejectionPath(model, command)
 			if finding == nil {
 				continue
 			}
-			commandFindings[command] = finding
+			noRejectionPaths[command] = finding
 			invariants := ref.ScopeInvariants()
 			if hasGapOfCommand(gapsOfSlices[i], command.Name) || len(invariants) == 0 {
 				continue
@@ -109,18 +112,17 @@ func Gaps(model *ast.Model) []Gap {
 			})
 		}
 	}
-	for _, ref := range refs {
-		for _, command := range ref.Slice.Commands {
-			if finding, found := commandFindings[command]; found {
-				addToGapsOfCommand(gapsOfSlices, command.Name, finding)
-			}
-		}
-	}
 	for i, ref := range refs {
 		gapsOfSlices[i] = append(gapsOfSlices[i], outcomeGaps(ref)...)
 		gapsOfSlices[i] = append(gapsOfSlices[i], viewGaps(model, ref)...)
 		gapsOfSlices[i] = append(gapsOfSlices[i], automationGaps(model, ref)...)
 	}
+	addFindingsOfCommands(gapsOfSlices, refs,
+		func(command *ast.Command) *diagnostic.Entry { return noRejectionPaths[command] },
+		func(gap Gap) bool { return gap.Kind.ThenForm() == RejectedForm })
+	addFindingsOfCommands(gapsOfSlices, refs,
+		func(command *ast.Command) *diagnostic.Entry { return linter.CommandWithoutSpec(model, command) },
+		func(Gap) bool { return true })
 
 	return slices.Concat(gapsOfSlices...)
 }
@@ -149,11 +151,28 @@ func hasGapOfCommand(gaps []Gap, commandName string) bool {
 	return slices.ContainsFunc(gaps, func(gap Gap) bool { return gap.Command.Name == commandName })
 }
 
-func addToGapsOfCommand(gapsOfSlices [][]Gap, commandName string, finding *diagnostic.Entry) {
+func addFindingsOfCommands(gapsOfSlices [][]Gap, refs []ast.SliceRef, findingOf func(*ast.Command) *diagnostic.Entry, reaches func(Gap) bool) {
+	ownFindings := make(map[*ast.Command]*diagnostic.Entry)
+	findingsOfName := make(map[string][]*diagnostic.Entry)
+	for _, ref := range refs {
+		for _, command := range ref.Slice.Commands {
+			if finding := findingOf(command); finding != nil {
+				ownFindings[command] = finding
+				findingsOfName[command.Name] = append(findingsOfName[command.Name], finding)
+			}
+		}
+	}
+
 	for _, gaps := range gapsOfSlices {
 		for i := range gaps {
-			if gaps[i].Command.Name == commandName && gaps[i].Findings[0] != finding {
-				gaps[i].Findings = append(gaps[i].Findings, finding)
+			if gaps[i].Command == nil || !reaches(gaps[i]) {
+				continue
+			}
+			joined := append([]*diagnostic.Entry{ownFindings[gaps[i].Command]}, findingsOfName[gaps[i].Command.Name]...)
+			for _, finding := range joined {
+				if finding != nil && !slices.Contains(gaps[i].Findings, finding) {
+					gaps[i].Findings = append(gaps[i].Findings, finding)
+				}
 			}
 		}
 	}

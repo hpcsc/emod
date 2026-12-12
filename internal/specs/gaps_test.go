@@ -1010,6 +1010,7 @@ context "Lending" {
 					Invariants: []string{"OneCopyPerLoan"},
 					Findings: []string{
 						`lending.emod:24: [flow/rejection-without-spec] command "ReturnCopy" can be rejected by invariant "OneCopyPerLoan", but no spec on this slice exercises that rejection`,
+						`lending.emod:20: [spec/command-without-spec] command "ReturnCopy" is not exercised by any spec`,
 					},
 				},
 				{
@@ -1019,6 +1020,7 @@ context "Lending" {
 					Invariants: []string{"FiveCopiesPerMember"},
 					Findings: []string{
 						`lending.emod:10: [spec/invariant-never-exercised] invariant "FiveCopiesPerMember" in aggregate "Loan" is not referenced by any rejection`,
+						`lending.emod:14: [spec/command-without-spec] command "BorrowCopy" is not exercised by any spec`,
 					},
 				},
 				{
@@ -1478,7 +1480,7 @@ context "Lending" {
 			}, recordsOf(specs.Gaps(model)))
 		})
 
-		t.Run("an event entry whose command no spec of its slice exercises gets no gap, beside a slice whose spec exercises its own command", func(t *testing.T) {
+		t.Run("an event entry whose command no spec exercises gets a gap with the finding of spec/command-without-spec, beside a slice whose spec exercises its own command", func(t *testing.T) {
 			model := parsed(t, `emod = 1
 
 model "Library Lending" {
@@ -1522,16 +1524,28 @@ context "Lending" {
 }
 `, "lending.emod")
 
-			require.Equal(t, []gapRecord{{
-				Kind:          specs.OutcomeWithoutSpec,
-				Slice:         "Return Copy",
-				Command:       "ReturnCopy",
-				Event:         "LoanClosed",
-				OutcomeEvents: []string{"CopyReturned", "LoanClosed"},
-				Findings: []string{
-					`lending.emod:32: [spec/outcome-without-spec] command "ReturnCopy" can produce event "LoanClosed", but no spec on this slice states that outcome`,
+			require.Equal(t, []gapRecord{
+				{
+					Kind:          specs.OutcomeWithoutSpec,
+					Slice:         "Borrow Copy",
+					Command:       "BorrowCopy",
+					Event:         "CopyBorrowed",
+					OutcomeEvents: []string{"CopyBorrowed"},
+					Findings: []string{
+						`lending.emod:9: [spec/command-without-spec] command "BorrowCopy" is not exercised by any spec`,
+					},
 				},
-			}}, recordsOf(specs.Gaps(model)))
+				{
+					Kind:          specs.OutcomeWithoutSpec,
+					Slice:         "Return Copy",
+					Command:       "ReturnCopy",
+					Event:         "LoanClosed",
+					OutcomeEvents: []string{"CopyReturned", "LoanClosed"},
+					Findings: []string{
+						`lending.emod:32: [spec/outcome-without-spec] command "ReturnCopy" can produce event "LoanClosed", but no spec on this slice states that outcome`,
+					},
+				},
+			}, recordsOf(specs.Gaps(model)))
 		})
 
 		t.Run("a command that only a happy-path spec exercises has its no-rejection-path gap first, then its outcome gap, which holds only the finding of its entry", func(t *testing.T) {
@@ -1710,6 +1724,465 @@ context "Archive" {
 					`lending.emod:14: [spec/outcome-without-spec] command "BorrowCopy" can produce event "CopyBorrowed", but no spec on this slice states that outcome`,
 				},
 			}}, recordsOf(specs.Gaps(model)))
+		})
+	})
+
+	t.Run("commands with no spec", func(t *testing.T) {
+		t.Run("in the worked example with no spec, each command gets its rejection gaps, then an outcome gap for each of its event entries in the order of the flow, with no finding", func(t *testing.T) {
+			model := test.WithoutSpecs(test.SpecGapLibraryLendingModel(t))
+
+			require.Equal(t, []gapRecord{
+				{
+					Kind:       specs.RejectionWithoutSpec,
+					Slice:      "Borrow a Copy",
+					Command:    "BorrowCopy",
+					Invariants: []string{"OneLoanPerCopy"},
+					Findings: []string{
+						`spec-gaps.emod:42: [flow/rejection-without-spec] command "BorrowCopy" can be rejected by invariant "OneLoanPerCopy", but no spec on this slice exercises that rejection`,
+					},
+				},
+				{
+					Kind:       specs.RejectionWithoutSpec,
+					Slice:      "Borrow a Copy",
+					Command:    "BorrowCopy",
+					Invariants: []string{"FiveLoansPerMember"},
+					Findings: []string{
+						`spec-gaps.emod:43: [flow/rejection-without-spec] command "BorrowCopy" can be rejected by invariant "FiveLoansPerMember", but no spec on this slice exercises that rejection`,
+					},
+				},
+				{
+					Kind:          specs.OutcomeWithoutSpec,
+					Slice:         "Borrow a Copy",
+					Command:       "BorrowCopy",
+					Event:         "CopyBorrowed",
+					OutcomeEvents: []string{"CopyBorrowed", "ReservationCollected"},
+				},
+				{
+					Kind:          specs.OutcomeWithoutSpec,
+					Slice:         "Borrow a Copy",
+					Command:       "BorrowCopy",
+					Event:         "ReservationCollected",
+					OutcomeEvents: []string{"CopyBorrowed", "ReservationCollected"},
+				},
+				{
+					Kind:       specs.RejectionWithoutSpec,
+					Slice:      "Reserve a Copy",
+					Command:    "ReserveCopy",
+					Invariants: []string{"FiveLoansPerMember"},
+					Findings: []string{
+						`spec-gaps.emod:70: [flow/rejection-without-spec] command "ReserveCopy" can be rejected by invariant "FiveLoansPerMember", but no spec on this slice exercises that rejection`,
+					},
+				},
+				{
+					Kind:          specs.OutcomeWithoutSpec,
+					Slice:         "Reserve a Copy",
+					Command:       "ReserveCopy",
+					Event:         "CopyReserved",
+					OutcomeEvents: []string{"CopyReserved"},
+				},
+			}, recordsOf(specs.Gaps(model)))
+		})
+
+		t.Run("when the model has a spec, each gap of a command that no spec exercises holds the finding of spec/command-without-spec, after the finding of its entry in a rejection gap and as the one finding of an outcome gap", func(t *testing.T) {
+			model := test.SpecGapLibraryLendingModel(t)
+			model.Contexts[0].Aggregates[0].Slices[0].Specs = nil
+
+			require.Equal(t, []gapRecord{
+				{
+					Kind:       specs.RejectionWithoutSpec,
+					Slice:      "Borrow a Copy",
+					Command:    "BorrowCopy",
+					Invariants: []string{"OneLoanPerCopy"},
+					Findings: []string{
+						`spec-gaps.emod:42: [flow/rejection-without-spec] command "BorrowCopy" can be rejected by invariant "OneLoanPerCopy", but no spec on this slice exercises that rejection`,
+						`spec-gaps.emod:15: [spec/command-without-spec] command "BorrowCopy" is not exercised by any spec`,
+					},
+				},
+				{
+					Kind:       specs.RejectionWithoutSpec,
+					Slice:      "Borrow a Copy",
+					Command:    "BorrowCopy",
+					Invariants: []string{"FiveLoansPerMember"},
+					Findings: []string{
+						`spec-gaps.emod:43: [flow/rejection-without-spec] command "BorrowCopy" can be rejected by invariant "FiveLoansPerMember", but no spec on this slice exercises that rejection`,
+						`spec-gaps.emod:15: [spec/command-without-spec] command "BorrowCopy" is not exercised by any spec`,
+					},
+				},
+				{
+					Kind:          specs.OutcomeWithoutSpec,
+					Slice:         "Borrow a Copy",
+					Command:       "BorrowCopy",
+					Event:         "CopyBorrowed",
+					OutcomeEvents: []string{"CopyBorrowed", "ReservationCollected"},
+					Findings: []string{
+						`spec-gaps.emod:15: [spec/command-without-spec] command "BorrowCopy" is not exercised by any spec`,
+					},
+				},
+				{
+					Kind:          specs.OutcomeWithoutSpec,
+					Slice:         "Borrow a Copy",
+					Command:       "BorrowCopy",
+					Event:         "ReservationCollected",
+					OutcomeEvents: []string{"CopyBorrowed", "ReservationCollected"},
+					Findings: []string{
+						`spec-gaps.emod:15: [spec/command-without-spec] command "BorrowCopy" is not exercised by any spec`,
+					},
+				},
+			}, recordsOf(specs.Gaps(model)))
+		})
+
+		t.Run("a command with no event entry has the event of the translation of its slice that issues it as its outcome event, and a spec of the slice that exercises it stops the gap", func(t *testing.T) {
+			source, err := os.ReadFile("../../examples/all_patterns.emod")
+			require.NoError(t, err)
+			read := func() *ast.Model {
+				model, _ := oracle.Parse(string(source), "all_patterns.emod")
+				return model
+			}
+			ofImport := func(gaps []specs.Gap) []specs.Gap {
+				return slices.DeleteFunc(gaps, func(gap specs.Gap) bool { return gap.Slice.Name != "Import External Booking" })
+			}
+
+			require.Equal(t, []gapRecord{{
+				Kind:          specs.OutcomeWithoutSpec,
+				Slice:         "Import External Booking",
+				Command:       "ImportExternalReservation",
+				Event:         "ExternalReservationImported",
+				OutcomeEvents: []string{"ExternalReservationImported"},
+			}}, recordsOf(ofImport(specs.Gaps(test.WithoutSpecs(read())))))
+			require.Empty(t, ofImport(specs.Gaps(read())))
+		})
+
+		t.Run("a translation whose command has an event entry in its slice adds no gap of its own", func(t *testing.T) {
+			model := parsed(t, `emod = 1
+
+model "Hotel" {
+}
+
+context "Reservations" {
+  aggregate "Reservation" {
+    slice "Import Booking" {
+      command "ImportBooking" {
+      }
+
+      event "BookingRecorded" {
+      }
+
+      translation "PartnerImport" {
+        external_system = "Partner API"
+        command         = ImportBooking
+
+        event "BookingImported" {
+        }
+      }
+
+      flow = <<-FLOW
+        command -> event: ImportBooking -> BookingRecorded
+      FLOW
+    }
+  }
+}
+`, "hotel.emod")
+
+			require.Equal(t, []gapRecord{{
+				Kind:          specs.OutcomeWithoutSpec,
+				Slice:         "Import Booking",
+				Command:       "ImportBooking",
+				Event:         "BookingRecorded",
+				OutcomeEvents: []string{"BookingRecorded"},
+			}}, recordsOf(specs.Gaps(model)))
+		})
+
+		t.Run("a translation with no event, with an event with an empty name, or whose command its context does not declare gets no gap, beside a translation that gets one", func(t *testing.T) {
+			model := &ast.Model{Contexts: []*ast.Context{{
+				Name: "Reservations",
+				Aggregates: []*ast.Aggregate{{
+					Name: "Reservation",
+					Slices: []*ast.Slice{{
+						Name:     "Import Bookings",
+						Commands: []*ast.Command{{Name: "ImportStay"}, {Name: "ImportRoom"}, {Name: "ImportBooking"}, {Name: "ImportReview"}},
+						Translations: []*ast.Translation{
+							{Name: "StayImport", Command: "ImportStay"},
+							{Name: "RoomImport", Command: "ImportRoom", Event: &ast.Event{Name: ""}},
+							{Name: "GuestImport", Command: "ImportGuest", Event: &ast.Event{Name: "GuestImported"}},
+							{Name: "BookingImport", Command: "ImportBooking", Event: &ast.Event{Name: "BookingImported"}},
+							{Name: "ReviewImport", Command: "ImportReview", Event: &ast.Event{Name: "ReviewImported"}},
+						},
+					}},
+				}},
+			}}}
+			gaps := specs.Gaps(model)
+
+			require.Equal(t, []gapRecord{
+				{
+					Kind:          specs.OutcomeWithoutSpec,
+					Slice:         "Import Bookings",
+					Command:       "ImportBooking",
+					Event:         "BookingImported",
+					OutcomeEvents: []string{"BookingImported"},
+				},
+				{
+					Kind:          specs.OutcomeWithoutSpec,
+					Slice:         "Import Bookings",
+					Command:       "ImportReview",
+					Event:         "ReviewImported",
+					OutcomeEvents: []string{"ReviewImported"},
+				},
+			}, recordsOf(gaps))
+			require.Equal(t, [][]string{
+				{"GuestImported", "BookingImported", "ReviewImported"},
+				{"GuestImported", "BookingImported", "ReviewImported"},
+			}, boundariesOf(gaps))
+		})
+
+		t.Run("a command that no spec of its slice exercises gets its outcome gaps, and a translation of a command with no event entry its gap, beside a command of the slice that a spec exercises and an entry of another command", func(t *testing.T) {
+			model := parsed(t, `emod = 1
+
+model "Library Lending" {
+}
+
+context "Lending" {
+  aggregate "Loan" {
+    slice "Borrow Copy" {
+      command "BorrowCopy" {
+      }
+
+      command "RenewLoan" {
+      }
+
+      command "ImportLoan" {
+      }
+
+      event "CopyBorrowed" {
+      }
+
+      event "LoanRenewed" {
+      }
+
+      translation "PartnerLoanImport" {
+        external_system = "Partner API"
+        command         = ImportLoan
+
+        event "LoanImported" {
+        }
+      }
+
+      flow = <<-FLOW
+        command -> event: BorrowCopy -> CopyBorrowed
+        command -> event: RenewLoan -> LoanRenewed
+      FLOW
+
+      spec "borrows a copy no one holds" {
+        when = BorrowCopy
+        then = [CopyBorrowed]
+      }
+    }
+  }
+}
+`, "lending.emod")
+
+			require.Equal(t, []gapRecord{
+				{
+					Kind:          specs.OutcomeWithoutSpec,
+					Slice:         "Borrow Copy",
+					Command:       "RenewLoan",
+					Event:         "LoanRenewed",
+					OutcomeEvents: []string{"LoanRenewed"},
+					Findings: []string{
+						`lending.emod:12: [spec/command-without-spec] command "RenewLoan" is not exercised by any spec`,
+					},
+				},
+				{
+					Kind:          specs.OutcomeWithoutSpec,
+					Slice:         "Borrow Copy",
+					Command:       "ImportLoan",
+					Event:         "LoanImported",
+					OutcomeEvents: []string{"LoanImported"},
+					Findings: []string{
+						`lending.emod:15: [spec/command-without-spec] command "ImportLoan" is not exercised by any spec`,
+					},
+				},
+			}, recordsOf(specs.Gaps(model)))
+		})
+
+		t.Run("a command that a spec of another slice exercises, and no spec of its own slice, gets an outcome gap for each of its event entries, with no finding", func(t *testing.T) {
+			model := parsed(t, `emod = 1
+
+model "Library Lending" {
+}
+
+context "Lending" {
+  aggregate "Loan" {
+    slice "Borrow Copy" {
+      command "BorrowCopy" {
+      }
+
+      event "CopyBorrowed" {
+      }
+
+      event "LoanOpened" {
+      }
+
+      flow = <<-FLOW
+        command -> event: BorrowCopy -> CopyBorrowed
+        command -> event: BorrowCopy -> LoanOpened
+      FLOW
+    }
+
+    slice "Review Loans" {
+      spec "borrows a copy no one holds" {
+        when = BorrowCopy
+        then = [CopyBorrowed]
+      }
+    }
+  }
+}
+`, "lending.emod")
+
+			require.Equal(t, []gapRecord{
+				{
+					Kind:          specs.OutcomeWithoutSpec,
+					Slice:         "Borrow Copy",
+					Command:       "BorrowCopy",
+					Event:         "CopyBorrowed",
+					OutcomeEvents: []string{"CopyBorrowed", "LoanOpened"},
+				},
+				{
+					Kind:          specs.OutcomeWithoutSpec,
+					Slice:         "Borrow Copy",
+					Command:       "BorrowCopy",
+					Event:         "LoanOpened",
+					OutcomeEvents: []string{"CopyBorrowed", "LoanOpened"},
+				},
+			}, recordsOf(specs.Gaps(model)))
+		})
+
+		t.Run("a command with no event entry, no translation event and no rejection entry in its slice gets no gap, though the rule reports it", func(t *testing.T) {
+			model := parsed(t, `emod = 1
+
+model "Library Lending" {
+}
+
+context "Lending" {
+  aggregate "Loan" {
+    slice "Borrow Copy" {
+      command "BorrowCopy" {
+      }
+
+      spec "borrows a copy no one holds" {
+        when = BorrowCopy
+        then = [CopyBorrowed]
+      }
+    }
+
+    slice "Renew Loan" {
+      command "RenewLoan" {
+      }
+    }
+
+    slice "Return Copy" {
+      command "ReturnCopy" {
+      }
+
+      event "CopyReturned" {
+      }
+
+      flow = <<-FLOW
+        command -> event: ReturnCopy -> CopyReturned
+      FLOW
+    }
+  }
+}
+`, "lending.emod")
+
+			require.Equal(t, []string{
+				`lending.emod:19: [spec/command-without-spec] command "RenewLoan" is not exercised by any spec`,
+				`lending.emod:24: [spec/command-without-spec] command "ReturnCopy" is not exercised by any spec`,
+			}, linesOf(findingsOfRule(linter.Lint(model), "spec/command-without-spec")))
+			require.Equal(t, []gapRecord{{
+				Kind:          specs.OutcomeWithoutSpec,
+				Slice:         "Return Copy",
+				Command:       "ReturnCopy",
+				Event:         "CopyReturned",
+				OutcomeEvents: []string{"CopyReturned"},
+				Findings: []string{
+					`lending.emod:24: [spec/command-without-spec] command "ReturnCopy" is not exercised by any spec`,
+				},
+			}}, recordsOf(specs.Gaps(model)))
+		})
+
+		t.Run("the finding of a command of another context with the same name joins the gaps of both commands, after the finding of the command of the gap, as the rule matches a command by its name", func(t *testing.T) {
+			model := parsed(t, `emod = 1
+
+model "Library" {
+}
+
+context "Lending" {
+  aggregate "Loan" {
+    slice "Borrow Copy" {
+      command "BorrowCopy" {
+      }
+
+      event "CopyBorrowed" {
+      }
+
+      flow = <<-FLOW
+        command -> event: BorrowCopy -> CopyBorrowed
+      FLOW
+    }
+  }
+}
+
+context "Archive" {
+  aggregate "Shelf" {
+    slice "Borrow Archived Copy" {
+      command "BorrowCopy" {
+      }
+
+      event "ArchivedCopyBorrowed" {
+      }
+
+      flow = <<-FLOW
+        command -> event: BorrowCopy -> ArchivedCopyBorrowed
+      FLOW
+    }
+
+    slice "Shelve Copy" {
+      command "ShelveCopy" {
+      }
+
+      spec "shelves a returned copy" {
+        when = ShelveCopy
+        then = [CopyShelved]
+      }
+    }
+  }
+}
+`, "library.emod")
+
+			require.Equal(t, []gapRecord{
+				{
+					Kind:          specs.OutcomeWithoutSpec,
+					Slice:         "Borrow Copy",
+					Command:       "BorrowCopy",
+					Event:         "CopyBorrowed",
+					OutcomeEvents: []string{"CopyBorrowed"},
+					Findings: []string{
+						`library.emod:9: [spec/command-without-spec] command "BorrowCopy" is not exercised by any spec`,
+						`library.emod:25: [spec/command-without-spec] command "BorrowCopy" is not exercised by any spec`,
+					},
+				},
+				{
+					Kind:          specs.OutcomeWithoutSpec,
+					Slice:         "Borrow Archived Copy",
+					Command:       "BorrowCopy",
+					Event:         "ArchivedCopyBorrowed",
+					OutcomeEvents: []string{"ArchivedCopyBorrowed"},
+					Findings: []string{
+						`library.emod:25: [spec/command-without-spec] command "BorrowCopy" is not exercised by any spec`,
+						`library.emod:9: [spec/command-without-spec] command "BorrowCopy" is not exercised by any spec`,
+					},
+				},
+			}, recordsOf(specs.Gaps(model)))
 		})
 	})
 

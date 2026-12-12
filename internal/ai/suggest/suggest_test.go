@@ -1269,6 +1269,36 @@ func TestSpecs(t *testing.T) {
 			}
 		})
 
+		t.Run("a slice whose command no spec exercises asks for its rejection gaps, each with the finding of spec/command-without-spec, and not for the outcome gaps of the command", func(t *testing.T) {
+			source := replaced(t, test.SpecGapLibraryLending, `
+      spec "borrows a copy no one holds" {
+        when = BorrowCopy({ memberId = "M-1042", copyId = "C-93204", dueOn = "2026-12-04" })
+        then = [CopyBorrowed({ memberId = "M-1042", copyId = "C-93204", dueOn = "2026-12-04" })]
+      }
+`, "")
+			model := llm.NewFake(answer(withoutTheOutcomeSpec(t)))
+
+			result, err := suggest.Specs(context.Background(), model, llm.EffortMedium, request(source, 1))
+			require.NoError(t, err)
+
+			var asked [][]string
+			for _, gap := range result.Slices[0].Gaps {
+				asked = append(asked, append([]string{string(gap.Kind)}, reportedLines(gap.Findings)...))
+			}
+			require.Equal(t, [][]string{
+				{
+					"rejection-without-spec",
+					`library.emod:42: [flow/rejection-without-spec] command "BorrowCopy" can be rejected by invariant "OneLoanPerCopy", but no spec on this slice exercises that rejection`,
+					`library.emod:15: [spec/command-without-spec] command "BorrowCopy" is not exercised by any spec`,
+				},
+				{
+					"rejection-without-spec",
+					`library.emod:43: [flow/rejection-without-spec] command "BorrowCopy" can be rejected by invariant "FiveLoansPerMember", but no spec on this slice exercises that rejection`,
+					`library.emod:15: [spec/command-without-spec] command "BorrowCopy" is not exercised by any spec`,
+				},
+			}, asked)
+		})
+
 		t.Run("a slice that does not converge keeps the relabelled diagnostics of its last attempt, and the source holds the specs of the slice that converges", func(t *testing.T) {
 			model := llm.NewFake(
 				llm.Response{Text: firstGapOnly, Usage: llm.Usage{InputTokens: 100, OutputTokens: 20}},
