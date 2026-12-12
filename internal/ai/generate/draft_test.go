@@ -5,13 +5,19 @@ package generate_test
 import (
 	"context"
 	"errors"
+	"os"
+	"regexp"
 	"slices"
 	"strings"
 	"testing"
 	"testing/synctest"
 
 	"github.com/hpcsc/emod/internal/ai/generate"
+	"github.com/hpcsc/emod/internal/ai/grounding"
+	"github.com/hpcsc/emod/internal/cue"
 	"github.com/hpcsc/emod/internal/diagnostic"
+	"github.com/hpcsc/emod/internal/formatter"
+	"github.com/hpcsc/emod/internal/linter"
 	"github.com/hpcsc/emod/internal/llm"
 	"github.com/hpcsc/emod/internal/oracle"
 	"github.com/stretchr/testify/require"
@@ -215,6 +221,41 @@ func turnOf(t *testing.T, request generate.DraftRequest) string {
 	return model.Requests()[0].Messages[0].Content
 }
 
+var summaryRuleName = regexp.MustCompile("\\(rule `([^`]+)`\\)")
+
+func systemOf(t *testing.T) string {
+	t.Helper()
+	model := llm.NewFake(answer(fenced(inboundEmail), 1, 1))
+	_, err := generate.DraftModel(context.Background(), model, classifyEmail())
+	require.NoError(t, err)
+	require.Len(t, model.Requests(), 1)
+	return model.Requests()[0].System
+}
+
+func fileText(t *testing.T, path string) string {
+	t.Helper()
+	text, err := os.ReadFile(path)
+	require.NoError(t, err)
+	return string(text)
+}
+
+func emodBlocksIn(text string) []string {
+	var blocks []string
+	lines := strings.Split(text, "\n")
+	for opening := 0; opening < len(lines); opening++ {
+		if lines[opening] != "```emod" {
+			continue
+		}
+		closing := opening + 1
+		for closing < len(lines) && lines[closing] != "```" {
+			closing++
+		}
+		blocks = append(blocks, strings.Join(lines[opening+1:closing], "\n")+"\n")
+		opening = closing
+	}
+	return blocks
+}
+
 func paragraphOf(t *testing.T, text, holding string) string {
 	t.Helper()
 	for _, paragraph := range strings.Split(text, "\n\n") {
@@ -406,6 +447,78 @@ func TestDraftModel(t *testing.T) {
 				}},
 				Usage: llm.Usage{InputTokens: 200, OutputTokens: 20},
 			}, draft)
+		})
+	})
+
+	t.Run("grammar", func(t *testing.T) {
+		t.Run("the system prompt holds the CUE schema of emod", func(t *testing.T) {
+			require.Contains(t, systemOf(t), cue.Schema)
+		})
+
+		t.Run("each lint rule starts a line of the system prompt, with its description later on that line", func(t *testing.T) {
+			system := systemOf(t)
+			rules := linter.Rules()
+			require.NotEmpty(t, rules)
+
+			for _, rule := range rules {
+				require.Regexp(t, `(?m)^\W*`+regexp.QuoteMeta(rule.Name)+`\b.*`+regexp.QuoteMeta(rule.Description), system)
+			}
+		})
+
+		t.Run("the system prompt holds the example all_patterns, and neither the other examples nor the grounding of an edit", func(t *testing.T) {
+			system := systemOf(t)
+
+			require.Contains(t, system, fileText(t, "../../../examples/all_patterns.emod"))
+			require.NotContains(t, system, fileText(t, "../../../examples/dcb_model.emod"))
+			require.NotContains(t, system, fileText(t, "../../../examples/specs_hotel.emod"))
+			require.NotContains(t, system, grounding.Text())
+		})
+
+		t.Run("the system prompt holds the whole summary of the reference", func(t *testing.T) {
+			require.Contains(t, systemOf(t), fileText(t, "prompt/dsl-summary.md"))
+		})
+
+		t.Run("the summary names each construct of the story in a heading or at the start of a list item, and the call external", func(t *testing.T) {
+			summary := fileText(t, "prompt/dsl-summary.md")
+
+			for _, construct := range []string{"command", "view", "automation", "translation", "screen", "shows", "flow", "fields", "source", "type", "description"} {
+				require.Regexp(t, "(?m)^(#+|-)[ \\t]+`?"+construct+`\b`, summary)
+			}
+			require.Contains(t, summary, "external(")
+		})
+
+		t.Run("each fenced emod block of the summary passes the check, is what emod fmt prints for it, and holds no spec and no invariants", func(t *testing.T) {
+			blocks := emodBlocksIn(fileText(t, "prompt/dsl-summary.md"))
+			require.NotEmpty(t, blocks)
+
+			for _, block := range blocks {
+				require.Empty(t, oracle.Check(block, "dsl-summary.md"))
+				model, diagnostics := oracle.Parse(block, "dsl-summary.md")
+				require.Empty(t, diagnostics)
+				require.Equal(t, formatter.Format(model), block)
+				for _, slice := range model.AllSlices() {
+					require.Empty(t, slice.Specs, slice.Name)
+				}
+				for _, context := range model.Contexts {
+					require.Empty(t, context.Invariants, context.Name)
+					for _, aggregate := range context.Aggregates {
+						require.Empty(t, aggregate.Invariants, aggregate.Name)
+					}
+				}
+			}
+		})
+
+		t.Run("each lint rule that the summary names is a rule of the check", func(t *testing.T) {
+			var names []string
+			for _, match := range summaryRuleName.FindAllStringSubmatch(fileText(t, "prompt/dsl-summary.md"), -1) {
+				names = append(names, match[1])
+			}
+			require.NotEmpty(t, names)
+
+			for _, name := range names {
+				_, err := linter.RuleDescription(name)
+				require.NoError(t, err, name)
+			}
 		})
 	})
 

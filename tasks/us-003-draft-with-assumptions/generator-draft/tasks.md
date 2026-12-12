@@ -401,20 +401,20 @@ slice patterns (command, view, automation, translation), `screen` and `shows`, `
 other examples nor the text of `grounding.Text()`.
 
 **Acceptance Criteria:**
-- [ ] The system prompt holds `cue.Schema`.
-- [ ] Each rule of `linter.Rules()` starts a line of the system prompt, with its description later on that
+- [x] The system prompt holds `cue.Schema`.
+- [x] Each rule of `linter.Rules()` starts a line of the system prompt, with its description later on that
   line.
-- [ ] The system prompt holds the source of `examples/all_patterns.emod`, read by the test from the file, and
+- [x] The system prompt holds the source of `examples/all_patterns.emod`, read by the test from the file, and
   holds neither the source of `examples/dcb_model.emod` nor that of `examples/specs_hotel.emod`.
-- [ ] The system prompt holds the whole of `prompt/dsl-summary.md`, read by the test from the file.
-- [ ] The summary names each construct of the story at the start of a line, as a heading or a list item:
+- [x] The system prompt holds the whole of `prompt/dsl-summary.md`, read by the test from the file.
+- [x] The summary names each construct of the story at the start of a line, as a heading or a list item:
   `command`, `view`, `automation`, `translation`, `screen`, `shows`, `flow`, `fields`, `source`, `type` and
   `description`, written out in the test; and it holds `external(`.
-- [ ] Each fenced `emod` block of the summary passes `oracle.Check` with no diagnostic, equals what
+- [x] Each fenced `emod` block of the summary passes `oracle.Check` with no diagnostic, equals what
   `formatter.Format` prints for it, and holds no `spec` and no `invariants` block; the summary holds at least
   one such block.
-- [ ] Each lint rule name that the summary names is a rule of `linter.Rules()`.
-- [ ] The sentences of the summary are read at review against `docs/dsl-reference.md` and pinned by no test.
+- [x] Each lint rule name that the summary names is a rule of `linter.Rules()`.
+- [x] The sentences of the summary are read at review against `docs/dsl-reference.md` and pinned by no test.
 
 **Affected Files/Modules:**
 - `internal/ai/generate/prompt/dsl-summary.md` — new: the summary of the reference
