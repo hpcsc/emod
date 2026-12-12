@@ -63,7 +63,7 @@
     },
     {
       "n": 3,
-      "done": false,
+      "done": true,
       "title": "Report each attempt of a draft to the page as an attempt report",
       "language": "Go",
       "testable": true,

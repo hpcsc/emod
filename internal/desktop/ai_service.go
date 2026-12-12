@@ -212,7 +212,7 @@ func (s *AIService) Edit(ctx context.Context, request string) string {
 		Focus:        sent.Focus.selected(),
 		ConvertToDCB: sent.convertedContext(),
 	}, edit.WithProgress(func(attempt edit.Attempt) {
-		s.reportAttempt(sent.CallNumber, attempt)
+		s.reportAttempt(sent.CallNumber, attempt.Number, attempt.MaxAttempts, attempt.Added)
 	}))
 	spent := usage{InputTokens: proposed.Usage.InputTokens, OutputTokens: proposed.Usage.OutputTokens}
 	if err != nil {
@@ -359,7 +359,9 @@ func (s *AIService) GenerateDraft(ctx context.Context, request string) string {
 		return pipeline.ErrorJSON(err.Error())
 	}
 
-	drafted, err := generate.DraftModel(ctx, model, sent.generatorRequest())
+	drafted, err := generate.DraftModel(ctx, model, sent.generatorRequest(), generate.WithProgress(func(attempt generate.Attempt) {
+		s.reportAttempt(sent.CallNumber, attempt.Number, attempt.MaxAttempts, attempt.Diagnostics)
+	}))
 	spent := usage{InputTokens: drafted.Usage.InputTokens, OutputTokens: drafted.Usage.OutputTokens}
 	if err != nil {
 		return s.failedCallAnswer(ctx, err, draftTimeout, spent)
@@ -583,16 +585,16 @@ func (s *AIService) failedCallAnswer(ctx context.Context, err error, timeout tim
 	return string(b)
 }
 
-func (s *AIService) reportAttempt(callNumber int, attempt edit.Attempt) {
+func (s *AIService) reportAttempt(callNumber int, attempt int, maxAttempts int, added []*diagnostic.Entry) {
 	if s.progress == nil {
 		return
 	}
 
 	b, _ := json.Marshal(attemptReport{
 		CallNumber:  callNumber,
-		Attempt:     attempt.Number,
-		MaxAttempts: attempt.MaxAttempts,
-		Added:       diagnostic.Records(attempt.Added),
+		Attempt:     attempt,
+		MaxAttempts: maxAttempts,
+		Added:       diagnostic.Records(added),
 	})
 	s.progress.AttemptEnded(string(b))
 }

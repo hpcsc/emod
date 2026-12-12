@@ -246,13 +246,13 @@ adds. The shell emits each report to the page as `ai:progress`, as it does for E
 the parts of a report rather than an `edit.Attempt`, so Edit and the draft write the same report.
 
 **Acceptance Criteria:**
-- [ ] A draft that converges on its second attempt reports two attempts with the call number of its request:
+- [x] A draft that converges on its second attempt reports two attempts with the call number of its request:
   the first with the diagnostics of the first attempt, the second with none.
-- [ ] Each report has the keys `call_number`, `attempt`, `max_attempts` and `added`, and `added` is an empty list
+- [x] Each report has the keys `call_number`, `attempt`, `max_attempts` and `added`, and `added` is an empty list
   for an attempt that passes the check.
-- [ ] A service with no listener drafts and reports nothing, with no panic.
-- [ ] A call that fails before its first attempt ends reports nothing.
-- [ ] The reports of Edit keep their keys and their values: its leaves pass unchanged.
+- [x] A service with no listener drafts and reports nothing, with no panic.
+- [x] A call that fails before its first attempt ends reports nothing.
+- [x] The reports of Edit keep their keys and their values: its leaves pass unchanged.
 
 **Affected Files/Modules:**
 - `internal/desktop/ai_service.go` — `reportAttempt` takes the parts of a report; `GenerateDraft` reports

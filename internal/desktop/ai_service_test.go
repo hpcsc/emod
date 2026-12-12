@@ -2291,6 +2291,43 @@ func TestAIService(t *testing.T) {
 			}
 		})
 
+		t.Run("progress", func(t *testing.T) {
+			t.Run("gives the listener a report of each attempt with the call number of the request: attempt 1 of 4 with the diagnostics of the first answer, then attempt 2 of 4 with none", func(t *testing.T) {
+				configFileInHome(t, localOpenAI)
+				model := llm.NewFake(
+					llm.Response{Text: "```emod\n" + processedLibraryDraft + "```\n"},
+					llm.Response{Text: "```emod\n" + libraryDraft + "```\n"},
+				)
+				progress := &heardProgress{}
+				service := desktop.NewAIService(environment(map[string]string{}), (&connection{model: model}).connect, nil, progress)
+
+				answer := draftOf(t, service, draftRequestOfCall(t, 7, libraryDescription))
+
+				require.Equal(t, 2, answer.Attempts)
+				require.JSONEq(t, `[
+					{"call_number": 7, "attempt": 1, "max_attempts": 4, "added": [{
+						"file": "generated.emod",
+						"line": 14,
+						"rule": "command-past-tense",
+						"severity": "warning",
+						"message": "command \"CopyProcessed\" appears to be past tense; commands should use imperative form (e.g. PlaceOrder, not OrderPlaced)"
+					}]},
+					{"call_number": 7, "attempt": 2, "max_attempts": 4, "added": []}
+				]`, "["+strings.Join(progress.reports, ",")+"]")
+			})
+
+			t.Run("gives the listener no report for a call that fails before its first attempt ends", func(t *testing.T) {
+				configFileInHome(t, localOpenAI)
+				progress := &heardProgress{}
+				service := desktop.NewAIService(environment(map[string]string{}), (&connection{model: llm.NewBroken()}).connect, nil, progress)
+
+				answer := draftOf(t, service, draftRequestOfCall(t, 7, libraryDescription))
+
+				require.Equal(t, llm.ErrBroken.Error(), answer.Error)
+				require.Empty(t, progress.reports)
+			})
+		})
+
 		t.Run("answers", func(t *testing.T) {
 			cases := []struct {
 				name    string
@@ -3409,6 +3446,15 @@ func draftRequestOf(t *testing.T, description string, questions []askedQuestion,
 	t.Helper()
 
 	b, err := json.Marshal(map[string]any{"description": description, "questions": questions, "answers": answers})
+	require.NoError(t, err)
+
+	return string(b)
+}
+
+func draftRequestOfCall(t *testing.T, callNumber int, description string) string {
+	t.Helper()
+
+	b, err := json.Marshal(map[string]any{"call_number": callNumber, "description": description})
 	require.NoError(t, err)
 
 	return string(b)
