@@ -15,9 +15,36 @@ var dslSummary string
 
 const draftExample = "all_patterns"
 
-const draftInstruction = `The user turn holds a description of a domain, written by a facilitator before an event modeling workshop. Draft an event model in emod from the description: the commands that people and systems send, the events that record what happens, the views that people read, the automations that react to events, the translations of messages from external systems, and the slices that hold each step.
+const draftInstruction = `The user turn holds a description of a domain, written by a facilitator before an event modeling workshop. Draft an event model in emod from the description: the commands that people and systems send, the events that record what happens, the views that people read, the automations that react to events, the translations that send information to external systems, and the slices that hold each step.`
 
-Answer with the whole emod source of the model in one fenced code block.`
+const (
+	commentMark      = "#"
+	assumptionWord   = "Assumption"
+	ruleWord         = "Rule"
+	commentSeparator = ":"
+)
+
+const houseRules = `
+The house rules of the draft. Follow each of them, also where the example above does otherwise:
+
+- State each gap as an assumption: each question that the group left open, and each gap of the description that the draft fills. Write each assumption as one comment line directly above model, and number the assumptions from 1:
+
+  %[1]s
+  %[2]s
+
+- Write each rule of the domain that an answer states as one comment line directly above the slice that the rule constrains:
+
+  %[3]s
+
+- Give each slice a description of one sentence that tells what the slice does. It is not the description of the domain in the user turn.
+- Write the model in the aggregate style: put each slice in an aggregate of a context, and give no context a mode.
+- Write no spec, no invariants block and no "command -> rejected:" line in a flow, also where the example holds them.
+- When a person starts a step, declare the screen of the step at the top level, and give the slice a shows block. Its reads names the view that the person reads, and its command names the command that the person sends.
+- Give each failure that the business records its own event, which the flow of its command produces.
+- Give each external system that the model sends information to a translation. An event that an external system sends to the model has source = external("<the name of the system>"), and needs no translation.
+
+Answer with the whole emod source of the model in one fenced code block. The assumptions and the rules are comments in that source.
+`
 
 func draftPrompt() string {
 	var builder strings.Builder
@@ -39,6 +66,11 @@ func draftPrompt() string {
 			fmt.Fprintf(&builder, "```emod\n%s\n```\n", strings.TrimSuffix(example.Source, "\n"))
 		}
 	}
+
+	fmt.Fprintf(&builder, houseRules,
+		assumptionComment(1, "<the first assumption, in one sentence>"),
+		assumptionComment(2, "<the next assumption>"),
+		ruleComment("<the rule, in one sentence>"))
 	return builder.String()
 }
 
@@ -71,4 +103,12 @@ func draftTurn(request DraftRequest) string {
 		builder.WriteString(gaps.String())
 	}
 	return builder.String()
+}
+
+func assumptionComment(number int, text string) string {
+	return fmt.Sprintf("%s %s %d%s %s", commentMark, assumptionWord, number, commentSeparator, text)
+}
+
+func ruleComment(text string) string {
+	return fmt.Sprintf("%s %s%s %s", commentMark, ruleWord, commentSeparator, text)
 }

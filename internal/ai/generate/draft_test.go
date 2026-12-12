@@ -522,6 +522,28 @@ func TestDraftModel(t *testing.T) {
 		})
 	})
 
+	t.Run("house rules", func(t *testing.T) {
+		t.Run("the system prompt shows the form of the assumption comment numbered from 1, and the form of the rule comment, each at the start of a line", func(t *testing.T) {
+			system := systemOf(t)
+
+			require.Regexp(t, `(?m)^[ \t]*#[ \t]*Assumption[ \t]+1[ \t]*:[ \t]*\S.*\n[ \t]*#[ \t]*Assumption[ \t]+2[ \t]*:[ \t]*\S`, system)
+			require.Regexp(t, `(?m)^[ \t]*#[ \t]*Rule[ \t]*:[ \t]*\S`, system)
+		})
+
+		t.Run("the system prompt states the house rules after the grammar, and does not hold the description", func(t *testing.T) {
+			system := systemOf(t)
+			example := fileText(t, "../../../examples/all_patterns.emod")
+
+			require.Contains(t, system, cue.Schema)
+			require.Contains(t, system, fileText(t, "prompt/dsl-summary.md"))
+			require.Contains(t, system, example)
+			afterGrammar := system[strings.Index(system, example)+len(example):]
+			require.Regexp(t, `(?m)^[ \t]*#[ \t]*Assumption[ \t]+1[ \t]*:`, afterGrammar)
+			require.Regexp(t, `(?m)^[ \t]*#[ \t]*Rule[ \t]*:`, afterGrammar)
+			require.NotContains(t, system, description)
+		})
+	})
+
 	t.Run("answers", func(t *testing.T) {
 		t.Run("the answers 1A, 2B, 3A and 4A send the description, the text of each question and the text of each picked choice, and no other choice", func(t *testing.T) {
 			turn := turnOf(t, withAnswers(

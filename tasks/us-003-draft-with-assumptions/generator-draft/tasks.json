@@ -132,7 +132,7 @@
     },
     {
       "n": 6,
-      "done": false,
+      "done": true,
       "title": "State the house rules of the draft in the system prompt",
       "language": "Go",
       "testable": true,

@@ -463,10 +463,10 @@ that the business records; a translation for each external system; and the whole
 block. The two comment forms are written from private constants that the reader of the comments uses too.
 
 **Acceptance Criteria:**
-- [ ] The system prompt shows the form of the assumption comment and the form of the rule comment, each at
+- [x] The system prompt shows the form of the assumption comment and the form of the rule comment, each at
   the start of a line, checked by a pattern that lets the placeholder text of the form change.
-- [ ] The system prompt still holds the grammar of the prompt and does not hold the description.
-- [ ] The other house rules are read at review and pinned by no test.
+- [x] The system prompt still holds the grammar of the prompt and does not hold the description.
+- [x] The other house rules are read at review and pinned by no test.
 
 **Affected Files/Modules:**
 - `internal/ai/generate/prompt.go` — the house rules and the constants of the two comment forms
