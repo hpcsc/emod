@@ -2611,3 +2611,24 @@ in this repo; append only learnings that generalise beyond the task that surface
 - Observed: task 5 — spec-suggestions US-003 command-specs
 - Learning: clerk mutants puts BREAK_AT_END after the last statement of a loop body, so an item that leaves through an earlier continue never runs the break. In us-003-command-specs two such rows lived in sliceGaps.findingsOfFirstSpecs although each fixture had two or more commands and entries: the commands of other slices and the entries with a gap all continued first. The row died only with a fixture that has two items reaching the end of the body, such as a gap command followed by a second command in the same slice.
 - Apply when: closing a LIVED BREAK_AT_END row of clerk mutants in a loop that continues early for some items, or writing the fixture for a filter loop that appends only the items it keeps
+
+## A write that must not overwrite an edit made after the read goes through inplace.Replace
+- Type: convention
+- Recorded: 2026-12-12
+- Observed: task 3 — us-005-apply-suggestions
+- Learning: internal/inplace.Replace(file, old, new) reads the open file up to len(old)+1 bytes, returns inplace.ErrChanged when it does not hold the text that was read, then writes the new text from offset 0 and truncates, so the file keeps its mode and hard links and a symbolic link stays a link. mcp.Root.Replace and the write of emod ai specs --apply (replaceFile in internal/cli/ai_specs.go) both call it and map ErrChanged to their own message. The us-005 plan made a private copy in internal/cli to avoid touching internal/mcp; the design lens of the audit's final pass raised the two copies as one rule in two places (they already differed in the read limit), and the audit rule makes that finding win over the approved plan.
+- Apply when: planning or building a write of a model file that a person can edit while the command or the app runs: the Accept of suggestions in the desktop app (desktop-ai-panel/US-010), another --apply flag, or an MCP tool that writes
+
+## A task that changes what emod ai specs prints owns the example and the prose of the order in ## Suggest specs
+- Type: constraint
+- Recorded: 2026-12-12
+- Observed: task 4 — us-005-apply-suggestions
+- Learning: TestAISpecs/docs compares each line that the worked example prints with the text example of the section ## Suggest specs in site/content/docs/ai.md, so a task that changes the output fails the suite until it also changes that example. The us-005 breakdown put every docs change in its last task: the task that moved the token line above the count had to change the example outside its file list, and the two sentences that describe the order of the output landed one task later, so the commit of the output change left a guide that contradicts its own example.
+- Apply when: decomposing a story that changes the text output of emod ai specs, or of another command whose docs example a leaf compares with the real output
+
+## clerk mutants calls a line that only a child-process leaf runs NOT COVERED, though the leaf kills it
+- Type: constraint
+- Recorded: 2026-12-12
+- Observed: task 3 — us-005-apply-suggestions
+- Learning: TestAISpecsOnUnix in internal/cli/ai_specs_unix_test.go runs emod ai specs --apply in a child process of the test binary under RLIMIT_FSIZE 0, as internal/llm/config/write_unix_test.go does. The coverage of the parent process does not see the child, so clerk mutants lists the write-error arm of replaceFile as NOT COVERED, although the leaf fails when that arm is removed. Inject the mutant by hand, run the leaf, restore from a copy, and accept the row with the leaf named. The TestMain of package cli_test now lives in that file, so a later child-process leaf in internal/cli extends it instead of adding a second TestMain.
+- Apply when: reading a NOT COVERED row of clerk mutants in internal/cli or internal/llm/config, or adding a test in internal/cli that needs a child process (a resource limit, a signal, an exit)
