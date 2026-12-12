@@ -91,6 +91,10 @@ function mount(store, service) {
     return callAfterStatus(service, signal, 'AI is not configured, so the question was not sent.', function() {
       return service.ask(request, signal);
     });
+  }, function(request, signal) {
+    return callAfterStatus(service, signal, 'AI is not configured, so the review was not started.', function() {
+      return service.review(request, signal);
+    });
   });
   row.appendChild(panel);
 

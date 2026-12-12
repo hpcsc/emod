@@ -61,7 +61,7 @@
     },
     {
       "n": 3,
-      "done": false,
+      "done": true,
       "title": "Route the review of the chat through the status check and the tokens of the session",
       "language": "JavaScript",
       "testable": true,

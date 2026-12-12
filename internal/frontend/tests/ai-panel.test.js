@@ -62,6 +62,26 @@ function questionAnswer() {
   };
 }
 
+function reviewReport() {
+  return {
+    findings: [{
+      file: 'hotel.emod',
+      line: 3,
+      column: 7,
+      severity: 'info',
+      message: 'model "Hotel" has no context',
+      rule_name: 'ai/missing-slice',
+      confidence: 0.82,
+      direction: 'add a context for the holds of rooms',
+      evidence: 'the model declares no element',
+      element: { kind: 'model', name: 'Hotel', scope: '' },
+    }],
+    threshold: 0.7,
+    below_threshold: 0,
+    usage: { input_tokens: 6100, output_tokens: 820 },
+  };
+}
+
 function recordingService(editAnswer, statusAnswer) {
   const edits = [];
   const service = {
@@ -69,9 +89,12 @@ function recordingService(editAnswer, statusAnswer) {
     editAnswer: editAnswer,
     asks: [],
     askAnswer: questionAnswer(),
+    reviews: [],
+    reviewAnswer: reviewReport(),
     statusAnswer: statusAnswer || configuredStatus(),
     headerAtEdit: [],
     headerAtAsk: [],
+    headerAtReview: [],
     signals: [],
     undoAvailable: [],
     status: () => Promise.resolve(service.statusAnswer),
@@ -89,6 +112,13 @@ function recordingService(editAnswer, statusAnswer) {
       service.headerAtAsk.push(headerLines());
 
       return service.askAnswer instanceof Promise ? service.askAnswer : Promise.resolve(service.askAnswer);
+    },
+    review: (request, signal) => {
+      service.reviews.push(request);
+      service.signals.push(signal);
+      service.headerAtReview.push(headerLines());
+
+      return service.reviewAnswer instanceof Promise ? service.reviewAnswer : Promise.resolve(service.reviewAnswer);
     },
   };
 
@@ -115,6 +145,10 @@ const WHAT_RECORDS_A_HOLD = 'What records the hold of a room?';
 function askQuestion(text) {
   [...panels()[0].querySelectorAll('label')].find((label) => label.textContent === 'Ask').querySelector('input').click();
   sendInstruction(text);
+}
+
+function clickReview() {
+  [...panels()[0].querySelectorAll('button')].find((button) => button.textContent === 'Review').click();
 }
 
 function clickCancel() {
@@ -464,6 +498,19 @@ describe('the AI panel', () => {
         });
       });
 
+      it('the first review of the session ends the statement, as the first change does', async () => {
+        openPanel();
+        const beforeReview = panelLines();
+
+        clickReview();
+        await flush();
+
+        expect({ beforeReview: beforeReview, afterReview: panelLines() }).toEqual({
+          beforeReview: ['AI', 'openai · llama3.1 · localhost:11434', 'Each AI call sends the model source to localhost:11434.'],
+          afterReview: ['AI', 'openai · llama3.1 · localhost:11434', 'This session: 6100 input tokens, 820 output tokens'],
+        });
+      });
+
       it('the statement ends when the call leaves, before its answer', async () => {
         openPanel(recordingService(new Promise(() => {})));
 
@@ -715,6 +762,55 @@ describe('the AI panel', () => {
         abortedAfterCancel: true,
       });
     });
+
+    it('a review asks for the status, and the header names the host of that status when the review leaves', async () => {
+      const service = recordingService(proposalAnswer());
+      openPanel(service);
+      service.statusAnswer = openRouterStatus();
+
+      clickReview();
+      await flush();
+
+      expect({ reviews: service.reviews, headerAtReview: service.headerAtReview, edits: service.edits.length, asks: service.asks.length, chat: chatLines() }).toEqual({
+        reviews: [{ source: HOTEL_SOURCE, filename: 'hotel.emod' }],
+        headerAtReview: [['AI', 'openai · qwen2.5 · openrouter.ai']],
+        edits: 0,
+        asks: 0,
+        chat: ['1 finding (0 below the confidence threshold 0.70)'],
+      });
+    });
+
+    it('a status that says AI is not configured starts no review, closes the panel, says in the chat that the review was not started, and keeps the statement for the next call', async () => {
+      const service = recordingService(proposalAnswer());
+      openPanel(service);
+      service.statusAnswer = notConfiguredStatus();
+
+      clickReview();
+      await flush();
+      const afterRefusal = { open: isOpen(), reviews: service.reviews.length, chat: chatLines() };
+      AIPanel.showStatus(configuredStatus());
+      AIPanel.toggle();
+
+      expect(afterRefusal).toEqual({ open: false, reviews: 0, chat: ['AI is not configured, so the review was not started.'] });
+      expect(panelLines()).toContain('Each AI call sends the model source to localhost:11434.');
+    });
+
+    it('the review of the service gets the signal of the call, which a Cancel after the status aborts', async () => {
+      const service = recordingService(proposalAnswer());
+      service.reviewAnswer = new Promise(() => {});
+      openPanel(service);
+      clickReview();
+      await flush();
+      const abortedBeforeCancel = service.signals[0].aborted;
+
+      clickCancel();
+
+      expect({ reviews: service.reviews.length, abortedBeforeCancel: abortedBeforeCancel, abortedAfterCancel: service.signals[0].aborted }).toEqual({
+        reviews: 1,
+        abortedBeforeCancel: false,
+        abortedAfterCancel: true,
+      });
+    });
   });
 
   describe('tokens of the session', () => {
@@ -744,19 +840,26 @@ describe('the AI panel', () => {
       expect(headerLines()).toContain('This session: 16210 input tokens, 5420 output tokens');
     });
 
-    it('a failure with no tokens adds nothing', async () => {
+    it.each([
+      ['an edit', (service) => sendAnswered(service, { error: 'the shell did not answer the edit' }), 'the shell did not answer the edit'],
+      ['a review', async (service) => {
+        service.reviewAnswer = { error: 'the provider did not answer in 5m0s' };
+        clickReview();
+        await flush();
+      }, 'the provider did not answer in 5m0s'],
+    ])('a failure of %s with no tokens adds nothing', async (_, fail, error) => {
       const service = recordingService(proposalAnswer());
       openPanel(service);
-
       await sendAnswered(service, Object.assign(proposalAnswer(), { usage: { input_tokens: 14210, output_tokens: 5120 } }));
-      await sendAnswered(service, { error: 'the shell did not answer the edit' });
+
+      await fail(service);
 
       expect({
         tokens: headerLines().filter((line) => line.startsWith('This session')),
         chat: chatLines(),
       }).toEqual({
         tokens: ['This session: 14210 input tokens, 5120 output tokens'],
-        chat: ['the shell did not answer the edit'],
+        chat: [error],
       });
     });
 
@@ -820,6 +923,17 @@ describe('the AI panel', () => {
       await flush();
 
       expect(headerLines()).toEqual(['AI', 'openai · llama3.1 · localhost:11434', 'This session: 17330 input tokens, 5360 output tokens']);
+    });
+
+    it('adds the tokens of a review report to the tokens of a change', async () => {
+      const service = recordingService(proposalAnswer());
+      openPanel(service);
+      await sendAnswered(service, Object.assign(proposalAnswer(), { usage: { input_tokens: 14210, output_tokens: 5120 } }));
+
+      clickReview();
+      await flush();
+
+      expect(headerLines()).toEqual(['AI', 'openai · llama3.1 · localhost:11434', 'This session: 20310 input tokens, 5940 output tokens']);
     });
 
     it('a question that its status refuses adds no tokens', async () => {

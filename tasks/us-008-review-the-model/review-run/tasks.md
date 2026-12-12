@@ -223,14 +223,14 @@ row, with a rule of its own that does not read the instruction field.
 configured, ends the statement about the host, and adds the tokens of the review to the session.
 
 **Acceptance Criteria:**
-- [ ] With AI configured, a review calls the review of the service after the status, and the session tokens grow by
+- [x] With AI configured, a review calls the review of the service after the status, and the session tokens grow by
   the usage of the answer.
-- [ ] With AI not configured, the review of the service is not called, the panel closes, and the chat shows `AI is
+- [x] With AI not configured, the review of the service is not called, the panel closes, and the chat shows `AI is
   not configured, so the review was not started.`
-- [ ] The first review of a session ends the statement that each AI call sends the model source to the host, as the
+- [x] The first review of a session ends the statement that each AI call sends the model source to the host, as the
   first change does.
-- [ ] A review answer with an error and no usage leaves the session tokens as they were.
-- [ ] `TestServiceWireKeys` requires each field that `ai-panel.js` reads off the answer of a call to be a key of the
+- [x] A review answer with an error and no usage leaves the session tokens as they were.
+- [x] `TestServiceWireKeys` requires each field that `ai-panel.js` reads off the answer of a call to be a key of the
   review report too.
 
 **Affected Files/Modules:**
