@@ -90,7 +90,7 @@
     },
     {
       "n": 4,
-      "done": false,
+      "done": true,
       "title": "Ask for the spec of each outcome gap in the request",
       "language": "Go",
       "testable": true,

@@ -297,17 +297,17 @@ and its findings, and leaves out the line of findings for a gap that carries non
 each outcome event that another slice declares, once.
 
 **Acceptance Criteria:**
-- [ ] The system prompt of "Borrow a Copy" holds the rejection text, the outcome text and the description of
+- [x] The system prompt of "Borrow a Copy" holds the rejection text, the outcome text and the description of
   `spec/outcome-without-spec`; the system prompt of a slice with only rejection gaps holds no outcome text, and that
   of a slice with only outcome gaps holds no rejection text.
-- [ ] The leaf that the system prompt holds the description of each rule that a gap carries and of
+- [x] The leaf that the system prompt holds the description of each rule that a gap carries and of
   `spec/given-outside-boundary`, and of no other rule, holds `spec/outcome-without-spec` for the worked example.
-- [ ] The user turn of the worked example writes gap 3 on a line that starts with `Gap 3` and names
+- [x] The user turn of the worked example writes gap 3 on a line that starts with `Gap 3` and names
   `outcome-without-spec`, `BorrowCopy`, `ReservationCollected` and `CopyBorrowed`, then its boundary and its one
   finding; gaps 1 and 2 are written as before.
-- [ ] An outcome event that another slice declares is in the user turn once, as the file writes it, with its
+- [x] An outcome event that another slice declares is in the user turn once, as the file writes it, with its
   fields; an outcome event of the slice is only in the slice.
-- [ ] No text of the prompt says that a rejection spec has no outcome.
+- [x] No text of the prompt says that a rejection spec has no outcome.
 
 **Affected Files/Modules:**
 - `internal/ai/suggest/prompt.go` — the opening and the text of each kind in `specsPrompt` and `systemPrompt`;
