@@ -7,6 +7,7 @@ const FIELDS = [
   { key: 'model', label: 'Model', providers: PROVIDERS },
   { key: 'cheap_model', label: 'Cheap model', providers: PROVIDERS },
   { key: 'effort', label: 'Effort', providers: PROVIDERS, choices: ['low', 'medium', 'high', 'xhigh'] },
+  { key: 'credential_command', label: 'Credential command', providers: PROVIDERS },
 ];
 
 const STYLE = `

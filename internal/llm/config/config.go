@@ -266,12 +266,16 @@ func RequireAPIKey(cfg Config, keys KeyStore) error {
 	return fmt.Errorf("%s, or keep the key under the name %s %s, or set %s to a command that prints an API key", required, keys.name(cfg.Provider, host), keys.places(), keyCredentialCommand)
 }
 
-func APIKeySources(getenv func(string) string, keys KeyStore, endpoint string) (map[string]string, error) {
+func APIKeySources(getenv func(string) string, keys KeyStore, endpoint string, providers ...CredentialProvider) (map[string]string, error) {
 	sources := map[string]string{}
+	hasCommandProvider := len(providers) > 0
 	for provider := range apiKeyVariables {
 		source, err := apiKeySourceOf(provider, endpoint, getenv, keys)
 		if err != nil {
 			return nil, err
+		}
+		if source == "" && hasCommandProvider {
+			source = credentialCommandSource
 		}
 		sources[provider] = source
 	}
@@ -279,12 +283,19 @@ func APIKeySources(getenv func(string) string, keys KeyStore, endpoint string) (
 	return sources, nil
 }
 
-func APIKeySource(settings Settings, getenv func(string) string, keys KeyStore) (source, host string, err error) {
+func APIKeySource(settings Settings, getenv func(string) string, keys KeyStore, providers ...CredentialProvider) (source, host string, err error) {
 	provider := settings.provider()
 	endpoint := settings.Endpoint.Value
 	source, err = apiKeySourceOf(provider, endpoint, getenv, keys)
 	if err != nil {
 		return "", "", err
+	}
+	if source == "" && settings.CredentialCommand.Value != "" {
+		if settings.CredentialCommand.Variable != "" {
+			source = settings.CredentialCommand.Variable
+		} else {
+			source = credentialCommandSource
+		}
 	}
 
 	return source, Config{Provider: provider, Endpoint: endpoint}.Host(), nil
@@ -346,6 +357,7 @@ func ReadSettings(getenv func(string) string, filePath string) (Settings, error)
 	setDefaults(&settings.Model, defaultModel)
 	setDefaults(&settings.CheapModel, func(provider string) string { return defaultCheapModel(provider, settings.Model.Value) })
 	setDefaults(&settings.Effort, func(string) string { return defaultEffort.String() })
+	setDefaults(&settings.CredentialCommand, func(string) string { return "" })
 
 	return settings, nil
 }

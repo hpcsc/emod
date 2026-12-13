@@ -32,6 +32,7 @@ func WriteSettings(path string, settings Settings) error {
 		{keyModel, settings.Model},
 		{keyCheapModel, settings.CheapModel},
 		{keyEffort, settings.Effort},
+		{keyCredentialCommand, settings.CredentialCommand},
 	} {
 		if field.setting.Variable != "" {
 			continue

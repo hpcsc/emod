@@ -89,11 +89,12 @@ func (s *AIService) Settings() string {
 	}
 
 	b, _ := json.Marshal(settings{
-		Provider:   setting(read.Provider),
-		Endpoint:   setting(read.Endpoint),
-		Model:      setting(read.Model),
-		CheapModel: setting(read.CheapModel),
-		Effort:     setting(read.Effort),
+		Provider:          setting(read.Provider),
+		Endpoint:          setting(read.Endpoint),
+		Model:             setting(read.Model),
+		CheapModel:        setting(read.CheapModel),
+		Effort:            setting(read.Effort),
+		CredentialCommand: setting(read.CredentialCommand),
 	})
 
 	return string(b)
@@ -691,7 +692,11 @@ func (s *AIService) configForCall() (config.Config, error) {
 }
 
 func (s *AIService) keySourceOf(settings config.Settings, keys config.KeyStore) string {
-	source, host, err := config.APIKeySource(settings, s.getenv, keys)
+	cmdSetting := s.readCredentialCommand()
+	if cmdSetting != "" {
+		settings.CredentialCommand = config.Setting{Value: cmdSetting}
+	}
+	source, host, err := config.APIKeySource(settings, s.getenv, keys, config.CredentialProviders(settings.CredentialCommand.Value)...)
 	if err != nil {
 		return pipeline.ErrorJSON(err.Error())
 	}
@@ -719,6 +724,14 @@ func (s *AIService) readSettings() (config.Settings, error) {
 	return config.ReadSettings(s.getenv, path)
 }
 
+func (s *AIService) readCredentialCommand() string {
+	settings, err := s.readSettings()
+	if err != nil {
+		return ""
+	}
+	return settings.CredentialCommand.Value
+}
+
 func (s *AIService) currentStatus() (status, error) {
 	read, err := s.readSettings()
 	if err != nil {
@@ -734,7 +747,7 @@ func (s *AIService) currentStatus() (status, error) {
 	if configured && err != nil {
 		return status{}, err
 	}
-	sources, err := config.APIKeySources(s.getenv, keys, read.Endpoint.Value)
+	sources, err := config.APIKeySources(s.getenv, keys, read.Endpoint.Value, config.CredentialProviders(read.CredentialCommand.Value)...)
 	if err != nil {
 		return status{}, err
 	}
@@ -801,11 +814,12 @@ type setting struct {
 }
 
 type settings struct {
-	Provider   setting `json:"provider"`
-	Endpoint   setting `json:"endpoint"`
-	Model      setting `json:"model"`
-	CheapModel setting `json:"cheap_model"`
-	Effort     setting `json:"effort"`
+	Provider          setting `json:"provider"`
+	Endpoint          setting `json:"endpoint"`
+	Model             setting `json:"model"`
+	CheapModel        setting `json:"cheap_model"`
+	Effort            setting `json:"effort"`
+	CredentialCommand setting `json:"credential_command"`
 }
 
 type status struct {
@@ -1052,21 +1066,23 @@ type fieldValue struct {
 }
 
 type fieldValues struct {
-	Provider   fieldValue `json:"provider"`
-	Endpoint   fieldValue `json:"endpoint"`
-	Model      fieldValue `json:"model"`
-	CheapModel fieldValue `json:"cheap_model"`
-	Effort     fieldValue `json:"effort"`
-	APIKey     fieldValue `json:"api_key"`
+	Provider          fieldValue `json:"provider"`
+	Endpoint          fieldValue `json:"endpoint"`
+	Model             fieldValue `json:"model"`
+	CheapModel        fieldValue `json:"cheap_model"`
+	Effort            fieldValue `json:"effort"`
+	APIKey            fieldValue `json:"api_key"`
+	CredentialCommand fieldValue `json:"credential_command"`
 }
 
 func (v fieldValues) settingsWith(getenv func(string) string) config.Settings {
 	return config.Settings{
-		Provider:   config.Setting{Value: v.Provider.Value},
-		Endpoint:   config.Setting{Value: v.Endpoint.Value},
-		Model:      config.Setting{Value: v.Model.Value},
-		CheapModel: config.Setting{Value: v.CheapModel.Value},
-		Effort:     config.Setting{Value: v.Effort.Value},
-		TypedKey:   strings.TrimSpace(v.APIKey.Value),
+		Provider:          config.Setting{Value: v.Provider.Value},
+		Endpoint:          config.Setting{Value: v.Endpoint.Value},
+		Model:             config.Setting{Value: v.Model.Value},
+		CheapModel:        config.Setting{Value: v.CheapModel.Value},
+		Effort:            config.Setting{Value: v.Effort.Value},
+		TypedKey:          strings.TrimSpace(v.APIKey.Value),
+		CredentialCommand: config.Setting{Value: strings.TrimSpace(v.CredentialCommand.Value)},
 	}.WithVariables(getenv)
 }

@@ -1462,6 +1462,7 @@ func TestReadSettings(t *testing.T) {
 				Model:      config.Setting{Default: "claude-opus-4-8", Defaults: map[string]string{"anthropic": "claude-opus-4-8", "openai": ""}},
 				CheapModel: config.Setting{Default: "claude-haiku-4-5", Defaults: map[string]string{"anthropic": "claude-haiku-4-5", "openai": ""}},
 				Effort:     config.Setting{Default: "medium", Defaults: map[string]string{"anthropic": "medium", "openai": "medium"}},
+				CredentialCommand: config.Setting{Defaults: map[string]string{"anthropic": "", "openai": ""}},
 			}, settings)
 		})
 
