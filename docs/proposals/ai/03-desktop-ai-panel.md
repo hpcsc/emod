@@ -481,10 +481,10 @@ Given-When-Then cards.
 
 ## Open Questions
 
-- **A command that prints the key.** A setting such as `EMOD_AI_API_KEY_COMMAND` can run a command, for
-  example `op read op://Private/emod/api-key`, and use its output as the key. Then the key stays in a
-  password manager. The key store covers most users, so add the command when a user asks for it. The
-  command must come only from `~/.config/emod/config`, never from a file in a repository.
+- ~~**A command that prints the key.**~~ Done as `EMOD_AI_CREDENTIAL_COMMAND` (not `EMOD_AI_API_KEY_COMMAND`).
+  It runs a command, for example `op read op://Private/emod/api-key`, and uses its stdout as the key. Added
+  after the key store in the resolution order: env var → key store → credential command → typed key. The
+  command runs via `sh -c`, inherits stderr for interactive prompts, and rejects empty output.
 - **A CLI for edits.** `internal/ai/edit` has no surface in the CLI. An `emod ai edit <file> "<instruction>"`
   command can reuse it for scripts. Agent users already edit through the MCP server, so wait for a request.
 - **Chat history.** The chat of a session lives in the page and goes away with the window. A team can want

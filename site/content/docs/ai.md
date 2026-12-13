@@ -82,6 +82,7 @@ Use the provider that matches the API of the gateway:
 | --- | --- | --- | --- |
 | `EMOD_AI_PROVIDER` | `--ai-provider` | `anthropic` | `anthropic` or `openai` |
 | `EMOD_AI_API_KEY` | none | none | The API key. See [The API key](#the-api-key). |
+| `EMOD_AI_CREDENTIAL_COMMAND` | none | none | A command whose stdout becomes the API key, for example `op read op://Private/anthropic-api-key`. See [The credential command](#the-credential-command). |
 | `EMOD_AI_MODEL` | `--ai-model` | `claude-opus-4-8` for `anthropic`. No default for `openai`. | The main model |
 | `EMOD_AI_MODEL_CHEAP` | `--ai-model-cheap` | `claude-haiku-4-5` for `anthropic`. The main model for `openai`. | The model for small passes |
 | `EMOD_AI_EFFORT` | `--ai-effort` | `medium` | `low`, `medium`, `high` or `xhigh` |
@@ -90,8 +91,9 @@ Use the provider that matches the API of the gateway:
 emod takes each setting from the first source that sets it: the flag, then the environment variable, then
 the config file, then the default.
 
-AI is on when one key of this table is set, or when the key store holds a key under
-`anthropic/api.anthropic.com`. See [The key store](#the-key-store). `ANTHROPIC_API_KEY` or
+AI is on when one key of this table is set, when the key store holds a key under
+`anthropic/api.anthropic.com`, or when `EMOD_AI_CREDENTIAL_COMMAND` is set. See
+[The key store](#the-key-store) and [The credential command](#the-credential-command). `ANTHROPIC_API_KEY` or
 `OPENAI_API_KEY` alone does not turn AI on, because you can hold it for another tool.
 
 ### The config file
@@ -119,8 +121,8 @@ emod takes the API key from the first source that gives one:
 
 | Provider | Order of the sources |
 | --- | --- |
-| `anthropic` | `EMOD_AI_API_KEY`, then `ANTHROPIC_API_KEY`, then the key store under `anthropic/<host>` |
-| `openai` | `EMOD_AI_API_KEY`, then `OPENAI_API_KEY`, then the key store under `openai/<host>` |
+| `anthropic` | `EMOD_AI_API_KEY`, then `ANTHROPIC_API_KEY`, then the key store under `anthropic/<host>`, then `EMOD_AI_CREDENTIAL_COMMAND` |
+| `openai` | `EMOD_AI_API_KEY`, then `OPENAI_API_KEY`, then the key store under `openai/<host>`, then `EMOD_AI_CREDENTIAL_COMMAND` |
 
 The `emod` command and the desktop app use this order.
 
@@ -178,6 +180,31 @@ Set `EMOD_AI_KEY_STORE=file` in the environment to keep emod to the credentials 
 opens the OS credential store. emod accepts no other value of `EMOD_AI_KEY_STORE`, and it reads this
 key only from the environment.
 
+#### The credential command
+
+Set `EMOD_AI_CREDENTIAL_COMMAND` to a command that prints an API key:
+
+```sh
+export EMOD_AI_CREDENTIAL_COMMAND="op read op://Private/anthropic-api-key"
+```
+
+Or in the config file:
+
+```sh
+# ~/.config/emod/config
+EMOD_AI_CREDENTIAL_COMMAND=op read op://Private/anthropic-api-key
+```
+
+emod runs the command with `sh -c`. The first line of the output, with the spaces around it trimmed,
+becomes the API key. The command must print exactly the key. emod sends the standard error of the
+command to the terminal, so the command can print a prompt without the prompt becoming the key.
+
+The command runs only when no environment variable and no key store gives a key, and after the key
+store. A typed key in the desktop app wins over the command.
+
+With no key from any source and no other AI setting, emod tells you how to set each source,
+`EMOD_AI_CREDENTIAL_COMMAND` included.
+
 ## Check the setup
 
 `emod ai status` shows the settings. It does not show the key, and it calls no model:
@@ -193,7 +220,8 @@ AI is configured.
 ```
 
 When the key comes from the key store, the last line is `API key:     from the OS credential store`,
-or `from` and the path of the credentials file.
+or `from` and the path of the credentials file. When it comes from the credential command, the line is
+`API key:     from the credential command`.
 
 `emod ai` shows the same settings, then calls the model. Each attempt can take many seconds, so emod
 prints a line when each attempt ends. For example:
