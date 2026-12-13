@@ -854,7 +854,7 @@ func TestResolveSettings(t *testing.T) {
 				CredentialCommand: config.Setting{Value: "echo from-command"},
 			}
 
-			cfg, err := config.ResolveSettings(settings, mapEnv(map[string]string{"OPENAI_API_KEY": "openai-key"}), noKeys(t), config.CredentialProviders(settings)...)
+			cfg, err := config.ResolveSettings(settings, mapEnv(map[string]string{"OPENAI_API_KEY": "openai-key"}), noKeys(t), config.CredentialProviders(settings.CredentialCommand.Value)...)
 
 			require.NoError(t, err)
 			require.Equal(t, []string{"from-command", "the credential command"}, []string{cfg.APIKey, cfg.APIKeySource})
@@ -866,7 +866,7 @@ func TestResolveSettings(t *testing.T) {
 				CredentialCommand: config.Setting{Value: "exit 3"},
 			}
 
-			_, err := config.ResolveSettings(settings, mapEnv(map[string]string{}), noKeys(t), config.CredentialProviders(settings)...)
+			_, err := config.ResolveSettings(settings, mapEnv(map[string]string{}), noKeys(t), config.CredentialProviders(settings.CredentialCommand.Value)...)
 
 			require.ErrorContains(t, err, "the credential command failed")
 		})
@@ -877,7 +877,7 @@ func TestResolveSettings(t *testing.T) {
 				CredentialCommand: config.Setting{Value: "printf ''"},
 			}
 
-			_, err := config.ResolveSettings(settings, mapEnv(map[string]string{}), noKeys(t), config.CredentialProviders(settings)...)
+			_, err := config.ResolveSettings(settings, mapEnv(map[string]string{}), noKeys(t), config.CredentialProviders(settings.CredentialCommand.Value)...)
 
 			require.ErrorContains(t, err, "the credential command printed no API key")
 		})
@@ -938,7 +938,7 @@ func TestResolveSettings(t *testing.T) {
 				CredentialCommand: config.Setting{Value: "echo from-command"},
 			}
 
-			cfg, err := config.ResolveSettings(settings, mapEnv(map[string]string{}), noKeys(t), config.CredentialProviders(settings)...)
+			cfg, err := config.ResolveSettings(settings, mapEnv(map[string]string{}), noKeys(t), config.CredentialProviders(settings.CredentialCommand.Value)...)
 
 			require.NoError(t, err)
 			require.Equal(t, config.Config{

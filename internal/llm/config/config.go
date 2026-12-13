@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"net/url"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"strings"
 
@@ -31,9 +30,6 @@ const (
 
 	testedTierNotice = `Notice: emod tests its AI features on Claude through the anthropic provider. With this provider,
 emod checks the structure of each answer, but it does not measure the quality of the judgement.`
-
-	typedKeySource           = "the typed key"
-	credentialCommandSource  = "the credential command"
 )
 
 var apiKeyVariables = map[string]string{
@@ -55,18 +51,6 @@ var ErrNotConfigured = errors.New("AI is not configured")
 
 type CredentialProvider interface {
 	Key(provider, host string) (key, source string, err error)
-}
-
-type CommandProvider struct {
-	command string
-}
-
-func NewCommandProvider(command string) CommandProvider {
-	return CommandProvider{command: command}
-}
-
-func (p CommandProvider) Key(_, _ string) (string, string, error) {
-	return runCredentialCommand(p.command)
 }
 
 type Config struct {
@@ -180,10 +164,6 @@ func Resolve(flags Flags, getenv func(string) string, filePath string, keys KeyS
 	}
 
 	credentialSetting := readSetting(getenv, fileValues, keyCredentialCommand)
-	var extraProviders []CredentialProvider
-	if credentialSetting.Value != "" {
-		extraProviders = append(extraProviders, NewCommandProvider(credentialSetting.Value))
-	}
 
 	cfg, err := ResolveSettings(Settings{
 		Provider:          pick(flags.Provider, keyProvider),
@@ -192,7 +172,7 @@ func Resolve(flags Flags, getenv func(string) string, filePath string, keys KeyS
 		CheapModel:        pick(flags.CheapModel, keyCheapModel),
 		Effort:            pick(flags.Effort, keyEffort),
 		CredentialCommand: credentialSetting,
-	}, getenv, keys, extraProviders...)
+	}, getenv, keys, CredentialProviders(credentialSetting.Value)...)
 	if err != nil {
 		return Config{}, err
 	}
@@ -219,19 +199,18 @@ func ResolveSettings(settings Settings, getenv func(string) string, keys KeyStor
 	apiKey, apiKeySource := apiKeyOf(provider, getenv)
 	if apiKey == "" || !settingSet {
 		host := keyStoreHost(provider, endpoint)
-		key, source, err := keys.Key(provider, host)
-		if err != nil {
-			return Config{}, err
-		}
-		for _, p := range providers {
-			if apiKey == "" && key == "" {
-				k, s, err := p.Key(provider, host)
-				if err != nil {
-					return Config{}, err
-				}
-				if k != "" {
-					key, source = k, s
-				}
+		chain := []CredentialProvider{keys}
+		chain = append(chain, providers...)
+
+		key, source := "", ""
+		for _, p := range chain {
+			k, s, err := p.Key(provider, host)
+			if err != nil {
+				return Config{}, err
+			}
+			if k != "" {
+				key, source = k, s
+				break
 			}
 		}
 		if apiKey == "" && settings.TypedKey != "" {
@@ -333,13 +312,6 @@ func SaveAPIKey(settings Settings, getenv func(string) string, keys KeyStore) er
 	}
 
 	return keys.Save(provider, host, settings.TypedKey)
-}
-
-func CredentialProviders(settings Settings) []CredentialProvider {
-	if settings.CredentialCommand.Value == "" {
-		return nil
-	}
-	return []CredentialProvider{NewCommandProvider(settings.CredentialCommand.Value)}
 }
 
 func ReadSettings(getenv func(string) string, filePath string) (Settings, error) {
@@ -531,18 +503,4 @@ func withoutQuotes(value string) string {
 		return value[1 : len(value)-1]
 	}
 	return value
-}
-
-func runCredentialCommand(command string) (string, string, error) {
-	cmd := exec.Command("sh", "-c", command)
-	cmd.Stderr = os.Stderr
-	out, err := cmd.Output()
-	if err != nil {
-		return "", "", fmt.Errorf("the credential command failed: %w", err)
-	}
-	value := strings.TrimSpace(string(out))
-	if value == "" {
-		return "", "", errors.New("the credential command printed no API key")
-	}
-	return value, credentialCommandSource, nil
 }

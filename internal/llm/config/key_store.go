@@ -19,6 +19,8 @@ const (
 
 var errNoHost = errors.New("an API key needs an endpoint with a host, because the key store keeps each key under the name <provider>/<host>: write the endpoint as a URL, such as http://localhost:11434/v1")
 
+var _ CredentialProvider = KeyStore{}
+
 type KeyStore struct {
 	path     string
 	fileOnly bool
