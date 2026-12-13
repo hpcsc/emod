@@ -118,7 +118,7 @@ func (s *AIService) SaveSettings(request string) string {
 	if err != nil {
 		return pipeline.ErrorJSON(err.Error())
 	}
-	if _, err := config.ResolveSettings(saved, s.getenv, keys); err != nil {
+	if _, err := config.ResolveSettings(saved, s.getenv, keys, config.CredentialProviders(saved)...); err != nil {
 		return pipeline.ErrorJSON(err.Error())
 	}
 	if err := config.WriteSettings(path, saved); err != nil {
@@ -155,7 +155,7 @@ func (s *AIService) CheckSettings(ctx context.Context, request string) string {
 	if err != nil {
 		return pipeline.ErrorJSON(err.Error())
 	}
-	cfg, err := config.ResolveSettings(values.settingsWith(s.getenv), s.getenv, keys)
+	cfg, err := config.ResolveSettings(values.settingsWith(s.getenv), s.getenv, keys, config.CredentialProviders(values.settingsWith(s.getenv))...)
 	if err != nil {
 		return pipeline.ErrorJSON(err.Error())
 	}
@@ -679,7 +679,7 @@ func (s *AIService) configForCall() (config.Config, error) {
 	if err != nil {
 		return config.Config{}, err
 	}
-	cfg, err := config.ResolveSettings(read, s.getenv, keys)
+	cfg, err := config.ResolveSettings(read, s.getenv, keys, config.CredentialProviders(read)...)
 	if err != nil {
 		return config.Config{}, err
 	}
@@ -729,7 +729,7 @@ func (s *AIService) currentStatus() (status, error) {
 	if err != nil {
 		return status{}, err
 	}
-	cfg, err := config.ResolveSettings(read, s.getenv, keys)
+	cfg, err := config.ResolveSettings(read, s.getenv, keys, config.CredentialProviders(read)...)
 	configured := !errors.Is(err, config.ErrNotConfigured)
 	if configured && err != nil {
 		return status{}, err

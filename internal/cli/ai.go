@@ -20,7 +20,9 @@ EMOD_AI_MODEL_CHEAP and EMOD_AI_EFFORT are optional.
 emod takes the API key from EMOD_AI_API_KEY, then from ANTHROPIC_API_KEY or OPENAI_API_KEY,
 then from the key store: the OS credential store under the service emod, then the JSON object
 in ~/.config/emod/credentials.json. The key store keeps one key for each provider and host,
-under a name such as anthropic/api.anthropic.com, and a key there turns AI on.`
+under a name such as anthropic/api.anthropic.com, and a key there turns AI on.
+Set EMOD_AI_CREDENTIAL_COMMAND to a command that prints an API key, such as `+"`fnox get`"+`,
+to give the key from the command instead.`
 
 const smokeAttempts = 3
 

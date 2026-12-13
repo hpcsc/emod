@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"net/url"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 
@@ -12,12 +13,13 @@ import (
 )
 
 const (
-	keyProvider   = "EMOD_AI_PROVIDER"
-	keyAPIKey     = "EMOD_AI_API_KEY"
-	keyModel      = "EMOD_AI_MODEL"
-	keyCheapModel = "EMOD_AI_MODEL_CHEAP"
-	keyEffort     = "EMOD_AI_EFFORT"
-	keyEndpoint   = "EMOD_AI_ENDPOINT"
+	keyProvider           = "EMOD_AI_PROVIDER"
+	keyAPIKey             = "EMOD_AI_API_KEY"
+	keyModel              = "EMOD_AI_MODEL"
+	keyCheapModel         = "EMOD_AI_MODEL_CHEAP"
+	keyEffort             = "EMOD_AI_EFFORT"
+	keyEndpoint           = "EMOD_AI_ENDPOINT"
+	keyCredentialCommand  = "EMOD_AI_CREDENTIAL_COMMAND"
 
 	ProviderAnthropic = "anthropic"
 	ProviderOpenAI    = "openai"
@@ -30,7 +32,8 @@ const (
 	testedTierNotice = `Notice: emod tests its AI features on Claude through the anthropic provider. With this provider,
 emod checks the structure of each answer, but it does not measure the quality of the judgement.`
 
-	typedKeySource = "the typed key"
+	typedKeySource           = "the typed key"
+	credentialCommandSource  = "the credential command"
 )
 
 var apiKeyVariables = map[string]string{
@@ -49,6 +52,22 @@ var providerHosts = map[string]string{
 }
 
 var ErrNotConfigured = errors.New("AI is not configured")
+
+type CredentialProvider interface {
+	Key(provider, host string) (key, source string, err error)
+}
+
+type CommandProvider struct {
+	command string
+}
+
+func NewCommandProvider(command string) CommandProvider {
+	return CommandProvider{command: command}
+}
+
+func (p CommandProvider) Key(_, _ string) (string, string, error) {
+	return runCredentialCommand(p.command)
+}
 
 type Config struct {
 	Provider     string
@@ -96,12 +115,13 @@ type Setting struct {
 }
 
 type Settings struct {
-	Provider   Setting
-	Endpoint   Setting
-	Model      Setting
-	CheapModel Setting
-	Effort     Setting
-	TypedKey   string
+	Provider          Setting
+	Endpoint          Setting
+	Model             Setting
+	CheapModel        Setting
+	Effort            Setting
+	TypedKey          string
+	CredentialCommand Setting
 }
 
 func (s Settings) WithVariables(getenv func(string) string) Settings {
@@ -117,12 +137,13 @@ func (s Settings) WithVariables(getenv func(string) string) Settings {
 	}
 
 	return Settings{
-		Provider:   read(keyProvider),
-		Endpoint:   read(keyEndpoint),
-		Model:      read(keyModel),
-		CheapModel: read(keyCheapModel),
-		Effort:     read(keyEffort),
-		TypedKey:   s.TypedKey,
+		Provider:          read(keyProvider),
+		Endpoint:          read(keyEndpoint),
+		Model:             read(keyModel),
+		CheapModel:        read(keyCheapModel),
+		Effort:            read(keyEffort),
+		TypedKey:          s.TypedKey,
+		CredentialCommand: s.CredentialCommand,
 	}
 }
 
@@ -158,13 +179,20 @@ func Resolve(flags Flags, getenv func(string) string, filePath string, keys KeyS
 		return readSetting(getenv, fileValues, key)
 	}
 
+	credentialSetting := readSetting(getenv, fileValues, keyCredentialCommand)
+	var extraProviders []CredentialProvider
+	if credentialSetting.Value != "" {
+		extraProviders = append(extraProviders, NewCommandProvider(credentialSetting.Value))
+	}
+
 	cfg, err := ResolveSettings(Settings{
-		Provider:   pick(flags.Provider, keyProvider),
-		Endpoint:   pick(flags.Endpoint, keyEndpoint),
-		Model:      pick(flags.Model, keyModel),
-		CheapModel: pick(flags.CheapModel, keyCheapModel),
-		Effort:     pick(flags.Effort, keyEffort),
-	}, getenv, keys)
+		Provider:          pick(flags.Provider, keyProvider),
+		Endpoint:          pick(flags.Endpoint, keyEndpoint),
+		Model:             pick(flags.Model, keyModel),
+		CheapModel:        pick(flags.CheapModel, keyCheapModel),
+		Effort:            pick(flags.Effort, keyEffort),
+		CredentialCommand: credentialSetting,
+	}, getenv, keys, extraProviders...)
 	if err != nil {
 		return Config{}, err
 	}
@@ -174,7 +202,7 @@ func Resolve(flags Flags, getenv func(string) string, filePath string, keys KeyS
 	return cfg, nil
 }
 
-func ResolveSettings(settings Settings, getenv func(string) string, keys KeyStore) (Config, error) {
+func ResolveSettings(settings Settings, getenv func(string) string, keys KeyStore, providers ...CredentialProvider) (Config, error) {
 	provider := settings.Provider.Value
 	model := settings.Model.Value
 	cheapModel := settings.CheapModel.Value
@@ -194,6 +222,17 @@ func ResolveSettings(settings Settings, getenv func(string) string, keys KeyStor
 		key, source, err := keys.Key(provider, host)
 		if err != nil {
 			return Config{}, err
+		}
+		for _, p := range providers {
+			if apiKey == "" && key == "" {
+				k, s, err := p.Key(provider, host)
+				if err != nil {
+					return Config{}, err
+				}
+				if k != "" {
+					key, source = k, s
+				}
+			}
 		}
 		if apiKey == "" && settings.TypedKey != "" {
 			if host == "" {
@@ -245,7 +284,7 @@ func RequireAPIKey(cfg Config, keys KeyStore) error {
 	if host == "" {
 		return errors.New(required)
 	}
-	return fmt.Errorf("%s, or keep the key under the name %s %s", required, keys.name(cfg.Provider, host), keys.places())
+	return fmt.Errorf("%s, or keep the key under the name %s %s, or set %s to a command that prints an API key", required, keys.name(cfg.Provider, host), keys.places(), keyCredentialCommand)
 }
 
 func APIKeySources(getenv func(string) string, keys KeyStore, endpoint string) (map[string]string, error) {
@@ -296,6 +335,13 @@ func SaveAPIKey(settings Settings, getenv func(string) string, keys KeyStore) er
 	return keys.Save(provider, host, settings.TypedKey)
 }
 
+func CredentialProviders(settings Settings) []CredentialProvider {
+	if settings.CredentialCommand.Value == "" {
+		return nil
+	}
+	return []CredentialProvider{NewCommandProvider(settings.CredentialCommand.Value)}
+}
+
 func ReadSettings(getenv func(string) string, filePath string) (Settings, error) {
 	fileValues, err := readFile(filePath)
 	if err != nil {
@@ -307,11 +353,12 @@ func ReadSettings(getenv func(string) string, filePath string) (Settings, error)
 	}
 
 	settings := Settings{
-		Provider:   read(keyProvider),
-		Endpoint:   read(keyEndpoint),
-		Model:      read(keyModel),
-		CheapModel: read(keyCheapModel),
-		Effort:     read(keyEffort),
+		Provider:          read(keyProvider),
+		Endpoint:          read(keyEndpoint),
+		Model:             read(keyModel),
+		CheapModel:        read(keyCheapModel),
+		Effort:            read(keyEffort),
+		CredentialCommand: read(keyCredentialCommand),
 	}
 
 	named := settings.provider()
@@ -484,4 +531,18 @@ func withoutQuotes(value string) string {
 		return value[1 : len(value)-1]
 	}
 	return value
+}
+
+func runCredentialCommand(command string) (string, string, error) {
+	cmd := exec.Command("sh", "-c", command)
+	cmd.Stderr = os.Stderr
+	out, err := cmd.Output()
+	if err != nil {
+		return "", "", fmt.Errorf("the credential command failed: %w", err)
+	}
+	value := strings.TrimSpace(string(out))
+	if value == "" {
+		return "", "", errors.New("the credential command printed no API key")
+	}
+	return value, credentialCommandSource, nil
 }

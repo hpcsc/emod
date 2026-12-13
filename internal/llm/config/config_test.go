@@ -846,6 +846,132 @@ func TestResolveSettings(t *testing.T) {
 			require.ErrorContains(t, err, "credentials file "+path+" could not be parsed")
 		})
 	})
+
+	t.Run("credential command", func(t *testing.T) {
+		t.Run("runs the credential command when no env var or key store gives a key", func(t *testing.T) {
+			settings := config.Settings{
+				Provider:          config.Setting{Value: "anthropic"},
+				CredentialCommand: config.Setting{Value: "echo from-command"},
+			}
+
+			cfg, err := config.ResolveSettings(settings, mapEnv(map[string]string{"OPENAI_API_KEY": "openai-key"}), noKeys(t), config.CredentialProviders(settings)...)
+
+			require.NoError(t, err)
+			require.Equal(t, []string{"from-command", "the credential command"}, []string{cfg.APIKey, cfg.APIKeySource})
+		})
+
+		t.Run("a credential command that fails is an error", func(t *testing.T) {
+			settings := config.Settings{
+				Provider:          config.Setting{Value: "anthropic"},
+				CredentialCommand: config.Setting{Value: "exit 3"},
+			}
+
+			_, err := config.ResolveSettings(settings, mapEnv(map[string]string{}), noKeys(t), config.CredentialProviders(settings)...)
+
+			require.ErrorContains(t, err, "the credential command failed")
+		})
+
+		t.Run("a credential command that prints nothing is an error", func(t *testing.T) {
+			settings := config.Settings{
+				Provider:          config.Setting{Value: "anthropic"},
+				CredentialCommand: config.Setting{Value: "printf ''"},
+			}
+
+			_, err := config.ResolveSettings(settings, mapEnv(map[string]string{}), noKeys(t), config.CredentialProviders(settings)...)
+
+			require.ErrorContains(t, err, "the credential command printed no API key")
+		})
+
+		t.Run("takes EMOD_AI_API_KEY before the credential command", func(t *testing.T) {
+			settings := config.Settings{
+				Provider:          config.Setting{Value: "anthropic"},
+				CredentialCommand: config.Setting{Value: "echo from-command"},
+			}
+
+			cfg, err := config.ResolveSettings(settings, mapEnv(map[string]string{"EMOD_AI_API_KEY": "env-key"}), noKeys(t))
+
+			require.NoError(t, err)
+			require.Equal(t, []string{"env-key", "EMOD_AI_API_KEY"}, []string{cfg.APIKey, cfg.APIKeySource})
+		})
+
+		t.Run("takes ANTHROPIC_API_KEY before the credential command", func(t *testing.T) {
+			settings := config.Settings{
+				Provider:          config.Setting{Value: "anthropic"},
+				CredentialCommand: config.Setting{Value: "echo from-command"},
+			}
+
+			cfg, err := config.ResolveSettings(settings, mapEnv(map[string]string{"ANTHROPIC_API_KEY": "anthropic-key"}), noKeys(t))
+
+			require.NoError(t, err)
+			require.Equal(t, []string{"anthropic-key", "ANTHROPIC_API_KEY"}, []string{cfg.APIKey, cfg.APIKeySource})
+		})
+
+		t.Run("takes the key of the key store before the credential command", func(t *testing.T) {
+			keyring.MockInit()
+			require.NoError(t, keyring.Set("emod", "anthropic/api.anthropic.com", "sk-ant-stored"))
+			settings := config.Settings{
+				Provider:          config.Setting{Value: "anthropic"},
+				CredentialCommand: config.Setting{Value: "echo from-command"},
+			}
+
+			cfg, err := config.ResolveSettings(settings, mapEnv(map[string]string{}), keyStore(t, map[string]string{}, missingFile(t)))
+
+			require.NoError(t, err)
+			require.Equal(t, []string{"sk-ant-stored", "the OS credential store"}, []string{cfg.APIKey, cfg.APIKeySource})
+		})
+
+		t.Run("a typed key overrides the credential command", func(t *testing.T) {
+			settings := config.Settings{
+				Provider:          config.Setting{Value: "anthropic"},
+				CredentialCommand: config.Setting{Value: "echo from-command"},
+				TypedKey:          "sk-ant-typed",
+			}
+
+			cfg, err := config.ResolveSettings(settings, mapEnv(map[string]string{}), noKeys(t))
+
+			require.NoError(t, err)
+			require.Equal(t, []string{"sk-ant-typed", "the typed key"}, []string{cfg.APIKey, cfg.APIKeySource})
+		})
+
+		t.Run("the credential command alone resolves to the defaults of the anthropic provider", func(t *testing.T) {
+			settings := config.Settings{
+				CredentialCommand: config.Setting{Value: "echo from-command"},
+			}
+
+			cfg, err := config.ResolveSettings(settings, mapEnv(map[string]string{}), noKeys(t), config.CredentialProviders(settings)...)
+
+			require.NoError(t, err)
+			require.Equal(t, config.Config{
+				Provider:     "anthropic",
+				Model:        "claude-opus-4-8",
+				CheapModel:   "claude-haiku-4-5",
+				Effort:       llm.EffortMedium,
+				APIKey:       "from-command",
+				APIKeySource: "the credential command",
+			}, cfg)
+		})
+
+		t.Run("a credential command variable is named as the source in ReadSettings", func(t *testing.T) {
+			path := writeFile(t, "EMOD_AI_CREDENTIAL_COMMAND=echo from-file\n")
+			getenv := mapEnv(map[string]string{"EMOD_AI_CREDENTIAL_COMMAND": "echo from-env"})
+
+			settings, err := config.ReadSettings(getenv, path)
+
+			require.NoError(t, err)
+			require.Equal(t, "echo from-env", settings.CredentialCommand.Value)
+			require.Equal(t, "EMOD_AI_CREDENTIAL_COMMAND", settings.CredentialCommand.Variable)
+		})
+
+		t.Run("the credential command in the file is read when no variable gives it", func(t *testing.T) {
+			path := writeFile(t, "EMOD_AI_CREDENTIAL_COMMAND=echo from-file\n")
+
+			settings, err := config.ReadSettings(mapEnv(map[string]string{}), path)
+
+			require.NoError(t, err)
+			require.Equal(t, "echo from-file", settings.CredentialCommand.Value)
+			require.Empty(t, settings.CredentialCommand.Variable)
+		})
+	})
 }
 
 func TestRequireAPIKey(t *testing.T) {
@@ -860,17 +986,17 @@ func TestRequireAPIKey(t *testing.T) {
 			}{
 				{
 					name:    "no endpoint",
-					refusal: "an API key is required: set EMOD_AI_API_KEY or ANTHROPIC_API_KEY in the environment, or keep the key under the name anthropic/api.anthropic.com in the OS credential store or in " + path,
+					refusal: "an API key is required: set EMOD_AI_API_KEY or ANTHROPIC_API_KEY in the environment, or keep the key under the name anthropic/api.anthropic.com in the OS credential store or in " + path + ", or set EMOD_AI_CREDENTIAL_COMMAND to a command that prints an API key",
 				},
 				{
 					name:     "an endpoint with a port",
 					endpoint: "https://Gateway.example.com:8443/v1",
-					refusal:  "an API key is required: set EMOD_AI_API_KEY or ANTHROPIC_API_KEY in the environment, or keep the key under the name anthropic/gateway.example.com:8443 in the OS credential store or in " + path,
+					refusal:  "an API key is required: set EMOD_AI_API_KEY or ANTHROPIC_API_KEY in the environment, or keep the key under the name anthropic/gateway.example.com:8443 in the OS credential store or in " + path + ", or set EMOD_AI_CREDENTIAL_COMMAND to a command that prints an API key",
 				},
 				{
 					name:    "EMOD_AI_KEY_STORE=file, which keeps the key store to the credentials file",
 					env:     map[string]string{"EMOD_AI_KEY_STORE": "file"},
-					refusal: "an API key is required: set EMOD_AI_API_KEY or ANTHROPIC_API_KEY in the environment, or keep the key under the name anthropic/api.anthropic.com in " + path,
+					refusal: "an API key is required: set EMOD_AI_API_KEY or ANTHROPIC_API_KEY in the environment, or keep the key under the name anthropic/api.anthropic.com in " + path + ", or set EMOD_AI_CREDENTIAL_COMMAND to a command that prints an API key",
 				},
 				{
 					name:     "an endpoint with no host, which has no key in the key store",

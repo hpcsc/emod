@@ -792,7 +792,7 @@ func TestAIService(t *testing.T) {
 						env:    map[string]string{"EMOD_AI_KEY_STORE": "file"},
 						values: map[string]string{"provider": "anthropic"},
 						refusal: func(home string) string {
-							return "an API key is required: set EMOD_AI_API_KEY or ANTHROPIC_API_KEY in the environment, or keep the key under the name anthropic/api.anthropic.com in " + filepath.Join(home, ".config", "emod", "credentials.json")
+							return "an API key is required: set EMOD_AI_API_KEY or ANTHROPIC_API_KEY in the environment, or keep the key under the name anthropic/api.anthropic.com in " + filepath.Join(home, ".config", "emod", "credentials.json") + ", or set EMOD_AI_CREDENTIAL_COMMAND to a command that prints an API key"
 						},
 					},
 					{
